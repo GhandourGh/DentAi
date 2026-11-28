@@ -1,6 +1,6 @@
 # Price List (2026)
 
-<!-- GUESS: prices are realistic estimates for Paris, invented for the demo. -->
+<!-- Assumption: prices are realistic estimates for Paris, invented for the demo. -->
 
 All prices are in euros and include VAT. "Covered" means it is reimbursed by the French social
 security (Assurance Maladie) at the official base rate. Your mutuelle (top-up insurance) may cover the rest.

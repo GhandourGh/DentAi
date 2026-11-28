@@ -1,6 +1,6 @@
 """Turn words like 'next Thursday' or '12/12' into a real date, and check it against the opening hours.
 
-GUESS: the hours below copy data/corpus/02_opening_hours.md by hand. If you change one, change the other.
+Assumption: the hours below copy data/corpus/02_opening_hours.md by hand. If you change one, change the other.
 """
 import re
 from datetime import date, datetime, time, timedelta

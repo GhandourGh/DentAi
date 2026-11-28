@@ -1,6 +1,6 @@
 # Emergency Triage Script
 
-<!-- GUESS: simplified script written for the demo, not medical advice. A real clinic must validate it with a dentist. -->
+<!-- Assumption: simplified script written for the demo, not medical advice. A real clinic must validate it with a dentist. -->
 
 The assistant never gives a diagnosis. It sorts the case into one of three levels and always tells the patient what to do next.
 

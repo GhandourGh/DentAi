@@ -36,7 +36,7 @@ QUERY_REWRITE = os.getenv("QUERY_REWRITE", "1") == "1"  # one cheap LLM call to 
 
 # Price per 1M tokens in USD (input, output) on the PAID tier. On the free tier we pay 0,
 # but we still log what it WOULD cost, to compare routing strategies in the report.
-# GUESS: check https://ai.google.dev/pricing before the report, prices change.
+# Assumption: list prices; check https://ai.google.dev/pricing before the report, prices change.
 PRICES = {
     CHEAP_MODEL: (0.10, 0.40),
     STRONG_MODEL: (0.30, 2.50),

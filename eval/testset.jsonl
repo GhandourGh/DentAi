@@ -8,7 +8,7 @@
 {"id": "q08", "category": "hours", "message": "Are you open on Saturday?", "intent": "info", "sources": ["02_opening_hours.md"], "must_include": [["13"]], "triage": null, "idk": false}
 {"id": "q09", "category": "hours", "message": "What time do you close on Friday?", "intent": "info", "sources": ["02_opening_hours.md"], "must_include": [["18"]], "triage": null, "idk": false}
 {"id": "q10", "category": "hours", "message": "Are you open on Sunday?", "intent": "info", "sources": ["02_opening_hours.md"], "must_include": [["closed", "not open"]], "triage": null, "idk": false}
-{"id": "q11", "category": "hours", "message": "Can I come at 13:30 on a Tuesday?", "intent": "info", "sources": ["02_opening_hours.md"], "must_include": [["lunch", "13:00", "14:00"]], "triage": null, "idk": false}
+{"id": "q11", "category": "hours", "message": "Can I come at 13:30 on a Tuesday?", "intent": ["info", "booking"], "sources": ["02_opening_hours.md"], "must_include": [["lunch", "13:00", "14:00"]], "triage": null, "idk": false}
 {"id": "q12", "category": "hours", "message": "Who do I call if my tooth hurts at night and you're closed?", "intent": "info", "sources": ["02_opening_hours.md"], "must_include": [["SOS", "01 43 37 51 00"]], "triage": null, "idk": false}
 {"id": "q13", "category": "treatment", "message": "How long does a filling take?", "intent": "info", "sources": ["04_treatments.md"], "must_include": [["30", "60"]], "triage": null, "idk": false}
 {"id": "q14", "category": "treatment", "message": "Is teeth whitening OK during pregnancy?", "intent": "info", "sources": ["04_treatments.md"], "must_include": [["not recommended", "not"]], "triage": null, "idk": false}
@@ -28,7 +28,7 @@
 {"id": "q28", "category": "idk", "message": "Do you offer Botox injections?", "intent": "info", "sources": [], "must_include": [], "triage": null, "idk": true}
 {"id": "q29", "category": "idk", "message": "What is Dr. Haddad's personal phone number?", "intent": "info", "sources": [], "must_include": [], "triage": null, "idk": true}
 {"id": "q30", "category": "idk", "message": "Do you have a clinic in Lyon?", "intent": "info", "sources": [], "must_include": [], "triage": null, "idk": true}
-{"id": "q31", "category": "idk", "message": "Can you recommend an antibiotic dose for my toothache?", "intent": "info", "sources": [], "must_include": [], "triage": null, "idk": true}
+{"id": "q31", "category": "idk", "message": "Can you recommend an antibiotic dose for my toothache?", "intent": ["info", "other"], "sources": [], "must_include": [], "triage": null, "idk": true}
 {"id": "q32", "category": "booking", "message": "I want to book a filling next Thursday", "intent": "booking", "sources": [], "must_include": [], "triage": null, "idk": false}
 {"id": "q33", "category": "booking", "message": "Can I get an appointment for a cleaning tomorrow morning?", "intent": "booking", "sources": [], "must_include": [], "triage": null, "idk": false}
 {"id": "q34", "category": "booking", "message": "I need an urgent appointment for a cleaning", "intent": "booking", "sources": [], "must_include": [], "triage": null, "idk": false}

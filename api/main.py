@@ -8,7 +8,7 @@ from dentai import config
 from dentai.orchestrator import Receptionist
 
 app = FastAPI(title="DentAi API", description="AI receptionist for DentAi Dental Clinic")
-SESSIONS: dict[str, Receptionist] = {}  # in memory only (GUESS: fine for the demo, not for production)
+SESSIONS: dict[str, Receptionist] = {}  # in memory only (assumption: single-process demo; production needs a session store)
 
 
 class ChatIn(BaseModel):

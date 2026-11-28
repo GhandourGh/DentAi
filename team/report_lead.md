@@ -7,4 +7,4 @@
 - [ ] Research and write `docs/part2/responsible_ai.md`: GDPR and health data, EU AI Act risk level and transparency,
       human handoff, hallucinations, bias and accessibility, Green AI, governance, limits.
 - [ ] Build the slide structure (problem, architecture, choices, demo, value, Part 2).
-- [ ] Collect all `GUESS` comments from the code for the "Limits" section (`grep -rn GUESS .`).
+- [ ] Collect all `Assumption` comments from the code for the "Limits" section (`grep -rn Assumption .`).

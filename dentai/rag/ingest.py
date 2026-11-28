@@ -23,7 +23,7 @@ def split_markdown(text: str, source: str) -> list[dict]:
         if first_line.startswith("# "):
             title = first_line.lstrip("# ").strip()
         heading = first_line.lstrip("# ").strip() if first_line.startswith("#") else title
-        # Remove HTML comments (our "GUESS" notes) from what we index
+        # Remove HTML comments (authoring notes) from what we index
         section = re.sub(r"<!--.*?-->", "", section, flags=re.S).strip()
         # Pack whole lines into chunks of ~CHUNK_SIZE chars (never cut a line or a word),
         # and repeat the last line of a chunk at the start of the next one (overlap).

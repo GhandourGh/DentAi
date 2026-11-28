@@ -18,5 +18,5 @@ Then open a Pull Request on GitHub and ask one teammate to look at it. Merge whe
 - **Never commit `.env` or any API key.** `.env` is in `.gitignore`. If you leak a key, delete it in Google AI Studio and make a new one.
 - Run `pytest -q` and `python scripts/demo.py` before opening a Pull Request.
 - Stay inside your folder when possible (see `team/`). If you must change someone else's file, tell them in the group chat.
-- If you guess something, write `# GUESS:` in a comment so we can list it in the report's "limits" section.
+- If you assume something, write `# Assumption:` in a comment so we can list it in the report's "limits" section.
 - Short, clear commit messages: what changed and why.

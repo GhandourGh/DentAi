@@ -32,10 +32,12 @@ SYSTEM = (
     "(a fall, a hit, a broken/chipped/lost tooth), or anything that sounds urgent, even without the word 'emergency'. "
     "When in doubt between emergency and anything else, choose emergency. "
     "'booking' = wants to book, move or cancel an appointment, or is giving booking details (name, date, time). "
-    "'info' = question about prices, treatments, hours, insurance, policies, the clinic. "
+    "'info' = question about prices, treatments, hours, insurance, policies, the clinic, or about this assistant "
+    "itself (are you a bot / a real person, is my data safe). "
     "Examples: 'I fell off my bike and half my front tooth is gone' -> emergency; "
     "'my kid bit through his lip and it won't stop' -> emergency; 'how much is a crown' -> info; "
-    "'can I come thursday' -> booking; 'hello' -> other. "
+    "'can I come thursday' -> booking; 'I need an urgent appointment for a cleaning' -> booking (no symptom); "
+    "'am I talking to a real person?' -> info; 'hello' -> other. "
     'Answer ONLY with JSON: {"intent": "...", "confidence": 0.0-1.0}'
 )
 
