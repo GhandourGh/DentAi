@@ -17,8 +17,14 @@ def summarize(state: ConversationState, llm: LLMRouter) -> str:
     def mock():
         patient = [t.text for t in state.history if t.role == "patient"]
         agents = sorted({t.agent for t in state.history if t.agent})
-        nxt = "Call the patient back urgently." if state.handoff else (
-            "Confirm the booking request." if state.booking_done else "No action needed.")
+        if state.urgency in ("urgent", "life-threatening"):
+            nxt = "Call the patient back urgently."
+        elif state.handoff:
+            nxt = "Call the patient back (they asked for a human or we could not answer)."
+        elif state.booking_done:
+            nxt = "Confirm the booking request."
+        else:
+            nxt = "No action needed."
         return json.dumps({
             "request_summary": " / ".join(patient)[:400] or "No messages.",
             "actions": f"Handled by: {', '.join(agents) or 'none'}.",
@@ -31,9 +37,11 @@ def summarize(state: ConversationState, llm: LLMRouter) -> str:
         parts = json.loads(res.text)
     except json.JSONDecodeError:
         parts = json.loads(mock())
+    if state.handoff and "call" not in parts.get("next_steps", "").lower():
+        parts["next_steps"] = (parts.get("next_steps", "") + " Call the patient back.").strip()
     if state.booking_done:
         b = state.booking
-        parts["actions"] = f"{parts.get('actions', '')} Booking request {b.get('reference')}: {b.get('treatment')} on {b.get('date')} at {b.get('time')}."
+        parts["actions"] = f"{parts.get('actions', '')} Booking request {b.get('reference')}: {b.get('treatment')} on {b.get('date_obj') or b.get('date')} at {b.get('time')}."
     return templates.fill(
         "call_summary",
         timestamp=datetime.now().strftime("%Y-%m-%d %H:%M"),

@@ -63,6 +63,10 @@ class Receptionist:
         else:
             agent, reply = "Router", OTHER_REPLY
 
+        # If we could not answer and offered a callback, staff must follow up
+        if "staff to call you back" in reply or "don't have that information" in reply:
+            s.handoff = True
+            s.intents.append("callback offered")
         s.history.append(Turn("assistant", reply, agent))
         return {"reply": reply, "agent": agent, "intent": intent, "sources": sources, "trace": trace}
 

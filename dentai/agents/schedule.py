@@ -1,0 +1,79 @@
+"""Turn words like 'next Thursday' or '12/12' into a real date, and check it against the opening hours.
+
+GUESS: the hours below copy data/corpus/02_opening_hours.md by hand. If you change one, change the other.
+"""
+import re
+from datetime import date, datetime, time, timedelta
+
+# weekday -> (open, close); None = closed. Monday = 0.
+HOURS = {0: ("09:00", "19:00"), 1: ("09:00", "19:00"), 2: ("09:00", "13:00"), 3: ("09:00", "19:00"),
+         4: ("09:00", "18:00"), 5: ("09:00", "13:00"), 6: None}
+LUNCH = ("13:00", "14:00")  # Monday to Friday
+DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def parse_date(text: str, today: date | None = None) -> date | None:
+    today = today or date.today()
+    t = text.lower().strip()
+    if "today" in t:
+        return today
+    if "tomorrow" in t:
+        return today + timedelta(days=1)
+    for i, name in enumerate(DAYS):
+        if name in t:
+            ahead = (i - today.weekday()) % 7 or 7          # always a future day
+            if "next week" in t:
+                ahead += 7
+            return today + timedelta(days=ahead)
+    m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)        # 2026-12-03
+    if m:
+        return date(int(m[1]), int(m[2]), int(m[3]))
+    m = re.search(r"(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?", t)  # 3/12 or 03.12.2026 (day first, French style)
+    if m:
+        year = int(m[3]) if m[3] else today.year
+        year += 2000 if year < 100 else 0
+        try:
+            d = date(year, int(m[2]), int(m[1]))
+        except ValueError:
+            return None
+        return d if d >= today or m[3] else date(year + 1, d.month, d.day)
+    return None
+
+
+def parse_time(text: str) -> time | None:
+    t = text.lower().replace(" ", "")
+    if "morning" in t:
+        return time(10, 0)
+    if "afternoon" in t:
+        return time(15, 0)
+    m = re.search(r"(\d{1,2})(?:[:h](\d{2}))?(am|pm|h)?", t)
+    if not m:
+        return None
+    h, mins, suffix = int(m[1]), int(m[2] or 0), m[3]
+    if suffix == "pm" and h < 12:
+        h += 12
+    if suffix == "am" and h == 12:
+        h = 0
+    if not suffix and not m[2] and 1 <= h <= 7:  # "at 3" in a clinic means 15:00
+        h += 12
+    return time(h, mins) if 0 <= h < 24 and 0 <= mins < 60 else None
+
+
+def check_slot(d: date, t: time | None) -> str | None:
+    """Return an error message if the clinic is closed at that day/time, else None."""
+    hours = HOURS[d.weekday()]
+    day = d.strftime("%A")
+    if hours is None:
+        return f"Sorry, we are closed on {day}s. Which other day suits you?"
+    if t is None:
+        return None
+    open_, close = (time.fromisoformat(x) for x in hours)
+    if not (open_ <= t < close):
+        return f"On {day}s we are open {hours[0]}–{hours[1]}. Which time in that range suits you?"
+    if d.weekday() < 5 and time.fromisoformat(LUNCH[0]) <= t < time.fromisoformat(LUNCH[1]):
+        return "We have no appointments between 13:00 and 14:00 (lunch break). Could you pick another time?"
+    return None
+
+
+def pretty(d: date) -> str:
+    return d.strftime("%A %d %B %Y")

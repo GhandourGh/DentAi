@@ -8,6 +8,7 @@ import random
 import re
 
 from dentai import templates
+from dentai.agents import schedule
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 from dentai.rag.retriever import retrieve
@@ -74,15 +75,38 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         state.patient_name = state.booking["patient_name"]
     state.booking.setdefault("_started", "yes")
 
+    # Turn "next Thursday" / "3pm" into a real date and time, and check opening hours
+    b = state.booking
+    if b.get("date"):
+        d = schedule.parse_date(b["date"])
+        if d is None:
+            b.pop("date")
+            return {"reply": "Sorry, I didn't understand the date. Could you give a day like 'Thursday' or '03/12'?",
+                    "model": res.model, "done": False}
+        b["date_obj"] = d.isoformat()
+    t = schedule.parse_time(b["time"]) if b.get("time") else None
+    if b.get("time") and t is None:
+        b.pop("time")
+    if b.get("date_obj"):
+        problem = schedule.check_slot(schedule.date.fromisoformat(b["date_obj"]), t)
+        if problem:
+            if t is not None and "closed on" not in problem:
+                b.pop("time", None)
+            else:
+                b.pop("date", None)
+                b.pop("date_obj", None)
+            return {"reply": problem, "model": res.model, "done": False}
+    if t is not None:
+        b["time"] = t.strftime("%H:%M")
+
     missing = [k for k in REQUIRED if not state.booking.get(k)]
     if missing:
         return {"reply": QUESTIONS[missing[0]], "model": res.model, "done": False}
 
-    b = state.booking
     ref = f"DA-{random.randint(1000, 9999)}"
     confirmation = templates.fill(
         "booking_confirmation", patient_name=b["patient_name"], treatment=b["treatment"],
-        date=b["date"], time=b["time"], price=_price_for(b["treatment"]), reference=ref,
+        date=schedule.pretty(schedule.date.fromisoformat(b["date_obj"])), time=b["time"], price=_price_for(b["treatment"]), reference=ref,
     )
     state.booking_done = True
     state.booking["reference"] = ref

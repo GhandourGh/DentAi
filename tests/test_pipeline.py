@@ -41,3 +41,32 @@ def test_summary_uses_template():
     bot = Receptionist()
     bot.chat("How much is whitening?")
     assert "Conversation Summary" in bot.summary()
+
+
+def test_dates_and_opening_hours():
+    from datetime import date, time
+    from dentai.agents import schedule
+    sat = date(2026, 11, 28)  # a Saturday
+    assert schedule.parse_date("next Thursday", sat) == date(2026, 12, 3)
+    assert schedule.parse_date("tomorrow", sat) == date(2026, 11, 29)
+    assert schedule.parse_date("03/12", sat) == date(2026, 12, 3)
+    assert schedule.parse_time("3pm") == time(15, 0)
+    assert schedule.parse_time("10:30") == time(10, 30)
+    assert "closed" in schedule.check_slot(date(2026, 11, 29), None)          # Sunday
+    assert "lunch" in schedule.check_slot(date(2026, 12, 3), time(13, 30))     # Thursday lunch
+    assert schedule.check_slot(date(2026, 12, 3), time(10, 30)) is None
+
+
+def test_booking_rejects_sunday():
+    bot = Receptionist()
+    out = bot.chat("I want to book a cleaning on Sunday")
+    assert "closed" in out["reply"].lower()
+
+
+def test_unknown_question_flags_callback(monkeypatch):
+    from dentai.agents import info_agent
+    monkeypatch.setattr(info_agent, "answer", lambda *a, **k: {"reply": info_agent.IDK, "sources": [], "context": ""})
+    bot = Receptionist()
+    bot.chat("Do you sell toothbrushes shaped like dinosaurs?")
+    assert bot.state.handoff
+    assert "Call the patient back" in bot.summary()
