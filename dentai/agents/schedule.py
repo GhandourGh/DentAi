@@ -36,6 +36,14 @@ def parse_date(text: str, today: date | None = None) -> date | None:
         except ValueError:
             return None
         return d if d >= today else date(today.year + 1, month, d.day)
+    m = re.search(r"\b(" + "|".join(MONTHS) + r")[a-zé]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b", t)  # "December 2"
+    if m:
+        month = MONTHS.index(m[1]) % 12 + 1
+        try:
+            d = date(today.year, month, int(m[2]))
+        except ValueError:
+            return None
+        return d if d >= today else date(today.year + 1, month, d.day)
     for i, name in enumerate(DAYS):
         if name in t:
             ahead = (i - today.weekday()) % 7 or 7          # always a future day

@@ -40,9 +40,16 @@ def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: boo
     # search with both the original and the rewritten query, keep the best unique chunks
     hits = retrieve(query)
     if query != message:
-        seen = {h["text"] for h in hits}
-        hits += [h for h in retrieve(message) if h["text"] not in seen]
-        hits = hits[:config.TOP_K]
+        # Interleave the rewritten and original results, so a bad rewrite cannot push out the chunk the
+        # original wording found (seen live: French question whose rewrite missed the price row).
+        orig = retrieve(message)
+        merged, seen = [], set()
+        for i in range(max(len(hits), len(orig))):
+            for h in (hits[i] if i < len(hits) else None, orig[i] if i < len(orig) else None):
+                if h and h["text"] not in seen:
+                    seen.add(h["text"])
+                    merged.append(h)
+        hits = merged[:config.TOP_K + 2]
     if not hits:
         return {"reply": IDK, "sources": [], "context": "", "model": "-"}
     context = format_context(hits)

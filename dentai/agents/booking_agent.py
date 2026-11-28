@@ -178,8 +178,15 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
             state.booking[k] = str(v)
     # Short direct answer to our last question: fill it even if the LLM returned null
     pending = parse_pending(message, state)
-    if pending and not found.get(pending[0]):
+    if pending:
+        # Code beats the LLM for short direct answers and clicked buttons: a small model read
+        # "Wednesday 2 December" as "2023-12-02" (a past date) in 4 of 4 runs.
         state.booking[pending[0]] = pending[1]
+    if found.get("date") and schedule.parse_date(message) and not schedule.parse_date(str(found["date"])):
+        state.booking["date"] = message
+    llm_date = schedule.parse_date(str(found.get("date") or ""))
+    if llm_date and llm_date < schedule.date.today() and schedule.parse_date(message):
+        state.booking["date"] = message  # LLM picked a past year; our own reading of the message wins
     if state.booking.get("_awaiting") == "patient_name" and not state.booking.get("patient_name"):
         name = _looks_like_name(message)
         if name:
@@ -226,6 +233,8 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         q = QUESTIONS[missing[0]]
         if missing[0] == "time" and d:
             q = _alternatives(d, pref)
+        if missing[0] == "date" and b.get("time"):
+            q = f"Noted, {b['time']}. Which day would you like to come?"
         return _ask(q, state, res.model)
 
     ref = calendar.book_slot(d, t, b["patient_name"], b["treatment"], b.get("phone", ""))

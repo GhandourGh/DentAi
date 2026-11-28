@@ -56,6 +56,13 @@ def _bm25(query: str, k1: float = 1.5, b: float = 0.75) -> list[tuple[str, float
     return sorted(scores, key=lambda x: -x[1])
 
 
+def _rare_matches(query: str) -> set[str]:
+    """Ids of chunks that contain a query word (5+ letters) appearing in exactly one chunk."""
+    data, docs, df, _ = _bm25_index()
+    words = {w for w in _tokens(query) if len(w) >= 5 and df.get(w) == 1}
+    return {data["ids"][i] for i, d in enumerate(docs) if words & set(d)}
+
+
 def retrieve(query: str, k: int = config.TOP_K, mode: str | None = None) -> list[dict]:
     """Top-k chunks: [{text, source, title, heading, distance, bm25}]. Irrelevant ones are dropped."""
     mode = mode or config.RETRIEVAL_MODE
@@ -76,9 +83,12 @@ def retrieve(query: str, k: int = config.TOP_K, mode: str | None = None) -> list
             rrf[i] += 1 / (60 + r)
         for r, (i, _) in enumerate(bm_list):
             rrf[i] += 1 / (60 + r)
-        # keep a chunk if EITHER retriever finds it clearly relevant
+        # keep a chunk if EITHER retriever finds it clearly relevant, or it holds a word found in
+        # only that one chunk (e.g. "détartrage" in a French question: low BM25 in a long table, but exact)
+        rare = _rare_matches(query)
         ranked = [i for i, _ in rrf.most_common()
-                  if (i in vec and vec[i][2] <= config.MAX_DISTANCE) or bm.get(i, 0) >= config.MIN_BM25]
+                  if (i in vec and vec[i][2] <= config.MAX_DISTANCE) or bm.get(i, 0) >= config.MIN_BM25
+                  or i in rare]
 
     data = _bm25_index()[0]
     lookup = dict(zip(data["ids"], zip(data["documents"], data["metadatas"])))

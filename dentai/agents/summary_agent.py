@@ -1,5 +1,6 @@
 """Summary agent: writes the end-of-conversation summary for staff, using the call_summary template."""
 import json
+import re
 from datetime import datetime
 
 from dentai import templates
@@ -39,6 +40,8 @@ def summarize(state: ConversationState, llm: LLMRouter) -> str:
         parts = json.loads(mock())
     if state.handoff and "call" not in parts.get("next_steps", "").lower():
         parts["next_steps"] = (parts.get("next_steps", "") + " Call the patient back.").strip()
+    if state.booking_done and state.booking.get("reference") and re.search(r"(?i)\bno (further )?action", parts.get("next_steps", "")):
+        parts["next_steps"] = "Check the booking in the calendar; the reminder is sent 48 h before."
     if state.booking_done:
         b = state.booking
         parts["actions"] = f"{parts.get('actions', '')} Booking request {b.get('reference')}: {b.get('treatment')} on {b.get('date_obj') or b.get('date')} at {b.get('time')}."

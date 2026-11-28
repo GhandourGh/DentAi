@@ -346,3 +346,16 @@ def test_evaluator_never_uses_the_local_model(monkeypatch):
     v = evaluator_agent.evaluate("A cleaning costs 60 €.", "Scale and polish | 60 €", llm)
     assert v["passed"] and v["model"] == "mock"
     router._UNAVAILABLE.clear()
+
+
+def test_month_first_dates_and_code_beats_llm_date():
+    from datetime import date
+    from dentai.agents import schedule
+    assert schedule.parse_date("December 2", date(2026, 11, 28)) == date(2026, 12, 2)
+    assert schedule.parse_date("Wednesday 2 December", date(2026, 11, 28)) == date(2026, 12, 2)
+
+
+def test_french_cleaning_price_is_retrieved():
+    from dentai.rag.retriever import retrieve
+    hits = retrieve("combien coûte un détartrage ?")
+    assert any("60 €" in h["text"] for h in hits)

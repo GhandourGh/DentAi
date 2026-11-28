@@ -8,17 +8,17 @@ security (Assurance Maladie) at the official base rate. Your mutuelle (top-up in
 | Treatment | Price | Social security |
 |---|---|---|
 | Consultation and check-up | 30 € | Covered (70% of base rate) |
-| Scale and polish (teeth cleaning) | 60 € | Covered (70% of base rate) |
+| Scale and polish (teeth cleaning, détartrage) | 60 € | Covered (70% of base rate) |
 | Dental X-ray (one tooth) | 20 € | Covered |
 | Panoramic X-ray | 50 € | Covered |
-| Composite filling (one surface) | 80 € | Covered |
+| Composite filling (one surface, plombage / soin de carie) | 80 € | Covered |
 | Composite filling (two or more surfaces) | 120 € | Covered |
 | Root canal (front tooth) | 250 € | Covered |
-| Root canal (molar) | 450 € | Covered |
-| Simple extraction | 90 € | Covered |
+| Root canal (molar, dévitalisation) | 450 € | Covered |
+| Simple extraction (tooth removal, extraction dentaire) | 90 € | Covered |
 | Wisdom tooth extraction | 180 € | Covered |
 | Ceramic crown | 800 € | Partly covered (100% Santé basket available) |
-| Professional teeth whitening (in clinic) | 400 € | Not covered |
+| Professional teeth whitening (in clinic, blanchiment) | 400 € | Not covered |
 | Home whitening kit | 250 € | Not covered |
 | Clear aligners (full treatment) | from 3 500 € | Not covered for adults |
 | Emergency appointment supplement (same day) | 25 € | Not covered |
