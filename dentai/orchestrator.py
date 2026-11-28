@@ -7,8 +7,10 @@
 """
 import re
 
+from dentai import guardrails
 from dentai.agents import booking_agent, evaluator_agent, info_agent, router_agent, summary_agent, triage_agent
 from dentai.agents.state import ConversationState, Turn
+from dentai.llm import semantic_cache
 from dentai.llm.router import LLMRouter
 
 # "Can I speak to a human?" is a handoff request; "Am I talking to a real person?" is a question (Info answers it).
@@ -31,6 +33,13 @@ class Receptionist:
         s = self.state
         s.history.append(Turn("patient", message))
         trace = []
+
+        blocked = guardrails.screen(message)
+        if blocked and not router_agent.RED_FLAGS.search(message):   # symptoms always go to triage
+            s.intents.append("blocked")
+            s.history.append(Turn("assistant", blocked, "Guardrail"))
+            return {"reply": blocked, "agent": "Guardrail", "intent": "other", "sources": [],
+                    "trace": ["Guardrail: answered with a fixed safe reply, no LLM call"]}
 
         if HUMAN_REQUEST.search(message):
             s.handoff = True
@@ -55,18 +64,31 @@ class Receptionist:
             agent, reply = "Booking", res["reply"]
             trace.append(f"Booking slots: { {k: v for k, v in s.booking.items() if not k.startswith('_')} }")
         elif intent == "info":
-            res = info_agent.answer(message, s, self.llm)
-            agent, reply, sources = "Info", res["reply"], res["sources"]
-            trace.append(f"RAG: {len(sources)} chunks from {sorted({h['source'] for h in sources})}")
-            if res["context"]:
-                verdict = evaluator_agent.evaluate(reply, res["context"], self.llm)
-                trace.append(f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
-                if not verdict["passed"]:
-                    # Second try with the strong model, then check again
-                    res = info_agent.answer(message, s, self.llm, escalate=True)
-                    verdict = evaluator_agent.evaluate(res["reply"], res["context"], self.llm)
-                    trace.append(f"Escalated to strong model. Evaluator: passed={verdict['passed']}")
-                    reply = res["reply"] if verdict["passed"] else info_agent.IDK
+            first_question = len(s.history) == 1
+            hit = semantic_cache.lookup(message) if (first_question and self.llm.cache_enabled) else None
+            if hit:
+                agent, reply = "Info", hit["answer"]
+                self.llm.log_cache_hit("Info", "info", f"semantic cache (distance {hit['distance']}, "
+                                                       f"same as: '{hit['original']}')")
+                trace.append(f"Semantic cache hit: '{hit['original']}' (distance {hit['distance']}), 0 LLM calls")
+            else:
+                res = info_agent.answer(message, s, self.llm)
+                agent, reply, sources = "Info", res["reply"], res["sources"]
+                trace.append(f"RAG: {len(sources)} chunks from {sorted({h['source'] for h in sources})}")
+                passed = False
+                if res["context"]:
+                    verdict = evaluator_agent.evaluate(reply, res["context"], self.llm)
+                    passed = verdict["passed"]
+                    trace.append(f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
+                    if not verdict["passed"]:
+                        # Second try with the strong model, then check again
+                        res = info_agent.answer(message, s, self.llm, escalate=True)
+                        verdict = evaluator_agent.evaluate(res["reply"], res["context"], self.llm)
+                        passed = verdict["passed"]
+                        trace.append(f"Escalated to strong model. Evaluator: passed={verdict['passed']}")
+                        reply = res["reply"] if verdict["passed"] else info_agent.IDK
+                if passed and first_question and self.llm.cache_enabled and info_agent.IDK not in reply:
+                    semantic_cache.store(message, reply)
         else:
             agent, reply = "Router", OTHER_REPLY
 

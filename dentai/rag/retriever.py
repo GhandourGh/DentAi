@@ -1,9 +1,25 @@
-"""Search the local vector DB."""
+"""Hybrid search over the clinic documents: vectors (meaning) + BM25 (exact words), fused with RRF.
+
+Why hybrid: embeddings handle paraphrases ("how much to clean my teeth" ~ "scale and polish"),
+but miss exact tokens a patient types: "EHIC", "Carte Vitale", "M'T dents", "SOS Dentaire".
+BM25 catches those. Reciprocal Rank Fusion combines both rankings without tuning weights.
+Compare both modes offline with:  python eval/retrieval_eval.py
+"""
+import math
+import re
+from collections import Counter
 from functools import lru_cache
 
 import chromadb
 
 from dentai import config
+
+SOURCE_TITLES = {
+    "01_clinic_info.md": "About us", "02_opening_hours.md": "Opening hours", "03_price_list.md": "Price list",
+    "04_treatments.md": "Treatments", "05_cancellation_policy.md": "Cancellation policy",
+    "06_insurance_policy.md": "Insurance", "07_faq.md": "FAQ",
+}
+STOP = set("a an the is are do does i you we my your of to in on for and or it can how what when is be with at".split())
 
 
 @lru_cache(maxsize=1)
@@ -15,15 +31,65 @@ def _collection():
     return client.get_collection(config.COLLECTION_NAME)
 
 
-def retrieve(query: str, k: int = config.TOP_K) -> list[dict]:
-    """Return the k most similar chunks: [{text, source, heading, distance}]. Irrelevant ones are dropped."""
-    res = _collection().query(query_texts=[query], n_results=k)
+def _tokens(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-zà-ÿ0-9']+", text.lower()) if w not in STOP]
+
+
+@lru_cache(maxsize=1)
+def _bm25_index():
+    data = _collection().get(include=["documents", "metadatas"])
+    docs = [_tokens(d) for d in data["documents"]]
+    df = Counter(w for d in docs for w in set(d))
+    avgdl = sum(map(len, docs)) / len(docs)
+    return data, docs, df, avgdl
+
+
+def _bm25(query: str, k1: float = 1.5, b: float = 0.75) -> list[tuple[str, float]]:
+    data, docs, df, avgdl = _bm25_index()
+    n, q = len(docs), _tokens(query)
+    scores = []
+    for i, d in enumerate(docs):
+        tf = Counter(d)
+        s = sum(math.log(1 + (n - df[w] + 0.5) / (df[w] + 0.5)) * tf[w] * (k1 + 1)
+                / (tf[w] + k1 * (1 - b + b * len(d) / avgdl)) for w in q if w in tf)
+        scores.append((data["ids"][i], s))
+    return sorted(scores, key=lambda x: -x[1])
+
+
+def retrieve(query: str, k: int = config.TOP_K, mode: str | None = None) -> list[dict]:
+    """Top-k chunks: [{text, source, title, heading, distance, bm25}]. Irrelevant ones are dropped."""
+    mode = mode or config.RETRIEVAL_MODE
+    col = _collection()
+    res = col.query(query_texts=[query], n_results=min(10, col.count()))
+    vec = {i: (doc, meta, dist) for i, doc, meta, dist in
+           zip(res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0])}
+    vec_rank = list(vec)
+
+    if mode == "vector":
+        ranked = [i for i in vec_rank if vec[i][2] <= config.MAX_DISTANCE]
+        bm = {}
+    else:
+        bm_list = [(i, s) for i, s in _bm25(query)[:10] if s > 0]
+        bm = dict(bm_list)
+        rrf = Counter()
+        for r, i in enumerate(vec_rank):
+            rrf[i] += 1 / (60 + r)
+        for r, (i, _) in enumerate(bm_list):
+            rrf[i] += 1 / (60 + r)
+        # keep a chunk if EITHER retriever finds it clearly relevant
+        ranked = [i for i, _ in rrf.most_common()
+                  if (i in vec and vec[i][2] <= config.MAX_DISTANCE) or bm.get(i, 0) >= config.MIN_BM25]
+
+    data = _bm25_index()[0]
+    lookup = dict(zip(data["ids"], zip(data["documents"], data["metadatas"])))
     hits = []
-    for doc, meta, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0]):
-        if dist <= config.MAX_DISTANCE:
-            hits.append({"text": doc, "source": meta["source"], "heading": meta["heading"], "distance": round(dist, 3)})
+    for i in ranked[:k]:
+        doc, meta = lookup[i]
+        hits.append({"text": doc, "source": meta["source"], "title": SOURCE_TITLES.get(meta["source"], meta["source"]),
+                     "heading": meta["heading"], "distance": round(vec[i][2], 3) if i in vec else None,
+                     "bm25": round(bm.get(i, 0.0), 2)})
     return hits
 
 
 def format_context(hits: list[dict]) -> str:
-    return "\n\n".join(f"(source: {h['source']})\n{h['text']}" for h in hits)
+    return "\n\n".join(f"[{h['title']}]\n{h['text']}" for h in hits)

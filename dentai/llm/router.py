@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
-from dentai import config
+from dentai import config, guardrails
 from dentai.llm import cache, costs, providers
 
 TASK_TIER = {
@@ -97,15 +97,20 @@ class LLMRouter:
                     text, tin, tout = providers.call_gemini(model, prompt, system, json_mode)
             except Exception as e:  # noqa: BLE001 - we want the fallback for any provider error
                 last_err = e
-                self.last_error = f"{model}: {type(e).__name__}: {str(e)[:300]}"
+                self.last_error = guardrails.mask_pii(f"{model}: {type(e).__name__}: {str(e)[:300]}")
                 print(f"[DentAi] {self.last_error}")  # visible in the terminal running streamlit
                 continue
             if use_cache and t != "mock":
-                cache.put(model, full_prompt, text)
+                cache.put(model, full_prompt, guardrails.mask_pii(text))
             note = reason if t == tier else f"{reason} -> fell back to {t} ({str(last_err)[:120]})"
             rec = self._record(agent, task, model, t, full_prompt, text, False, time.time() - t0, note, tin, tout)
             return rec
         raise RuntimeError(f"All providers failed: {last_err}")
+
+    def log_cache_hit(self, agent: str, task: str, reason: str) -> None:
+        rec = costs.CallRecord(agent, task, "cache", "cache", 0, 0, 0.0, True, 0.0, reason)
+        costs.log(rec)
+        self.session_log.append(rec)
 
     def _record(self, agent, task, model, tier, prompt, text, cached, latency, reason, tin=0, tout=0):
         if not tin:

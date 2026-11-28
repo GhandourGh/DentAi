@@ -8,7 +8,7 @@ import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from dentai import config  # noqa: E402
-from dentai.llm import cache  # noqa: E402
+from dentai.llm import cache, semantic_cache  # noqa: E402
 from dentai.orchestrator import GREETING, Receptionist  # noqa: E402
 
 st.set_page_config(page_title="DentAi", page_icon="🦷", layout="wide")
@@ -43,6 +43,7 @@ with st.sidebar:
         st.rerun()
     if st.button("🧹 Clear cache", use_container_width=True):
         cache.clear()
+        semantic_cache.clear()
     st.divider()
     st.caption("Try: “How much is a cleaning?” · “I want to book a filling next Thursday” · “My face is swollen and I have a fever”")
     st.caption("You are talking to an AI. You can ask for a human at any time.")
@@ -74,7 +75,7 @@ with info_col:
         if last.get("sources"):
             with st.expander(f"Retrieved documents ({len(last['sources'])})"):
                 for h in last["sources"]:
-                    st.markdown(f"**{h['source']}** · distance {h['distance']}")
+                    st.markdown(f"**{h['title']}** (`{h['source']}`) · vector distance {h['distance']} · BM25 {h['bm25']}")
                     st.text(h["text"][:400])
     else:
         st.caption("Send a message to see routing, retrieval and evaluation here.")

@@ -13,7 +13,9 @@ SYSTEM = (
     "(e.g. 'We are closed on Sundays, and we do not place implants'). "
     "Only if the documents contain nothing useful, say exactly: \"" + IDK + "\" "
     "Never invent prices, times or medical facts. Never give a diagnosis. "
-    "Be short (max 4 sentences), friendly, and mention prices in euros when relevant."
+    "Be short (max 4 sentences), friendly, and mention prices in euros when relevant. "
+    "After each fact, cite the document it comes from in square brackets, using the titles shown, "
+    "e.g. 'A cleaning costs 60 € [Price list].'"
 )
 
 
@@ -24,7 +26,7 @@ def _mock_answer(question: str, hits: list[dict]) -> str:
     words = {w for w in question.lower().split() if len(w) > 3}
     lines = [l.strip("-* ") for h in hits[:2] for l in h["text"].splitlines() if l.strip()]
     scored = sorted(lines, key=lambda l: -sum(w.strip("?,.") in l.lower() for w in words))
-    return "From our clinic documents: " + " ".join(scored[:3])
+    return "From our clinic documents: " + " ".join(scored[:3]) + f" [{hits[0]['title']}]"
 
 
 def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: bool = False) -> dict:
