@@ -14,7 +14,8 @@ INTENTS = ["info", "booking", "emergency", "other"]
 RED_FLAGS = re.compile(
     r"\b(swollen|swelling|swell|fever|bleed(?:s|ing)?|abscess|pus|knocked[- ]out|broken (?:tooth|teeth|jaw)"
     r"|can'?t breathe|cannot breathe|difficulty (?:breathing|swallowing)|severe pain|unbearable|excruciating"
-    r"|trauma|accident|gonfl[ée]e?|saigne|fi[èe]vre)\b",
+    r"|trauma|accident|gonfl[ée]e?|saigne|fi[èe]vre|infection|infected|throat|closing up"
+    r"|can'?t (?:open|close) my (?:mouth|jaw)|(?:pain|ache)\b[^.!?]*\b(?:so bad|worst|can'?t sleep|haven'?t slept))\b",
     re.IGNORECASE,
 )
 BOOKING = re.compile(
@@ -27,11 +28,23 @@ BOOKING = re.compile(
 SYSTEM = (
     "You are the intent router of a dental clinic AI receptionist. "
     "Classify the patient's LAST message into one of: info, booking, emergency, other. "
-    "'emergency' = pain, swelling, bleeding, trauma, fever or anything urgent. "
+    "'emergency' = pain, swelling, bleeding, fever, an injury or accident to the mouth/teeth/face "
+    "(a fall, a hit, a broken/chipped/lost tooth), or anything that sounds urgent, even without the word 'emergency'. "
+    "When in doubt between emergency and anything else, choose emergency. "
     "'booking' = wants to book, move or cancel an appointment, or is giving booking details (name, date, time). "
     "'info' = question about prices, treatments, hours, insurance, policies, the clinic. "
+    "Examples: 'I fell off my bike and half my front tooth is gone' -> emergency; "
+    "'my kid bit through his lip and it won't stop' -> emergency; 'how much is a crown' -> info; "
+    "'can I come thursday' -> booking; 'hello' -> other. "
     'Answer ONLY with JSON: {"intent": "...", "confidence": 0.0-1.0}'
 )
+
+# Second safety net, used when the LLM says "other": a message about the mouth that also mentions
+# an injury or a problem is never left without help. Being wrong here costs a triage question;
+# being wrong the other way costs a missed emergency.
+MOUTH = re.compile(r"\b(?:tooth|teeth|gum|gums|jaw|mouth|lip|lips|face|cheek|tongue|filling|crown|dent|joue|bouche)\b", re.I)
+PROBLEM = re.compile(r"\b(?:fell|fall|hit|crash|punched|kicked|gone|missing|lost|chipped|cracked|split|hurts?|hurting"
+                     r"|pain|ache|aching|throbbing|killing me|can'?t (?:eat|sleep|open)|loose|wobbly|numb)\b", re.I)
 
 
 def keyword_intent(text: str, state: ConversationState) -> str:
@@ -66,6 +79,9 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     # Low confidence: if either the LLM or the rules see an emergency, be safe; otherwise trust the rules
     if confidence < 0.5 and intent != "emergency":
         intent = rule
+    # Safety net 2: the LLM said "other"/"info" but the message describes a mouth problem
+    if intent in ("other",) and MOUTH.search(message) and PROBLEM.search(message):
+        intent = "emergency"
     # Keep an unfinished booking going unless the LLM is sure it is something else
     if state.booking and not state.booking_done and intent == "other":
         intent = "booking"

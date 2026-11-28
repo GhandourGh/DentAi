@@ -13,10 +13,10 @@ import re
 LEVEL1 = re.compile(
     r"\b(can'?t breathe|cannot breathe|difficulty (?:breathing|swallowing)|can'?t swallow|breathing"
     r"|(?:to|near|around) (?:my|the) (?:eye|neck)|(?:won'?t|doesn'?t|does not|will not) stop"
-    r"|unconscious|passed out|fainted)\b", re.IGNORECASE)
+    r"|unconscious|passed out|fainted|throat (?:is )?(?:closing|swelling)|closing up)\b", re.IGNORECASE)
 LEVEL2 = re.compile(
     r"\b(swollen|swelling|fever|severe|unbearable|excruciating|knocked[- ]out|broken|abscess|pus"
-    r"|bleed(?:s|ing)?|gonfl[ée]e?|fi[èe]vre|saigne|abc[èe]s|painkillers? (?:don'?t|do not|doesn'?t) (?:help|work)|accident|trauma)\b", re.IGNORECASE)
+    r"|bleed(?:s|ing)?|infection|infected|can'?t (?:open|close)|haven'?t slept|so bad|knocked|loose|punched|fell|smashed|gonfl[ée]e?|fi[èe]vre|saigne|abc[èe]s|painkillers? (?:don'?t|do not|doesn'?t) (?:help|work)|accident|trauma)\b", re.IGNORECASE)
 
 FIXED_MESSAGES = {
     "life-threatening": "This could be serious. Please call 15 (SAMU) or 112 right now. I am also alerting our staff.",

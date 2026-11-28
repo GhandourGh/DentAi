@@ -135,3 +135,8 @@ def test_semantic_cache_entity_guard():
     assert semantic_cache.lookup("how much is a cleaning") is not None
     assert semantic_cache.lookup("How much is teeth whitening?") is None
     semantic_cache.clear()
+
+
+def test_mouth_injury_without_keywords_goes_to_triage():
+    out = Receptionist().chat("I fell off my bike and half my front tooth is gone")
+    assert out["agent"] == "Triage"

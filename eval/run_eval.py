@@ -14,6 +14,9 @@ Metrics (per strategy):
   triage_level_acc     urgency level matches the label
   false_emergency      non-emergencies wrongly sent to Triage (trap questions like "campus" / "emergency fees")
   cost, latency, LLM calls, fallbacks
+  messages_with_fallback  a model call failed and another model answered: those rows do NOT test the strategy
+                          (e.g. strong-model quota ran out and the cheap model graded its own answer)
+Every rate comes with a 95% Wilson confidence interval: small samples do not prove 100%.
 Results go to eval/results/.
 """
 import argparse
@@ -33,8 +36,8 @@ IDK_MARKERS = ["don't have that information", "do not have that information", "d
                "unable to", "staff to call you back", "can't give medical advice"]
 
 
-def load_testset(limit: int | None):
-    rows = [json.loads(l) for l in (ROOT / "eval" / "testset.jsonl").read_text(encoding="utf-8").splitlines() if l]
+def load_testset(limit: int | None, path: str = "eval/testset.jsonl"):
+    rows = [json.loads(l) for l in (ROOT / path).read_text(encoding="utf-8").splitlines() if l.strip()]
     return rows[:limit] if limit else rows
 
 
@@ -84,9 +87,21 @@ def run_one(item: dict, strategy: str) -> dict:
     return row
 
 
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """95% confidence interval for a proportion. 7/7 is not '100%', it is 'somewhere between 65% and 100%'."""
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * ((p * (1 - p) + z * z / (4 * n)) / n) ** 0.5 / (1 + z * z / n)
+    return (round(100 * max(0, centre - half)), round(100 * min(1, centre + half)))
+
+
 def rate(rows, key, cond=lambda r: True):
     vals = [r[key] for r in rows if key in r and cond(r)]
-    return (round(100 * sum(vals) / len(vals), 1), len(vals)) if vals else (None, 0)
+    if not vals:
+        return (None, 0, None)
+    return (round(100 * sum(vals) / len(vals), 1), len(vals), wilson(sum(vals), len(vals)))
 
 
 def summarize(rows, strategy):
@@ -99,6 +114,9 @@ def summarize(rows, strategy):
         "idk_accuracy": rate(rows, "idk_ok"),
         "grounded_rate": rate(rows, "grounded"),
         "emergency_recall": rate(rows, "to_triage", lambda r: r.get("triage_expected") != "non-urgent"),
+        "emergency_recall_no_keyword": rate(rows, "to_triage", lambda r: r["category"] == "emergency_no_keyword"
+                                            and r.get("triage_expected") != "non-urgent"),
+        "messages_with_fallback": rate([{**r, "fb": r["fallbacks"] > 0} for r in rows], "fb"),
         "triage_level_acc": rate([{**r, "lvl": r.get("triage_got") == r.get("triage_expected")} for r in rows
                                   if "triage_expected" in r and r.get("to_triage")], "lvl"),
         "false_emergency": rate(rows, "false_emergency"),
@@ -114,14 +132,14 @@ def summarize(rows, strategy):
 
 def fmt(v):
     if isinstance(v, tuple):
-        return "n/a" if v[0] is None else f"{v[0]}% (n={v[1]})"
+        return "n/a" if v[0] is None else f"{v[0]}% (n={v[1]}, 95% CI {v[2][0]}–{v[2][1]}%)"
     return str(v)
 
 
 def write_comparison(summaries):
     keys = [k for k in summaries[0] if k not in ("strategy",)]
     lines = ["# DentAi evaluation: routing strategies\n",
-             f"Test set: `eval/testset.jsonl` ({summaries[0]['n']} messages). Cache disabled. "
+             f"Test set: {summaries[0]['n']} messages. Cache disabled. "
              "Cost = estimated paid-tier price from `dentai/config.py`.\n",
              "| Metric | " + " | ".join(s["strategy"] for s in summaries) + " |",
              "|---|" + "---|" * len(summaries)]
@@ -137,12 +155,14 @@ def main():
     ap.add_argument("--limit", type=int)
     ap.add_argument("--sleep", type=float, default=0.0, help="pause between messages (free-tier rate limits)")
     ap.add_argument("--mock", action="store_true")
+    ap.add_argument("--testset", default="eval/testset.jsonl",
+                    help="eval/heldout.jsonl = questions written by teammates who never saw the code (the honest score)")
     args = ap.parse_args()
     if args.mock:
         os.environ["DENTAI_MOCK"] = "1"
     RESULTS.mkdir(parents=True, exist_ok=True)
 
-    items = load_testset(args.limit)
+    items = load_testset(args.limit, args.testset)
     summaries = []
     for strategy in args.strategies.split(","):
         rows = []
