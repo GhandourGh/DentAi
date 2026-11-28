@@ -16,6 +16,7 @@ from dentai.llm import cache, costs, providers
 
 TASK_TIER = {
     "intent": "cheap",
+    "rewrite": "cheap",
     "info": "cheap",
     "booking": "cheap",
     "triage": "strong",

@@ -1,6 +1,8 @@
 """Info agent: answers questions using ONLY the clinic documents (RAG)."""
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
+from dentai import config
+from dentai.rag.query_rewrite import rewrite
 from dentai.rag.retriever import format_context, retrieve
 
 IDK = ("I'm sorry, I don't have that information in our clinic documents. "
@@ -30,10 +32,16 @@ def _mock_answer(question: str, hits: list[dict]) -> str:
 
 
 def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: bool = False) -> dict:
-    hits = retrieve(message)
+    query = rewrite(message, llm) if config.QUERY_REWRITE and not config.MOCK else message
+    # search with both the original and the rewritten query, keep the best unique chunks
+    hits = retrieve(query)
+    if query != message:
+        seen = {h["text"] for h in hits}
+        hits += [h for h in retrieve(message) if h["text"] not in seen]
+        hits = hits[:config.TOP_K]
     if not hits:
         return {"reply": IDK, "sources": [], "context": "", "model": "-"}
     context = format_context(hits)
     prompt = f"Clinic documents:\n{context}\n\nConversation:\n{state.transcript(4)}\n\nPatient question: {message}"
     res = llm.complete("Info", "info", prompt, mock=lambda: _mock_answer(message, hits), system=SYSTEM, escalate=escalate)
-    return {"reply": res.text, "sources": hits, "context": context, "model": res.model}
+    return {"reply": res.text, "sources": hits, "context": context, "model": res.model, "query": query}

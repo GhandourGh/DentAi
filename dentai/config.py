@@ -32,6 +32,7 @@ TOP_K = 4
 MAX_DISTANCE = 0.75    # tuned with eval/retrieval_eval.py
 MIN_BM25 = 4.0         # BM25 score above which a keyword match counts as relevant
 RETRIEVAL_MODE = "hybrid"  # or "vector"
+QUERY_REWRITE = os.getenv("QUERY_REWRITE", "1") == "1"  # one cheap LLM call to clean the query before search
 
 # Price per 1M tokens in USD (input, output) on the PAID tier. On the free tier we pay 0,
 # but we still log what it WOULD cost, to compare routing strategies in the report.

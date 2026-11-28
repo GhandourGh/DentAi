@@ -74,6 +74,8 @@ class Receptionist:
             else:
                 res = info_agent.answer(message, s, self.llm)
                 agent, reply, sources = "Info", res["reply"], res["sources"]
+                if res.get("query") and res["query"] != message:
+                    trace.append(f"Query rewritten: '{res['query']}'")
                 trace.append(f"RAG: {len(sources)} chunks from {sorted({h['source'] for h in sources})}")
                 passed = False
                 if res["context"]:
