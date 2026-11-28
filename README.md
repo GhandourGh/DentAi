@@ -71,7 +71,7 @@ message away.
 ## Results
 
 Dev set = 58 messages written while building (optimistic: rules were fixed after seeing failures on it).
-Free-tier runs, cache disabled. Intervals are 95% Wilson.
+Cache disabled. Intervals are 95% Wilson.
 
 **Retrieval** (`python eval/retrieval_eval.py --rewrite`, recall@4 = correct document in the top 4 of 31 chunks)
 
@@ -82,22 +82,42 @@ Free-tier runs, cache disabled. Intervals are 95% Wilson.
 
 All 4 unanswerable questions still retrieve chunks in every mode: distance thresholds cannot separate them,
 so "I don't know" comes from the answer prompt and the Evaluator, not from retrieval.
+(This table predates the last corpus wording and retriever changes; re-run the script before quoting it.)
 
-**End to end, cheap model only** (`gemini-3.5-flash-lite`, 51-message version of the dev set)
+**Routing comparison** (28 Nov 2026, Gemini paid tier, `gemini-3.5-flash-lite` = cheap, `gemini-3.6-flash` = strong,
+same 58 messages per strategy, one run each, 0 fallbacks; full table in `eval/results/comparison.md`)
 
-| Metric | Result |
-|---|---|
-| Intent accuracy | 92.2% |
-| Answer contains the right facts | 96.8% |
-| Says "I don't know" when it should | 4/4 |
-| Triage level correct | 8/8 |
-| False emergency alarms | 1/39 (2.6%) |
-| Median latency | 1.8 s |
-| Cost at paid-tier prices | ≈ $0.11 per 1,000 messages |
+| Metric | Routed | Always strong | Always cheap |
+|---|---|---|---|
+| Intent accuracy (n=58) | 100% (94–100) | 98.3% (91–100) | 100% (94–100) |
+| Reply contains the labelled facts (n=31) | 100% (89–100) | 96.8% (84–99) | 100% (89–100) |
+| Matches an expected "I don't know" phrase (n=4) | 4/4 (51–100) | 2/4 (15–85), see below | 4/4 (51–100) |
+| Emergencies sent to triage (n=13) | 13/13 (77–100) | 13/13 (77–100) | 13/13 (77–100) |
+| False emergency alarms (n=37) | 0 (0–9) | 1 (0–14) | 0 (0–9) |
+| Estimated cost, 58 messages | $0.180 | $0.356 | $0.036 |
+| Estimated cost per 1,000 messages of this mix | $3.10 | $6.14 | $0.63 |
+| Latency, median / p90 | 3.8 s / 12.2 s | 11.3 s / 15.0 s | 1.9 s / 2.3 s |
 
-**Routing comparison** (routed vs always-strong vs always-cheap): pending. The strong model's free daily quota ran
-out during the first run; rows where another model answered are flagged (`messages_with_fallback`) and the run is
-being repeated. Results will be in `eval/results/comparison.md`.
+Costs are computed from logged tokens and the official prices, not read from an invoice. Output includes the
+strong model's thinking tokens: the first version of the tracker left them out and understated its cost
+(one probe used 402 thinking tokens for a 30-token answer). The strong price doubles on 1 Jan 2027.
+The test set over-represents emergencies, so the cost per 1,000 messages is not a forecast for a real clinic.
+
+What this does and does not show:
+
+- **Routing vs always strong:** about 50% cheaper and 3 times faster at the median, with no quality loss detected here.
+- **Routing vs always cheap:** always cheap was 4.9 times cheaper and had no flagged errors. This test therefore does
+  **not** show that the strong model improves quality. It does not show that the strategies are equal either: we wrote
+  the messages and fixed failures on them, scores hit the ceiling, every interval overlaps, and each strategy ran once.
+  The strong Evaluator is kept as a safety choice that still has to be justified on held-out data.
+- **Triage is 64% of the routed cost** ($0.114 of $0.180) and averages 11.5 s, against 0.8 s with the cheap model. Rules
+  already set the urgency level; the strong model mainly writes the reply. Using the cheap model there, or limiting
+  thinking, is the next optimisation to test, with a safety review of the wording.
+- **Automatic checks are imperfect.** Two always-strong "I don't know" misses (q29, q30) were reasonable replies in
+  different words. Its third flag (q12, an after-hours call question) was a real misroute and missed the labelled fact.
+  Routed q43 (mild sensitivity) has no content check: it went to Info and got "I don't know", which no metric
+  flagged. 8 of the 58 messages, including all 5 booking ones, have no reply-content check, and 4 were answered by
+  fixed text with no model call in all three runs, so they cannot separate the models.
 
 **Held-out score:** pending, `eval/heldout.jsonl` is written by teammates who have not read the code or documents.
 
@@ -110,7 +130,8 @@ being repeated. Results will be in `eval/results/comparison.md`.
 - The calendar is a local SQLite demo pre-filled with fake bookings; a clinic would connect its practice software.
 - Hours live in both `02_opening_hours.md` and `dentai/agents/schedule.py`.
 - English-only embeddings; French works through query rewriting, which costs one extra cheap call.
-- Paid-tier prices in `dentai/config.py` are list-price estimates used for comparison; on the free tier the cost is $0.
+- Costs shown by the app are estimates from logged tokens and the prices in `dentai/config.py` (checked on 28 Nov 2026).
+  They do not include failed or retried calls; the Google bill is the reference. On the free tier the cost is $0.
 - Sessions are in memory; no authentication on the API.
 
 ## Run it
@@ -128,7 +149,7 @@ streamlit run app/streamlit_app.py
 Without a key the app runs in mock mode (rules only, no LLM) so the pipeline can be tested offline.
 
 ```bash
-pytest -q                                  # 15 offline tests
+pytest -q                                  # 52 offline tests
 python scripts/demo.py                     # 4 demo scenarios with costs
 python eval/run_eval.py                    # see eval/README.md
 uvicorn api.main:app --reload              # REST API: /health, /chat, /summary/{id}

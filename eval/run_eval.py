@@ -149,6 +149,15 @@ def write_comparison(summaries):
     return "\n".join(lines)
 
 
+def stop_reason(row: dict, spent: float, max_cost: float | None, stop_on_fallback: bool) -> str | None:
+    """Why a paid run must stop now, or None. Checked after every message."""
+    if stop_on_fallback and row["fallbacks"]:
+        return f"{row['id']} used a fallback model ({row['models']}): the comparison would not be valid"
+    if max_cost is not None and spent >= max_cost:
+        return f"estimated spend ${spent:.4f} reached the ${max_cost:.2f} limit"
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--strategies", default="routed,always_strong,always_cheap")
@@ -157,20 +166,26 @@ def main():
     ap.add_argument("--mock", action="store_true")
     ap.add_argument("--testset", default="eval/testset.jsonl",
                     help="eval/heldout.jsonl = questions written by teammates who never saw the code (the honest score)")
+    ap.add_argument("--max-cost", type=float, help="stop once the estimated spend (USD, all strategies) reaches this")
+    ap.add_argument("--stop-on-fallback", action="store_true", help="stop as soon as a fallback model answers")
     args = ap.parse_args()
     if args.mock:
         os.environ["DENTAI_MOCK"] = "1"
     RESULTS.mkdir(parents=True, exist_ok=True)
 
     items = load_testset(args.limit, args.testset)
-    summaries = []
+    summaries, spent = [], 0.0
     for strategy in args.strategies.split(","):
         rows = []
         for i, item in enumerate(items, 1):
             row = run_one(item, strategy)
             rows.append(row)
+            spent += row["cost_usd"]
             flag = "" if row["intent_ok"] and row.get("answer_ok", True) and row.get("idk_ok", True) else "  <-- check"
-            print(f"[{strategy}] {i}/{len(items)} {item['id']} {row['intent']:<9} {row['latency_s']:>5}s{flag}")
+            print(f"[{strategy}] {i}/{len(items)} {item['id']} {row['intent']:<9} {row['latency_s']:>5}s  total ${spent:.4f}{flag}", flush=True)
+            why = stop_reason(row, spent, args.max_cost, args.stop_on_fallback)
+            if why:  # nothing is written for an unfinished strategy, and no comparison table
+                sys.exit(f"STOPPED: {why}")
             time.sleep(args.sleep)
         with open(RESULTS / f"details_{strategy}.csv", "w", newline="", encoding="utf-8") as f:
             cols = sorted({k for r in rows for k in r}, key=lambda k: list(rows[0]).index(k) if k in rows[0] else 99)

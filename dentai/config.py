@@ -38,10 +38,9 @@ QUERY_REWRITE = os.getenv("QUERY_REWRITE", "1") == "1"  # one cheap LLM call to 
 
 # Price per 1M tokens in USD (input, output) on the PAID tier. On the free tier we pay 0,
 # but we still log what it WOULD cost, to compare routing strategies in the report.
-# Checked 2026-11-28:
-#  - cheap (gemini-3.5-flash-lite): $0.30 in / $2.50 out, Gemini API standard paid tier (several sources agree).
-#  - strong (gemini-3.6-flash): $0.75 in / $3.75 out is the INTRODUCTORY Vertex AI price, valid until
-#    31 Dec 2026, and NOT confirmed on the Gemini API pricing page. Re-check https://ai.google.dev/pricing.
+# Checked 2026-11-28 on the official Gemini API pricing page (standard paid tier; output includes thinking tokens):
+#  - cheap (gemini-3.5-flash-lite): $0.30 in / $2.50 out.
+#  - strong (gemini-3.6-flash): $0.75 in / $3.75 out until 31 Dec 2026, then $1.50 / $7.50.
 PRICES = {
     CHEAP_MODEL: (0.30, 2.50),
     STRONG_MODEL: (0.75, 3.75),

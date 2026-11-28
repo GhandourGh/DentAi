@@ -543,3 +543,22 @@ def test_failed_cancel_is_a_fact_for_the_summary(monkeypatch):
     monkeypatch.setattr(LLMRouter, "complete", fake)
     bot.summary()
     assert "DA-0000 not found" in seen["Summary"]
+
+
+def test_thinking_tokens_count_as_output(monkeypatch):
+    from types import SimpleNamespace as NS
+    from dentai.llm import providers
+    usage = NS(prompt_token_count=47, candidates_token_count=30, thoughts_token_count=402)
+    fake = NS(models=NS(generate_content=lambda **k: NS(text="ok", usage_metadata=usage)))
+    monkeypatch.setattr(providers, "_gemini_client", fake)
+    assert providers.call_gemini("m", "p") == ("ok", 47, 432)
+    usage.thoughts_token_count = None                      # models that do not think report None
+    assert providers.call_gemini("m", "p") == ("ok", 47, 30)
+
+
+def test_paid_eval_stops_on_budget_or_fallback():
+    from eval.run_eval import stop_reason
+    row = {"id": "q1", "fallbacks": 0, "models": "a"}
+    assert stop_reason(row, 0.10, 0.45, True) is None
+    assert "limit" in stop_reason(row, 0.46, 0.45, True)
+    assert "fallback" in stop_reason({**row, "fallbacks": 1}, 0.01, 0.45, True)

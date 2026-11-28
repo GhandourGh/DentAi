@@ -35,7 +35,9 @@ def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = Fal
             raise
     usage = resp.usage_metadata
     tin = getattr(usage, "prompt_token_count", 0) or 0
-    tout = getattr(usage, "candidates_token_count", 0) or 0
+    # Thinking tokens are billed as output but are NOT part of candidates_token_count. On gemini-3.6-flash one
+    # call used 402 of them for a 30-token answer, so leaving them out hid most of the strong model's cost.
+    tout = (getattr(usage, "candidates_token_count", 0) or 0) + (getattr(usage, "thoughts_token_count", 0) or 0)
     return (resp.text or "").strip(), tin, tout
 
 
