@@ -562,3 +562,66 @@ def test_paid_eval_stops_on_budget_or_fallback():
     assert stop_reason(row, 0.10, 0.45, True) is None
     assert "limit" in stop_reason(row, 0.46, 0.45, True)
     assert "fallback" in stop_reason({**row, "fallbacks": 1}, 0.01, 0.45, True)
+
+
+# ---------- Free mode and reworded fixed replies ----------
+
+def test_free_mode_never_calls_gemini(monkeypatch):
+    from dentai import config
+    from dentai.agents import evaluator_agent
+    from dentai.llm import providers, router
+    monkeypatch.setattr(config, "MOCK", False)
+    monkeypatch.setattr(config, "LOCAL_MODEL", "qwen2.5:7b")
+    gemini_calls = []
+    monkeypatch.setattr(providers, "call_gemini", lambda *a, **k: gemini_calls.append(a) or ("paid", 1, 1))
+    monkeypatch.setattr(providers, "ollama_available", lambda: True)
+    monkeypatch.setattr(providers, "call_ollama", lambda *a, **k: ("local answer", 5, 2))
+    router._UNAVAILABLE.clear()
+    for strategy in ("routed", "always_strong", "always_cheap"):
+        llm = router.LLMRouter(strategy=strategy, cache_enabled=False, local_only=True)
+        for task in router.TASK_TIER:
+            for escalate in (False, True):
+                res = llm.complete("X", task, "q", mock=lambda: "rules", escalate=escalate)
+                assert res.text == "local answer" and res.cost_usd == 0
+        assert evaluator_agent.evaluate("60 €", "60 €", llm)["model"] == "mock"   # rule check, not a paid judge
+
+    def ollama_crash(*a, **k):
+        raise RuntimeError("ollama crashed")
+
+    monkeypatch.setattr(providers, "call_ollama", ollama_crash)
+    assert llm.complete("X", "triage", "q", mock=lambda: "rules", escalate=True).text == "rules"
+    monkeypatch.setattr(providers, "ollama_available", lambda: False)
+    assert llm.complete("X", "triage", "q", mock=lambda: "rules").text == "rules"
+    assert gemini_calls == []
+    router._UNAVAILABLE.clear()
+
+
+def test_app_starts_in_free_mode_and_the_switch_controls_the_router():
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app" / "streamlit_app.py"), default_timeout=60).run()
+    assert not at.exception
+    assert at.toggle(key="free_mode").value is True and at.session_state["bot"].llm.local_only is True
+    at.toggle(key="free_mode").set_value(False).run()
+    assert at.session_state["bot"].llm.local_only is False
+
+
+def test_non_urgent_reply_gives_the_after_hours_number():
+    from dentai.agents import triage_agent
+    for lang in ("en", "fr"):
+        bot = Receptionist()
+        bot.state.lang = lang
+        out = triage_agent.handle("my tooth is a bit sensitive", bot.state, bot.llm)
+        assert "01 43 37 51 00" in out["reply"] and not bot.state.handoff
+
+
+def test_yes_after_i_dont_know_asks_for_contact_details():
+    from dentai.agents import info_agent
+    from dentai.agents.state import Turn
+    for lang, yes in (("en", "yes please"), ("fr", "oui")):
+        assert info_agent.is_idk(info_agent.idk(lang)) and "documents" not in info_agent.idk(lang)
+        bot = Receptionist()
+        bot.state.lang = lang
+        bot.state.history.append(Turn("assistant", info_agent.idk(lang), "Info"))
+        out = bot.chat(yes)
+        assert out["intent"] == "handoff" and bot.state.handoff

@@ -114,7 +114,10 @@ What this does and does not show:
   already set the urgency level; the strong model mainly writes the reply. Using the cheap model there, or limiting
   thinking, is the next optimisation to test, with a safety review of the wording.
 - **Automatic checks are imperfect.** Two always-strong "I don't know" misses (q29, q30) were reasonable replies in
-  different words. Its third flag (q12, an after-hours call question) was a real misroute and missed the labelled fact.
+  different words. Its third flag (q12, who to call at night) was a real error, partly caused by our code: the model
+  sent it to triage, as the router prompt asks when in doubt, and our fixed non-urgent reply left out the
+  SOS Dentaire number. That reply now includes it. These results were measured before that fix and before the
+  "I don't know" reply was reworded; the paid run was not repeated.
   Routed q43 (mild sensitivity) has no content check: it went to Info and got "I don't know", which no metric
   flagged. 8 of the 58 messages, including all 5 booking ones, have no reply-content check, and 4 were answered by
   fixed text with no model call in all three runs, so they cannot separate the models.
@@ -146,10 +149,15 @@ python -m dentai.rag.ingest   # builds the local vector store
 streamlit run app/streamlit_app.py
 ```
 
+The app starts in **Free mode** (sidebar switch): everything runs on the local Ollama model set in `LOCAL_MODEL`, or on
+offline rules if Ollama is not available, and no Gemini call is made. Turn it off to use paid Gemini with routing.
+Free mode applies to the Streamlit app only: `scripts/demo.py`, `eval/run_eval.py`, `scripts/check_key.py` and the
+API still use Gemini when a key is set.
+
 Without a key the app runs in mock mode (rules only, no LLM) so the pipeline can be tested offline.
 
 ```bash
-pytest -q                                  # 52 offline tests
+pytest -q                                  # 56 offline tests
 python scripts/demo.py                     # 4 demo scenarios with costs
 python eval/run_eval.py                    # see eval/README.md
 uvicorn api.main:app --reload              # REST API: /health, /chat, /summary/{id}

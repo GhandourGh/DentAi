@@ -7,9 +7,9 @@ from dentai import config, i18n
 from dentai.rag.query_rewrite import rewrite
 from dentai.rag.retriever import format_context, retrieve
 
-IDK = ("I'm sorry, I don't have that information in our clinic documents. "
-       "Would you like a member of our staff to call you back?")
-IDK_FR = ("Je suis désolé, je n'ai pas cette information dans les documents du cabinet. "
+IDK = ("I'm not certain about that one, and I don't want to give you the wrong information. "
+       "Shall I ask the team to call you back?")
+IDK_FR = ("Je n'en suis pas certain et je ne veux pas vous donner une mauvaise information. "
           "Souhaitez-vous qu'un membre de l'équipe vous rappelle ?")
 
 
@@ -18,7 +18,8 @@ def idk(lang: str = "en") -> str:
 
 
 def is_idk(text: str) -> bool:
-    return any(k in text for k in ("don't have that information", "staff to call you back",
+    return any(k in text for k in ("not certain about that one", "ask the team to call you back",
+                                   "n'en suis pas certain", "don't have that information", "staff to call you back",
                                    "n'ai pas cette information", "l'équipe vous rappelle"))
 
 SYSTEM = (

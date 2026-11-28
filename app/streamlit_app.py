@@ -46,22 +46,32 @@ DEMO_MESSAGES = {
 with st.sidebar:
     st.title("🦷 DentAi")
     st.caption("AI receptionist · DentAi Dental Clinic")
+    # ON by default so practice chats never spend credit; LLMRouter enforces it (see local_only).
+    free_mode = st.toggle("Free mode (local model, $0)", value=True, key="free_mode",
+                          help="ON: everything runs on Ollama on this computer, no Gemini calls. Slower. "
+                               "OFF: uses paid Gemini with routing, for the real demo.")
+    bot.llm.local_only = free_mode
+    from dentai.llm.providers import ollama_available
+    local_up = ollama_available()
     if config.MOCK:
-        st.warning("MOCK mode: no API key found, answers come from simple offline rules. Add GOOGLE_API_KEY to .env.")
+        st.warning("MOCK mode: answers come from simple offline rules. Add GOOGLE_API_KEY to .env to use models.")
+    elif free_mode and local_up:
+        st.info(f"Free mode · {config.LOCAL_MODEL} on this computer · no Gemini calls")
+    elif free_mode:
+        st.warning("Free mode, but the local model is not available: simple offline rules answer. No Gemini calls. "
+                   "Start Ollama and check LOCAL_MODEL in .env.")
     else:
-        st.success(f"Live · cheap: {config.CHEAP_MODEL} · strong: {config.STRONG_MODEL}")
+        st.success(f"Live, uses Gemini credit · cheap: {config.CHEAP_MODEL} · strong: {config.STRONG_MODEL}")
         if config.LOCAL_MODEL:
-            from dentai.llm.providers import ollama_available
-            up = ollama_available()
-            st.caption(f"Local fallback: {config.LOCAL_MODEL} ({'ready' if up else 'not running: start Ollama'})")
+            st.caption(f"Local fallback: {config.LOCAL_MODEL} ({'ready' if local_up else 'not running: start Ollama'})")
     log = bot.llm.session_log
     if bot.llm.last_error:
-        st.error(f"Gemini call failed, using fallback. Run `python scripts/check_key.py` for details.\n\n{bot.llm.last_error}")
+        st.error(f"A model call failed, so a fallback answered.\n\n{bot.llm.last_error}")
     c1, c2 = st.columns(2)
     c1.metric("LLM calls", len(log))
     c2.metric("Cache hits", sum(r.cached for r in log))
     st.metric("Estimated cost (paid tier)", f"${bot.total_cost():.5f}",
-              help="What these calls would cost on Gemini's paid tier. On the free tier you pay $0.")
+              help="Estimated from tokens at Gemini's paid prices. Local and offline answers cost $0.")
     if st.button("📝 End conversation & show staff summary", use_container_width=True):
         st.session_state.summary = bot.summary()
     if st.button("🔄 New conversation", use_container_width=True):

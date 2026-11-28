@@ -22,7 +22,8 @@ FIXED_MESSAGES = {
     "life-threatening": "This could be serious. Please call 15 (SAMU) or 112 right now. I am also alerting our staff.",
     "urgent": ("This needs to be seen today. I am passing you to our staff to book an emergency slot. "
                "If the clinic is closed, call SOS Dentaire on 01 43 37 51 00."),
-    "non-urgent": "This does not sound like an emergency, but it should be checked. Would you like me to book an appointment?",
+    "non-urgent": ("This does not sound like an emergency, but it should be checked. If it gets worse while we're closed, "
+                   "call SOS Dentaire on 01 43 37 51 00. Would you like me to book an appointment?"),
 }
 
 SYSTEM = (
@@ -46,7 +47,8 @@ def classify(text: str) -> str:
 
 
 RANK = {"none": 0, "non-urgent": 1, "urgent": 2, "life-threatening": 3}
-NON_URGENT_FR = ("Ce n'est pas une urgence, mais cela mérite d'être vérifié. "
+NON_URGENT_FR = ("Cela ne ressemble pas à une urgence, mais il faudrait vérifier. Si cela s'aggrave quand nous sommes "
+                 "fermés, appelez SOS Dentaire au 01 43 37 51 00. "
                  "Voulez-vous que je vous prenne un rendez-vous ?")
 
 

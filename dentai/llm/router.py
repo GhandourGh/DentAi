@@ -57,11 +57,14 @@ class LLMRouter:
     # "routed" (default) | "always_strong" | "always_cheap": baselines for the evaluation
     strategy: str = "routed"
     cache_enabled: bool = True
+    local_only: bool = False      # free mode: Ollama or offline rules only, never a paid Gemini call
 
     def choose(self, task: str, escalate: bool = False) -> tuple[str, str, str]:
         """Return (tier, model_name, reason)."""
         if config.MOCK:
             return "mock", "mock", "mock mode (no API key or DENTAI_MOCK=1)"
+        if self.local_only:            # checked first so escalation and baselines cannot bypass it
+            return "local", config.LOCAL_MODEL or "local", f"{task}: free mode, local model only"
         if escalate:
             return "strong", config.STRONG_MODEL, f"{task}: escalated after a failed check"
         if self.strategy == "always_strong":
@@ -101,6 +104,8 @@ class LLMRouter:
         order = [tier] + [t for t in ("strong", "cheap", "local", "mock") if t != tier]
         if tier == "cheap":
             order = ["cheap", "local", "strong", "mock"]  # don't spend the strong quota on cheap tasks
+        if self.local_only:
+            order = ["local", "mock"]  # a failing or missing Ollama falls back to offline rules, never to Gemini
         last_err = None
         for t in order:
             t0 = time.time()

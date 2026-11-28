@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 RESULTS = ROOT / "eval" / "results"
-IDK_MARKERS = ["don't have that information", "do not have that information", "don't have information",
+IDK_MARKERS = ["not certain about that one", "don't have that information", "do not have that information", "don't have information",
                "not in our", "i don't know", "i'm not able to", "cannot provide", "can't provide",
                "unable to", "staff to call you back", "can't give medical advice"]
 

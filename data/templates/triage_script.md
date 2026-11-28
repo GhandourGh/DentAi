@@ -29,7 +29,7 @@ Any of these:
 ## Level 3: NON-URGENT (normal booking)
 - Mild sensitivity, lost filling without pain, small chip, mild gum bleeding when brushing.
 
-**Say:** "This is not an emergency, but it should be checked. Would you like me to book an appointment?"
+**Say:** "This does not sound like an emergency, but it should be checked. If it gets worse while we're closed, call SOS Dentaire on 01 43 37 51 00. Would you like me to book an appointment?"
 **Handoff:** no, offer a normal booking.
 
 ## Always

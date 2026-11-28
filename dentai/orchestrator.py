@@ -30,6 +30,8 @@ COMPLAINT = re.compile(
     r"\b(?:ridiculous|unacceptable|outrageous|disgusting|terrible service|worst|fed up|annoyed|furious|angry|"
     r"complain|complaint|still waiting|been waiting|nobody (?:called|answered)|no one (?:called|answered)|"
     r"inadmissible|scandaleux|j'attends depuis|personne ne)\b", re.IGNORECASE)
+YES = re.compile(r"(?:yes|yeah|yep|sure|ok|okay|oui|d'accord)(?:[\s,]+(?:please|thanks|thank you|s'il vous pla[iî]t|svp|merci))?",
+                 re.IGNORECASE)
 NAME_IN = re.compile(r"(?i:my name is|i am|i'm|this is|it's|je m'appelle|je suis|c'est)\s+([A-ZÀ-Ý][a-zà-ÿ'-]+(?:\s[A-ZÀ-Ý][a-zà-ÿ'-]+)?)")
 
 GREETING = ("Hello, I'm DentAi, the AI assistant of DentAi Dental Clinic. I can answer questions, "
@@ -43,6 +45,7 @@ class Receptionist:
 
     def chat(self, message: str) -> dict:
         s = self.state
+        last_reply = next((t.text for t in reversed(s.history) if t.role == "assistant"), "")
         s.history.append(Turn("patient", message))
         s.lang = i18n.detect(message, s.lang)
         trace = [f"Language: {s.lang}"]
@@ -68,6 +71,11 @@ class Receptionist:
             s.intents.append("complaint")
             s.events.append("complaint: priority call back promised")
             return fixed(i18n.t("complaint", s.lang), "Router", "handoff", "Complaint: apology + priority call back")
+
+        if info_agent.is_idk(last_reply) and YES.fullmatch(message.strip(" .!")):
+            s.handoff = True
+            s.intents.append("handoff")
+            return fixed(i18n.t("handoff", s.lang), "Router", "handoff", "Call back accepted")
 
         if HUMAN_REQUEST.search(message):
             s.handoff = True
