@@ -37,6 +37,7 @@ class LLMResult:
 @dataclass
 class LLMRouter:
     session_log: list = field(default_factory=list)  # records of this conversation, for the UI
+    last_error: str = ""                              # last provider error, shown in the UI
 
     def choose(self, task: str, escalate: bool = False) -> tuple[str, str, str]:
         """Return (tier, model_name, reason)."""
@@ -88,10 +89,12 @@ class LLMRouter:
                     text, tin, tout = providers.call_gemini(model, prompt, system, json_mode)
             except Exception as e:  # noqa: BLE001 - we want the fallback for any provider error
                 last_err = e
+                self.last_error = f"{model}: {type(e).__name__}: {str(e)[:300]}"
+                print(f"[DentAi] {self.last_error}")  # visible in the terminal running streamlit
                 continue
             if use_cache and t != "mock":
                 cache.put(model, full_prompt, text)
-            note = reason if t == tier else f"{reason} -> fell back to {t} ({type(last_err).__name__})"
+            note = reason if t == tier else f"{reason} -> fell back to {t} ({str(last_err)[:120]})"
             rec = self._record(agent, task, model, t, full_prompt, text, False, time.time() - t0, note, tin, tout)
             return rec
         raise RuntimeError(f"All providers failed: {last_err}")

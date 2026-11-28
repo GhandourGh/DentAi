@@ -28,6 +28,8 @@ with st.sidebar:
         st.success(f"Live · cheap: {config.CHEAP_MODEL} · strong: {config.STRONG_MODEL}"
                    + (f" · local: {config.LOCAL_MODEL}" if config.LOCAL_MODEL else ""))
     log = bot.llm.session_log
+    if bot.llm.last_error:
+        st.error(f"Gemini call failed, using fallback. Run `python scripts/check_key.py` for details.\n\n{bot.llm.last_error}")
     c1, c2 = st.columns(2)
     c1.metric("LLM calls", len(log))
     c2.metric("Cache hits", sum(r.cached for r in log))
