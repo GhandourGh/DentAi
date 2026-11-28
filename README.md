@@ -82,7 +82,7 @@ If a model call fails, the router falls back (strong → cheap → local → moc
 
 - All clinic facts, prices, staff names and the triage script are **invented for the demo**.
 - Model prices in `dentai/config.py`: check https://ai.google.dev/pricing before writing the report.
-- Model names `gemini-3.5-flash-lite` (cheap) / `gemini-3.8-flash` (strong): both on the free tier. Change them in `.env` if Google renamed them.
+- Model names `gemini-3.5-flash-lite` (cheap) / `gemini-3.6-flash` (strong): both on the free tier. Change them in `.env` if Google renamed them.
 - The project costs nothing to run: free Gemini tier, local embeddings, optional local Llama. Logged costs are what it *would* cost on the paid tier.
 - No real calendar: bookings are *requests* that staff confirm.
 - `MAX_DISTANCE` in config (when a document counts as "not relevant") needs tuning on real questions.

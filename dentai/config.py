@@ -17,7 +17,7 @@ COLLECTION_NAME = "dentai_corpus"
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "").strip()
 CHEAP_MODEL = os.getenv("CHEAP_MODEL", "gemini-3.5-flash-lite")
-STRONG_MODEL = os.getenv("STRONG_MODEL", "gemini-3.8-flash")
+STRONG_MODEL = os.getenv("STRONG_MODEL", "gemini-3.6-flash")
 LOCAL_MODEL = os.getenv("LOCAL_MODEL", "").strip()
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 
