@@ -28,7 +28,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
 cp .env.example .env               # Windows: copy .env.example .env
-# open .env and paste your free Gemini key from https://aistudio.google.com/apikey
+# open .env and paste your FREE Gemini key from https://aistudio.google.com/apikey (no credit card)
 
 python -m dentai.rag.ingest        # builds the vector DB in vectorstore/ (first run downloads a small 80 MB embedding model)
 streamlit run app/streamlit_app.py # opens the chat in your browser
@@ -68,13 +68,13 @@ then set `LOCAL_MODEL=llama3.2` in `.env`. Intent detection then runs locally fo
 
 | Task | Model | Why |
 |---|---|---|
-| Intent detection | local Llama (if running) → Gemini Flash | Simple classification, cheapest option |
-| FAQ / info answers | Gemini Flash | Fast, cheap, answers come from documents anyway |
-| Booking details | Gemini Flash | Simple extraction |
-| Emergency triage | Gemini Pro | Safety-critical. Urgency level itself is fixed by rules from the script |
-| Evaluator | Gemini Pro | Must catch hallucinations |
-| Staff summary | Gemini Pro | Needs good reasoning over the whole conversation |
-| Info answer fails the Evaluator | retry with Gemini Pro | Escalation only when needed |
+| Intent detection | local Llama (if running) → Gemini Flash-Lite | Simple classification, cheapest option |
+| FAQ / info answers | Gemini Flash-Lite | Fast, cheap, answers come from documents anyway |
+| Booking details | Gemini Flash-Lite | Simple extraction |
+| Emergency triage | Gemini Flash | Safety-critical. Urgency level itself is fixed by rules from the script |
+| Evaluator | Gemini Flash | Must catch hallucinations |
+| Staff summary | Gemini Flash | Needs good reasoning over the whole conversation |
+| Info answer fails the Evaluator | retry with Gemini Flash | Escalation only when needed |
 
 If a model call fails, the router falls back (strong → cheap → local → mock) so the demo never crashes.
 
@@ -82,7 +82,8 @@ If a model call fails, the router falls back (strong → cheap → local → moc
 
 - All clinic facts, prices, staff names and the triage script are **invented for the demo**.
 - Model prices in `dentai/config.py`: check https://ai.google.dev/pricing before writing the report.
-- Model names `gemini-2.5-flash` / `gemini-2.5-pro`: change them in `.env` if Google renamed them.
+- Model names `gemini-2.5-flash-lite` (cheap) / `gemini-2.5-flash` (strong): both on the free tier. Change them in `.env` if Google renamed them.
+- The project costs nothing to run: free Gemini tier, local embeddings, optional local Llama. Logged costs are what it *would* cost on the paid tier.
 - No real calendar: bookings are *requests* that staff confirm.
 - `MAX_DISTANCE` in config (when a document counts as "not relevant") needs tuning on real questions.
 - The live Gemini path was written but **not tested yet** (no key when it was built). Mock mode is tested.

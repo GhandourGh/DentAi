@@ -16,8 +16,8 @@ LOGS_DIR.mkdir(exist_ok=True)
 COLLECTION_NAME = "dentai_corpus"
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "").strip()
-CHEAP_MODEL = os.getenv("CHEAP_MODEL", "gemini-2.5-flash")
-STRONG_MODEL = os.getenv("STRONG_MODEL", "gemini-2.5-pro")
+CHEAP_MODEL = os.getenv("CHEAP_MODEL", "gemini-2.5-flash-lite")
+STRONG_MODEL = os.getenv("STRONG_MODEL", "gemini-2.5-flash")
 LOCAL_MODEL = os.getenv("LOCAL_MODEL", "").strip()
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 
@@ -31,11 +31,12 @@ TOP_K = 4
 # Chroma returns cosine *distance* (0 = identical). Above this, a chunk counts as "not relevant".
 MAX_DISTANCE = 0.75    # GUESS: tune on real questions
 
-# Price per 1M tokens in USD (input, output).
+# Price per 1M tokens in USD (input, output) on the PAID tier. On the free tier we pay 0,
+# but we still log what it WOULD cost, to compare routing strategies in the report.
 # GUESS: check https://ai.google.dev/pricing before the report, prices change.
 PRICES = {
-    CHEAP_MODEL: (0.30, 2.50),
-    STRONG_MODEL: (1.25, 10.00),
+    CHEAP_MODEL: (0.10, 0.40),
+    STRONG_MODEL: (0.30, 2.50),
     "local": (0.0, 0.0),
     "mock": (0.0, 0.0),
 }
