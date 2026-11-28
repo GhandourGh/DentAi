@@ -14,7 +14,9 @@ SCENARIOS = {
     "4. Unknown": ["Do you do implants on Sundays?"],
 }
 
-print(f"Mode: {'MOCK (offline)' if config.MOCK else 'LIVE (Gemini)'}\n")
+print(f"Configured: {'MOCK (offline)' if config.MOCK else f'{config.CHEAP_MODEL} / {config.STRONG_MODEL}'}"
+      + (f" + local fallback {config.LOCAL_MODEL}" if config.LOCAL_MODEL else "") + "\n")
+used = {}
 for name, messages in SCENARIOS.items():
     bot = Receptionist()
     print("=" * 70, f"\n{name}")
@@ -27,3 +29,6 @@ for name, messages in SCENARIOS.items():
     print(f"\nCost of this conversation: ${bot.total_cost()}")
     for r in bot.llm.session_log:
         print(f"   {r.agent:<10} {r.task:<9} {r.model:<18} cached={r.cached} ${r.cost_usd}")
+        used[r.model] = used.get(r.model, 0) + 1
+
+print("\nModels that actually answered:", ", ".join(f"{m} x{n}" for m, n in used.items()))
