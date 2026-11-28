@@ -19,7 +19,10 @@ RED_FLAGS = re.compile(
 )
 BOOKING = re.compile(
     r"\b(?:book|schedule|reserve|reschedule|rendez-vous)\b|\bcancel my\b|\bmove my\b"
-    r"|\b(?:need|want|like|get|have)\b[^.?!]*\bappointment\b", re.IGNORECASE)
+    r"|\b(?:need|want|like|get|have)\b[^.?!]*\bappointment\b"
+    r"|\b(?:want|like|need)\b[^.?!]*\b(?:check-?up|cleaning|filling|whitening|extraction|consultation|crown)\b"
+    r"[^.?!]*\b(?:monday|tuesday|wednesday|thursday|friday|saturday|tomorrow|today|next|\d{1,2}[:h/.]\d{2})",
+    re.IGNORECASE)
 
 SYSTEM = (
     "You are the intent router of a dental clinic AI receptionist. "

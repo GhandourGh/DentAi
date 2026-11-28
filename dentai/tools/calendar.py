@@ -1,0 +1,108 @@
+"""A small appointment calendar in SQLite: the Booking agent's tools.
+
+Design choice: the LLM only *extracts* what the patient wants. Plain Python code calls these tools.
+The model never writes to the calendar directly, so a hallucination cannot create or delete a booking.
+
+The calendar is pre-filled with fake bookings (about 40% of slots) so the demo shows real conflicts.
+"""
+import hashlib
+import random
+import sqlite3
+from datetime import date, datetime, time, timedelta
+
+from dentai import config
+from dentai.agents.schedule import HOURS, LUNCH
+
+DB = config.LOGS_DIR / "calendar.db"
+SLOT_MINUTES = 30
+DAYS_AHEAD = 21
+BUSY_RATE = 0.4
+
+
+def _conn():
+    c = sqlite3.connect(DB)
+    c.execute("""CREATE TABLE IF NOT EXISTS slots (
+        day TEXT, start TEXT, status TEXT, reference TEXT, patient TEXT, phone TEXT, treatment TEXT,
+        PRIMARY KEY (day, start))""")
+    return c
+
+
+def _day_slots(d: date) -> list[str]:
+    hours = HOURS[d.weekday()]
+    if hours is None:
+        return []
+    t = datetime.combine(d, time.fromisoformat(hours[0]))
+    end = datetime.combine(d, time.fromisoformat(hours[1]))
+    lunch = (time.fromisoformat(LUNCH[0]), time.fromisoformat(LUNCH[1]))
+    out = []
+    while t < end:
+        if not (d.weekday() < 5 and lunch[0] <= t.time() < lunch[1]):
+            out.append(t.strftime("%H:%M"))
+        t += timedelta(minutes=SLOT_MINUTES)
+    return out
+
+
+def _ensure_day(c, d: date) -> None:
+    """Create a day's slots the first time we look at it; some are already 'taken' (deterministic per date)."""
+    if c.execute("SELECT 1 FROM slots WHERE day=?", (d.isoformat(),)).fetchone():
+        return
+    for s in _day_slots(d):
+        seed = int(hashlib.md5(f"{d}{s}".encode()).hexdigest(), 16)
+        busy = (seed % 100) < BUSY_RATE * 100
+        c.execute("INSERT INTO slots VALUES (?,?,?,?,?,?,?)",
+                  (d.isoformat(), s, "taken" if busy else "free", None, None, None, None))
+
+
+def check_availability(d: date, around: time | None = None, limit: int = 4) -> list[str]:
+    """Free start times on day d, closest to `around` first."""
+    with _conn() as c:
+        _ensure_day(c, d)
+        free = [r[0] for r in c.execute("SELECT start FROM slots WHERE day=? AND status='free' ORDER BY start",
+                                         (d.isoformat(),))]
+    if d == date.today():
+        now = datetime.now().strftime("%H:%M")
+        free = [s for s in free if s > now]
+    if around:
+        target = around.hour * 60 + around.minute
+        free.sort(key=lambda s: abs(int(s[:2]) * 60 + int(s[3:]) - target))
+    return sorted(free[:limit])
+
+
+def is_free(d: date, t: time) -> bool:
+    with _conn() as c:
+        _ensure_day(c, d)
+        row = c.execute("SELECT status FROM slots WHERE day=? AND start=?", (d.isoformat(), t.strftime("%H:%M"))).fetchone()
+    return bool(row) and row[0] == "free"
+
+
+def next_free_days(start: date, n: int = 2) -> list[tuple[date, list[str]]]:
+    out, d = [], start
+    for _ in range(DAYS_AHEAD):
+        d += timedelta(days=1)
+        slots = check_availability(d, limit=3)
+        if slots:
+            out.append((d, slots))
+        if len(out) == n:
+            break
+    return out
+
+
+def book_slot(d: date, t: time, patient: str, treatment: str, phone: str = "") -> str | None:
+    """Book a free slot. Returns the booking reference, or None if the slot is not free."""
+    ref = f"DA-{random.randint(1000, 9999)}"
+    with _conn() as c:
+        _ensure_day(c, d)
+        cur = c.execute("""UPDATE slots SET status='booked', reference=?, patient=?, phone=?, treatment=?
+                           WHERE day=? AND start=? AND status='free'""",
+                        (ref, patient, phone, treatment, d.isoformat(), t.strftime("%H:%M")))
+    return ref if cur.rowcount == 1 else None
+
+
+def cancel_booking(reference: str) -> dict | None:
+    with _conn() as c:
+        row = c.execute("SELECT day, start, treatment FROM slots WHERE reference=?", (reference.upper(),)).fetchone()
+        if not row:
+            return None
+        c.execute("UPDATE slots SET status='free', reference=NULL, patient=NULL, phone=NULL, treatment=NULL "
+                  "WHERE reference=?", (reference.upper(),))
+    return {"date": row[0], "time": row[1], "treatment": row[2]}

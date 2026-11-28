@@ -31,10 +31,19 @@ def test_triage_levels():
 
 def test_booking_flow_fills_template():
     bot = Receptionist()
+    from dentai.agents import schedule
+    from dentai.tools import calendar
+    d = schedule.parse_date("next Monday")
+    free = calendar.check_availability(d)[0]
     bot.chat("I want to book a cleaning next Monday")
     bot.chat("My name is Sam Lee")
-    out = bot.chat("at 10:00")
-    assert "Booking Request Received" in out["reply"] and "Sam Lee" in out["reply"]
+    out = bot.chat(f"at {free}")
+    assert "Appointment Booked" in out["reply"] and "Sam Lee" in out["reply"]
+    ref = bot.state.booking["reference"]
+    assert not calendar.is_free(d, schedule.time.fromisoformat(free))       # slot really taken now
+    out = Receptionist().chat(f"Please cancel my appointment {ref}")
+    assert "cancelled" in out["reply"]
+    assert calendar.is_free(d, schedule.time.fromisoformat(free))
 
 
 def test_summary_uses_template():
@@ -88,3 +97,16 @@ def test_question_about_humans_is_not_a_handoff():
     assert Receptionist().chat("Am I talking to a real person?")["agent"] == "Info"
     out = Receptionist().chat("Can I speak to a human please?")
     assert "staff" in out["reply"].lower()
+
+
+def test_taken_slot_offers_alternatives():
+    from dentai.agents import schedule
+    from dentai.tools import calendar
+    d = schedule.parse_date("next Tuesday")
+    calendar.check_availability(d)
+    import sqlite3
+    with sqlite3.connect(calendar.DB) as c:
+        taken = c.execute("SELECT start FROM slots WHERE day=? AND status!='free'", (d.isoformat(),)).fetchone()[0]
+    bot = Receptionist()
+    out = bot.chat(f"My name is Ana Ruiz, I want a check-up next Tuesday at {taken}")
+    assert "taken" in out["reply"] and "Free times" in out["reply"]
