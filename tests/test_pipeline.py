@@ -70,3 +70,21 @@ def test_unknown_question_flags_callback(monkeypatch):
     bot.chat("Do you sell toothbrushes shaped like dinosaurs?")
     assert bot.state.handoff
     assert "Call the patient back" in bot.summary()
+
+
+def test_safety_net_has_no_false_alarms():
+    from dentai.agents.router_agent import keyword_intent
+    from dentai.agents.state import ConversationState
+    s = ConversationState()
+    assert keyword_intent("I need an urgent appointment for a cleaning", s) == "booking"
+    assert keyword_intent("Is there parking near the campus?", s) != "emergency"   # "campus" contains "pus"
+    assert keyword_intent("Do I need a blood test?", s) != "emergency"
+    assert keyword_intent("What are your emergency fees?", s) != "emergency"
+    assert keyword_intent("My gum is bleeding", s) == "emergency"
+    assert keyword_intent("j'ai la joue gonflée", s) == "emergency"
+
+
+def test_question_about_humans_is_not_a_handoff():
+    assert Receptionist().chat("Am I talking to a real person?")["agent"] == "Info"
+    out = Receptionist().chat("Can I speak to a human please?")
+    assert "staff" in out["reply"].lower()

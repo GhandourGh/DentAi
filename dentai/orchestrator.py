@@ -5,9 +5,16 @@
     out = bot.chat("How much is a cleaning?")
     print(out["reply"]); print(bot.summary())
 """
+import re
+
 from dentai.agents import booking_agent, evaluator_agent, info_agent, router_agent, summary_agent, triage_agent
 from dentai.agents.state import ConversationState, Turn
 from dentai.llm.router import LLMRouter
+
+# "Can I speak to a human?" is a handoff request; "Am I talking to a real person?" is a question (Info answers it).
+HUMAN_REQUEST = re.compile(
+    r"\b(?:speak|talk|chat)\s+(?:to|with)\s+(?:a\s+|an\s+|the\s+|someone\s+from\s+)?(?:human|real person|person|staff|receptionist|someone|dentist)\b"
+    r"|\b(?:call me back|human please|need a human|want a human|transfer me)\b", re.IGNORECASE)
 
 GREETING = ("Hello, I'm DentAi, the AI assistant of DentAi Dental Clinic. I can answer questions, "
             "take booking requests and help with dental emergencies. How can I help you today?")
@@ -25,7 +32,7 @@ class Receptionist:
         s.history.append(Turn("patient", message))
         trace = []
 
-        if any(w in message.lower() for w in ["human", "real person", "staff", "receptionist"]):
+        if HUMAN_REQUEST.search(message):
             s.handoff = True
             s.intents.append("handoff")
             out = {"reply": "Of course. I've asked a member of our staff to call you back as soon as possible. "

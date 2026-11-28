@@ -33,7 +33,8 @@ with st.sidebar:
     c1, c2 = st.columns(2)
     c1.metric("LLM calls", len(log))
     c2.metric("Cache hits", sum(r.cached for r in log))
-    st.metric("Conversation cost (USD)", f"${bot.total_cost():.5f}")
+    st.metric("Estimated cost (paid tier)", f"${bot.total_cost():.5f}",
+              help="What these calls would cost on Gemini's paid tier. On the free tier you pay $0.")
     if st.button("📝 End conversation & show staff summary", use_container_width=True):
         st.session_state.summary = bot.summary()
     if st.button("🔄 New conversation", use_container_width=True):
@@ -82,7 +83,7 @@ with info_col:
     if log:
         st.dataframe(pd.DataFrame([{
             "agent": r.agent, "task": r.task, "model": r.model, "tier": r.tier,
-            "tokens in/out": f"{r.input_tokens}/{r.output_tokens}", "cost $": r.cost_usd,
+            "tokens in/out": f"{r.input_tokens}/{r.output_tokens}", "est. cost $": r.cost_usd,
             "cached": r.cached, "why": r.reason,
         } for r in log]), use_container_width=True, hide_index=True)
 

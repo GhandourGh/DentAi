@@ -7,10 +7,16 @@ from dentai import templates
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 
-LEVEL1 = ["can't breathe", "cannot breathe", "breathing", "swallow", "eye", "neck", "won't stop", "doesn't stop",
-          "does not stop", "unconscious", "passed out", "accident"]
-LEVEL2 = ["swollen", "swelling", "fever", "severe", "unbearable", "knocked out", "broken", "abscess", "pus",
-          "bleeding", "blood", "painkiller"]
+import re
+
+# Levels from data/templates/triage_script.md, as regexes with word boundaries
+LEVEL1 = re.compile(
+    r"\b(can'?t breathe|cannot breathe|difficulty (?:breathing|swallowing)|can'?t swallow|breathing"
+    r"|(?:to|near|around) (?:my|the) (?:eye|neck)|(?:won'?t|doesn'?t|does not|will not) stop"
+    r"|unconscious|passed out|fainted)\b", re.IGNORECASE)
+LEVEL2 = re.compile(
+    r"\b(swollen|swelling|fever|severe|unbearable|excruciating|knocked[- ]out|broken|abscess|pus"
+    r"|bleed(?:s|ing)?|gonfl[ée]e?|fi[èe]vre|saigne|abc[èe]s|painkillers? (?:don'?t|do not|doesn'?t) (?:help|work)|accident|trauma)\b", re.IGNORECASE)
 
 FIXED_MESSAGES = {
     "life-threatening": "This could be serious. Please call 15 (SAMU) or 112 right now. I am also alerting our staff.",
@@ -30,9 +36,9 @@ SYSTEM = (
 
 def classify(text: str) -> str:
     t = text.lower()
-    if any(w in t for w in LEVEL1):
+    if LEVEL1.search(t):
         return "life-threatening"
-    if any(w in t for w in LEVEL2):
+    if LEVEL2.search(t):
         return "urgent"
     return "non-urgent"
 

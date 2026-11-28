@@ -1,4 +1,6 @@
 """The actual model calls: Gemini (cloud), Ollama (local Llama) and Mock (offline)."""
+import time
+
 import requests
 
 from dentai import config
@@ -18,7 +20,16 @@ def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = Fal
         temperature=0.2,
         response_mime_type="application/json" if json_mode else None,
     )
-    resp = _gemini_client.models.generate_content(model=model, contents=prompt, config=cfg)
+    for attempt in range(4):  # retry busy / rate-limited calls with backoff (free tier: 429, overloaded: 503)
+        try:
+            resp = _gemini_client.models.generate_content(model=model, contents=prompt, config=cfg)
+            break
+        except Exception as e:  # noqa: BLE001
+            code = getattr(e, "code", None)
+            if code in (429, 500, 503) and attempt < 3:
+                time.sleep(2 ** attempt * 3)  # 3s, 6s, 12s
+                continue
+            raise
     usage = resp.usage_metadata
     tin = getattr(usage, "prompt_token_count", 0) or 0
     tout = getattr(usage, "candidates_token_count", 0) or 0

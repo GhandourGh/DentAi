@@ -7,13 +7,19 @@ from dentai.llm.router import LLMRouter
 
 INTENTS = ["info", "booking", "emergency", "other"]
 
-# Safety net: these words ALWAYS go to triage, whatever the LLM says (no LLM call can miss them).
-RED_FLAGS = [
-    "swollen", "swelling", "fever", "bleeding", "blood", "can't breathe", "cannot breathe", "breathing",
-    "swallow", "knocked out", "broken tooth", "abscess", "pus", "severe pain", "unbearable", "accident",
-    "emergency", "urgent", "trauma", "gonflé", "saigne", "fièvre",
-]
-BOOKING_WORDS = ["book", "appointment", "schedule", "reserve", "slot", "rendez-vous", "available on", "cancel", "reschedule"]
+# Safety net: SYMPTOMS always go to triage, whatever the LLM says (an LLM call cannot miss them).
+# Word boundaries matter: "campus" must not match "pus", "blood test" is not bleeding.
+# Words like "urgent" or "emergency" alone are NOT here: "an urgent appointment for a cleaning"
+# or "emergency fees?" are not emergencies. The LLM router handles those.
+RED_FLAGS = re.compile(
+    r"\b(swollen|swelling|swell|fever|bleed(?:s|ing)?|abscess|pus|knocked[- ]out|broken (?:tooth|teeth|jaw)"
+    r"|can'?t breathe|cannot breathe|difficulty (?:breathing|swallowing)|severe pain|unbearable|excruciating"
+    r"|trauma|accident|gonfl[ée]e?|saigne|fi[èe]vre)\b",
+    re.IGNORECASE,
+)
+BOOKING = re.compile(
+    r"\b(?:book|schedule|reserve|reschedule|rendez-vous)\b|\bcancel my\b|\bmove my\b"
+    r"|\b(?:need|want|like|get|have)\b[^.?!]*\bappointment\b", re.IGNORECASE)
 
 SYSTEM = (
     "You are the intent router of a dental clinic AI receptionist. "
@@ -27,9 +33,9 @@ SYSTEM = (
 
 def keyword_intent(text: str, state: ConversationState) -> str:
     t = text.lower()
-    if any(w in t for w in RED_FLAGS):
+    if RED_FLAGS.search(t):
         return "emergency"
-    if any(w in t for w in BOOKING_WORDS):
+    if BOOKING.search(t):
         return "booking"
     # Patient is in the middle of a booking and is giving details
     if state.booking and not state.booking_done:
@@ -48,12 +54,16 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     res = llm.complete("Router", "intent", prompt, mock=lambda: json.dumps({"intent": rule, "confidence": 0.6}),
                        system=SYSTEM, json_mode=True)
     try:
-        intent = json.loads(res.text).get("intent", rule)
-    except (json.JSONDecodeError, AttributeError):
-        intent = rule
+        parsed = json.loads(res.text)
+        intent, confidence = parsed.get("intent", rule), float(parsed.get("confidence", 1.0))
+    except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
+        intent, confidence = rule, 0.0
     if intent not in INTENTS:
+        intent = rule
+    # Low confidence: if either the LLM or the rules see an emergency, be safe; otherwise trust the rules
+    if confidence < 0.5 and intent != "emergency":
         intent = rule
     # Keep an unfinished booking going unless the LLM is sure it is something else
     if state.booking and not state.booking_done and intent == "other":
         intent = "booking"
-    return {"intent": intent, "by": res.model, "model": res.model}
+    return {"intent": intent, "by": res.model, "model": res.model, "confidence": confidence}

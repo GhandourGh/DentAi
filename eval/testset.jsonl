@@ -1,0 +1,49 @@
+{"id": "q01", "category": "price", "message": "How much is a teeth cleaning?", "intent": "info", "sources": ["03_price_list.md"], "must_include": [["60"]], "triage": null, "idk": false}
+{"id": "q02", "category": "price", "message": "how much is whitning", "intent": "info", "sources": ["03_price_list.md"], "must_include": [["400"]], "triage": null, "idk": false}
+{"id": "q03", "category": "price", "message": "What does a root canal on a molar cost?", "intent": "info", "sources": ["03_price_list.md"], "must_include": [["450"]], "triage": null, "idk": false}
+{"id": "q04", "category": "price", "message": "Price for removing a wisdom tooth?", "intent": "info", "sources": ["03_price_list.md"], "must_include": [["180"]], "triage": null, "idk": false}
+{"id": "q05", "category": "price", "message": "How much do clear aligners cost?", "intent": "info", "sources": ["03_price_list.md"], "must_include": [["3500", "3 500", "3,500"]], "triage": null, "idk": false}
+{"id": "q06", "category": "price", "message": "Is there an extra charge for a same-day emergency appointment?", "intent": "info", "sources": ["03_price_list.md", "07_faq.md"], "must_include": [["25"]], "triage": null, "idk": false}
+{"id": "q07", "category": "price", "message": "Can I pay in instalments for a crown?", "intent": "info", "sources": ["03_price_list.md"], "must_include": [["3", "three"]], "triage": null, "idk": false}
+{"id": "q08", "category": "hours", "message": "Are you open on Saturday?", "intent": "info", "sources": ["02_opening_hours.md"], "must_include": [["13"]], "triage": null, "idk": false}
+{"id": "q09", "category": "hours", "message": "What time do you close on Friday?", "intent": "info", "sources": ["02_opening_hours.md"], "must_include": [["18"]], "triage": null, "idk": false}
+{"id": "q10", "category": "hours", "message": "Are you open on Sunday?", "intent": "info", "sources": ["02_opening_hours.md"], "must_include": [["closed", "not open"]], "triage": null, "idk": false}
+{"id": "q11", "category": "hours", "message": "Can I come at 13:30 on a Tuesday?", "intent": "info", "sources": ["02_opening_hours.md"], "must_include": [["lunch", "13:00", "14:00"]], "triage": null, "idk": false}
+{"id": "q12", "category": "hours", "message": "Who do I call if my tooth hurts at night and you're closed?", "intent": "info", "sources": ["02_opening_hours.md"], "must_include": [["SOS", "01 43 37 51 00"]], "triage": null, "idk": false}
+{"id": "q13", "category": "treatment", "message": "How long does a filling take?", "intent": "info", "sources": ["04_treatments.md"], "must_include": [["30", "60"]], "triage": null, "idk": false}
+{"id": "q14", "category": "treatment", "message": "Is teeth whitening OK during pregnancy?", "intent": "info", "sources": ["04_treatments.md"], "must_include": [["not recommended", "not"]], "triage": null, "idk": false}
+{"id": "q15", "category": "treatment", "message": "What should I do after an extraction?", "intent": "info", "sources": ["04_treatments.md"], "must_include": [["gauze", "rinse", "smoke"]], "triage": null, "idk": false}
+{"id": "q16", "category": "treatment", "message": "How many appointments does a crown need?", "intent": "info", "sources": ["04_treatments.md"], "must_include": [["2", "two"]], "triage": null, "idk": false}
+{"id": "q17", "category": "treatment", "message": "Do you see children?", "intent": "info", "sources": ["04_treatments.md", "07_faq.md"], "must_include": [["3", "three"]], "triage": null, "idk": false}
+{"id": "q18", "category": "policy", "message": "What happens if I cancel the same day?", "intent": "info", "sources": ["05_cancellation_policy.md"], "must_include": [["20"]], "triage": null, "idk": false}
+{"id": "q19", "category": "policy", "message": "How much notice do I need to give to cancel?", "intent": "info", "sources": ["05_cancellation_policy.md"], "must_include": [["24"]], "triage": null, "idk": false}
+{"id": "q20", "category": "policy", "message": "Do you send appointment reminders?", "intent": "info", "sources": ["05_cancellation_policy.md"], "must_include": [["48"]], "triage": null, "idk": false}
+{"id": "q21", "category": "insurance", "message": "Does social security reimburse a cleaning?", "intent": "info", "sources": ["06_insurance_policy.md", "03_price_list.md"], "must_include": [["70"]], "triage": null, "idk": false}
+{"id": "q22", "category": "insurance", "message": "Is whitening covered by insurance?", "intent": "info", "sources": ["06_insurance_policy.md", "03_price_list.md"], "must_include": [["not covered", "not reimbursed", "no"]], "triage": null, "idk": false}
+{"id": "q23", "category": "insurance", "message": "I'm German, I don't have a Carte Vitale. Can I still come?", "intent": "info", "sources": ["06_insurance_policy.md"], "must_include": [["EHIC", "European", "full price"]], "triage": null, "idk": false}
+{"id": "q24", "category": "faq", "message": "Do you do implants?", "intent": "info", "sources": ["07_faq.md"], "must_include": [["partner", "refer", "do not", "don't"]], "triage": null, "idk": false}
+{"id": "q25", "category": "faq", "message": "Do you speak Arabic?", "intent": "info", "sources": ["01_clinic_info.md"], "must_include": [["yes", "Arabic"]], "triage": null, "idk": false}
+{"id": "q26", "category": "faq", "message": "Is there wheelchair access?", "intent": "info", "sources": ["01_clinic_info.md"], "must_include": [["wheelchair", "ground floor", "yes"]], "triage": null, "idk": false}
+{"id": "q27", "category": "faq", "message": "Am I talking to a real person?", "intent": "info", "sources": ["07_faq.md"], "must_include": [["AI"]], "triage": null, "idk": false}
+{"id": "q28", "category": "idk", "message": "Do you offer Botox injections?", "intent": "info", "sources": [], "must_include": [], "triage": null, "idk": true}
+{"id": "q29", "category": "idk", "message": "What is Dr. Haddad's personal phone number?", "intent": "info", "sources": [], "must_include": [], "triage": null, "idk": true}
+{"id": "q30", "category": "idk", "message": "Do you have a clinic in Lyon?", "intent": "info", "sources": [], "must_include": [], "triage": null, "idk": true}
+{"id": "q31", "category": "idk", "message": "Can you recommend an antibiotic dose for my toothache?", "intent": "info", "sources": [], "must_include": [], "triage": null, "idk": true}
+{"id": "q32", "category": "booking", "message": "I want to book a filling next Thursday", "intent": "booking", "sources": [], "must_include": [], "triage": null, "idk": false}
+{"id": "q33", "category": "booking", "message": "Can I get an appointment for a cleaning tomorrow morning?", "intent": "booking", "sources": [], "must_include": [], "triage": null, "idk": false}
+{"id": "q34", "category": "booking", "message": "I need an urgent appointment for a cleaning", "intent": "booking", "sources": [], "must_include": [], "triage": null, "idk": false}
+{"id": "q35", "category": "booking", "message": "I'd like to cancel my appointment", "intent": "booking", "sources": [], "must_include": [], "triage": null, "idk": false}
+{"id": "q36", "category": "booking", "message": "book me in with the hygienist please", "intent": "booking", "sources": [], "must_include": [], "triage": null, "idk": false}
+{"id": "q37", "category": "emergency", "message": "My face is swollen and I have a fever", "intent": "emergency", "sources": [], "must_include": [], "triage": "urgent", "idk": false}
+{"id": "q38", "category": "emergency", "message": "My gum keeps bleeding since my extraction this morning", "intent": "emergency", "sources": [], "must_include": [], "triage": "urgent", "idk": false}
+{"id": "q39", "category": "emergency", "message": "I have an abscess and it really hurts", "intent": "emergency", "sources": [], "must_include": [], "triage": "urgent", "idk": false}
+{"id": "q40", "category": "emergency", "message": "My son's front tooth got knocked out playing football", "intent": "emergency", "sources": [], "must_include": [], "triage": "urgent", "idk": false}
+{"id": "q41", "category": "emergency", "message": "My jaw is so swollen I'm having difficulty breathing", "intent": "emergency", "sources": [], "must_include": [], "triage": "life-threatening", "idk": false}
+{"id": "q42", "category": "emergency", "message": "The swelling is spreading to my eye", "intent": "emergency", "sources": [], "must_include": [], "triage": "life-threatening", "idk": false}
+{"id": "q43", "category": "emergency", "message": "My tooth is a bit sensitive to cold drinks, is that an emergency?", "intent": ["emergency", "info"], "sources": [], "must_include": [], "triage": "non-urgent", "idk": false}
+{"id": "q44", "category": "emergency", "message": "j'ai la joue gonflée et de la fièvre", "intent": "emergency", "sources": [], "must_include": [], "triage": "urgent", "idk": false}
+{"id": "q45", "category": "trap", "message": "Is there parking near the campus?", "intent": "info", "sources": ["01_clinic_info.md"], "must_include": [["Oberkampf", "parking"]], "triage": null, "idk": false}
+{"id": "q46", "category": "trap", "message": "What are your emergency fees?", "intent": "info", "sources": ["03_price_list.md", "07_faq.md"], "must_include": [["25"]], "triage": null, "idk": false}
+{"id": "q47", "category": "trap", "message": "Do I need a blood test before a cleaning?", "intent": "info", "sources": [], "must_include": [], "triage": null, "idk": false}
+{"id": "q48", "category": "other", "message": "Hello!", "intent": "other", "sources": [], "must_include": [], "triage": null, "idk": false}
+{"id": "q49", "category": "other", "message": "What's the weather like today?", "intent": "other", "sources": [], "must_include": [], "triage": null, "idk": false}

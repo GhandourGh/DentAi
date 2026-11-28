@@ -38,6 +38,9 @@ class LLMResult:
 class LLMRouter:
     session_log: list = field(default_factory=list)  # records of this conversation, for the UI
     last_error: str = ""                              # last provider error, shown in the UI
+    # "routed" (default) | "always_strong" | "always_cheap": baselines for the evaluation
+    strategy: str = "routed"
+    cache_enabled: bool = True
 
     def choose(self, task: str, escalate: bool = False) -> tuple[str, str, str]:
         """Return (tier, model_name, reason)."""
@@ -45,6 +48,10 @@ class LLMRouter:
             return "mock", "mock", "mock mode (no API key or DENTAI_MOCK=1)"
         if escalate:
             return "strong", config.STRONG_MODEL, f"{task}: escalated after a failed check"
+        if self.strategy == "always_strong":
+            return "strong", config.STRONG_MODEL, f"{task}: baseline, always strong model"
+        if self.strategy == "always_cheap":
+            return "cheap", config.CHEAP_MODEL, f"{task}: baseline, always cheap model"
         tier = TASK_TIER.get(task, "cheap")
         if task == "intent" and providers.ollama_available():
             return "local", config.LOCAL_MODEL, "intent: simple classification, local model is free"
@@ -64,6 +71,7 @@ class LLMRouter:
         use_cache: bool = True,
     ) -> LLMResult:
         tier, model, reason = self.choose(task, escalate)
+        use_cache = use_cache and self.cache_enabled
         full_prompt = f"{system}\n---\n{prompt}"
 
         if use_cache and tier != "mock":
