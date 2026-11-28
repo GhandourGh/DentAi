@@ -14,6 +14,7 @@ The clinic is closed on French public holidays.
 
 ## Lunch break
 From Monday to Friday, there are no appointments between 13:00 and 14:00.
+On Saturdays there is no lunch break: we are open from 09:00 to 13:00 without a break.
 
 ## Emergencies outside opening hours
 If the clinic is closed and you have a dental emergency, call the Paris dental emergency service

@@ -7,7 +7,7 @@
 """
 import re
 
-from dentai import guardrails
+from dentai import guardrails, i18n
 from dentai.agents import booking_agent, chat_agent, evaluator_agent, info_agent, router_agent, summary_agent, triage_agent
 from dentai.agents.state import ConversationState, Turn
 from dentai.llm import semantic_cache
@@ -17,6 +17,20 @@ from dentai.llm.router import LLMRouter
 HUMAN_REQUEST = re.compile(
     r"\b(?:speak|talk|chat)\s+(?:to|with)\s+(?:a\s+|an\s+|the\s+|someone\s+from\s+)?(?:human|real person|person|staff|receptionist|someone|dentist)\b"
     r"|\b(?:call me back|human please|need a human|want a human|transfer me)\b", re.IGNORECASE)
+
+# "Are you a robot?" always gets the same honest answer, decided by code: a 7B model answered
+# "No, I'm not a robot" in our test. Telling people they talk to an AI must not depend on a model's mood.
+IDENTITY = re.compile(
+    r"\b(?:are you (?:a |an )?(?:robot|bot|ai|machine|human|real|person|chatbot)"
+    r"|am i (?:talking|speaking|chatting) (?:to|with) (?:a |an )?(?:real person|human|person|bot|robot|machine|ai)"
+    r"|is this (?:a |an )?(?:bot|robot|human|real person|ai)|who am i talking to"
+    r"|(?:t'es|tu es|vous [êe]tes|[êe]tes[- ]vous) (?:un |une )?(?:robot|humain|ia|vraie personne|personne r[ée]elle))",
+    re.IGNORECASE)
+COMPLAINT = re.compile(
+    r"\b(?:ridiculous|unacceptable|outrageous|disgusting|terrible service|worst|fed up|annoyed|furious|angry|"
+    r"complain|complaint|still waiting|been waiting|nobody (?:called|answered)|no one (?:called|answered)|"
+    r"inadmissible|scandaleux|j'attends depuis|personne ne)\b", re.IGNORECASE)
+NAME_IN = re.compile(r"(?i:my name is|i am|i'm|this is|it's|je m'appelle|je suis|c'est)\s+([A-ZÀ-Ý][a-zà-ÿ'-]+(?:\s[A-ZÀ-Ý][a-zà-ÿ'-]+)?)")
 
 GREETING = ("Hello, I'm DentAi, the AI assistant of DentAi Dental Clinic. I can answer questions, "
             "take booking requests and help with dental emergencies. How can I help you today?")
@@ -30,22 +44,55 @@ class Receptionist:
     def chat(self, message: str) -> dict:
         s = self.state
         s.history.append(Turn("patient", message))
-        trace = []
+        s.lang = i18n.detect(message, s.lang)
+        trace = [f"Language: {s.lang}"]
+
+        def fixed(reply: str, agent: str, intent: str, note: str) -> dict:
+            s.history.append(Turn("assistant", reply, agent))
+            return {"reply": reply, "agent": agent, "intent": intent, "sources": [], "trace": trace + [note],
+                    "choices": None, "citations": []}
 
         blocked = guardrails.screen(message)
         if blocked and not router_agent.RED_FLAGS.search(message):   # symptoms always go to triage
             s.intents.append("blocked")
-            s.history.append(Turn("assistant", blocked, "Guardrail"))
-            return {"reply": blocked, "agent": "Guardrail", "intent": "other", "sources": [],
-                    "trace": ["Guardrail: answered with a fixed safe reply, no LLM call"]}
+            key = "injection" if blocked == guardrails.INJECTION_REPLY else "medical"
+            return fixed(i18n.t(key, s.lang), "Guardrail", "other", "Guardrail: fixed safe reply, no LLM call")
+
+        if IDENTITY.search(message):
+            s.intents.append("info")
+            return fixed(i18n.t("identity", s.lang), "Info", "info", "Identity question: fixed honest AI disclosure")
+
+        if COMPLAINT.search(message) and not router_agent.RED_FLAGS.search(message):
+            # An upset patient gets a sincere apology and a priority call back, not small talk
+            s.handoff = True
+            s.intents.append("complaint")
+            s.events.append("complaint: priority call back promised")
+            return fixed(i18n.t("complaint", s.lang), "Router", "handoff", "Complaint: apology + priority call back")
 
         if HUMAN_REQUEST.search(message):
             s.handoff = True
             s.intents.append("handoff")
-            out = {"reply": "Of course. I've asked a member of our staff to call you back as soon as possible. "
-                            "Could you leave your name and phone number?", "agent": "Router", "trace": ["handoff requested"]}
-            s.history.append(Turn("assistant", out["reply"], "Router"))
-            return out
+            return fixed(i18n.t("handoff", s.lang), "Router", "handoff", "handoff requested")
+
+        # After an emergency or a handoff we promised a call back: a name / phone number is for that call,
+        # not the start of a booking (seen in test: "my name is Tom, 06 12..." got "what is the appointment for?")
+        phone = guardrails.PHONE.search(message)
+        name = NAME_IN.search(message)
+        waiting_contact = s.handoff and not (s.booking.get("_awaiting") and not s.booking_done)
+        if waiting_contact and (phone or name) and not router_agent.RED_FLAGS.search(message):
+            if name:
+                s.patient_name = name.group(1)
+            elif phone:  # "Marie, 06 11 22 33 44": the words before the number are the name
+                bare = booking_agent._looks_like_name(message[:phone.start()].strip(" ,;:-"))
+                if bare:
+                    s.patient_name = bare
+            if phone:
+                s.phone = phone.group(0)
+            first = f", {s.patient_name.split()[0]}" if s.patient_name else ""
+            key = "contact_saved" if s.phone else "contact_name_only"
+            s.intents.append("contact")
+            return fixed(i18n.t(key, s.lang, name=first, phone=s.phone), "Triage" if s.urgency in
+                         ("urgent", "life-threatening") else "Router", "contact", "Contact details saved for the call back")
 
         r = router_agent.route(message, s, self.llm)
         intent = r["intent"]
@@ -53,7 +100,16 @@ class Receptionist:
         trace.append(f"Router -> {intent} (by {r['by']})")
         sources, choices, citations = [], None, []
 
-        if intent == "emergency":
+        in_emergency = s.urgency in ("urgent", "life-threatening")
+        small_talk = router_agent.SMALL_TALK.fullmatch(message.lower().strip(" !.?"))
+        no_new_symptom = triage_agent.classify(message) == "non-urgent" and not router_agent.RED_FLAGS.search(message)
+        if in_emergency and not small_talk and no_new_symptom and intent in ("info", "other", "emergency"):
+            # Follow-up question during an emergency ("what do I do with the tooth?"): answer from the triage
+            # script only, never from the general documents or the model's own medical knowledge.
+            res = triage_agent.follow_up(message, s, self.llm)
+            agent, reply = "Triage", res["reply"]
+            trace.append("Emergency follow-up: answered from the triage script only")
+        elif intent == "emergency":
             res = triage_agent.handle(message, s, self.llm)
             agent, reply = "Triage", res["reply"]
             trace.append(f"Triage level: {res['level']}, human handoff: {res['handoff']}")
@@ -63,7 +119,8 @@ class Receptionist:
             trace.append(f"Booking slots: { {k: v for k, v in s.booking.items() if not k.startswith('_')} }")
         elif intent == "info":
             first_question = len(s.history) == 1
-            hit = semantic_cache.lookup(message) if (first_question and self.llm.cache_enabled) else None
+            use_cache = first_question and self.llm.cache_enabled and s.lang == "en"   # cache holds English answers
+            hit = semantic_cache.lookup(message) if use_cache else None
             if hit:
                 agent, reply = "Info", hit["answer"]
                 self.llm.log_cache_hit("Info", "info", f"semantic cache (distance {hit['distance']}, "
@@ -89,20 +146,20 @@ class Receptionist:
                         passed = verdict["passed"]
                         trace.append(f"Retried with strong model + reviewer feedback ('{feedback[:80]}'). "
                                      f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
-                        reply = res["reply"] if verdict["passed"] else info_agent.IDK
+                        reply = res["reply"] if verdict["passed"] else info_agent.idk(s.lang)
                         citations = res.get("citations", []) if verdict["passed"] else []
-                if passed and first_question and self.llm.cache_enabled and info_agent.IDK not in reply:
+                if passed and use_cache and not info_agent.is_idk(reply):
                     semantic_cache.store(message, reply)
         else:
             pending = s.booking.get("_awaiting", "") if not s.booking_done else ""
-            question = booking_agent.QUESTIONS.get(pending, "")
+            question = booking_agent.question(pending, s.lang) if pending else ""
             res = chat_agent.reply(message, s, self.llm, pending_question=question)
             agent, reply = "Chat", res["reply"]
             choices = booking_agent.choices_for(s) if pending else None
             trace.append(f"Chat agent ({res['model']})" + (f", booking still waiting for: {pending}" if pending else ""))
 
         # If we could not answer and offered a callback, staff must follow up
-        if "staff to call you back" in reply or "don't have that information" in reply:
+        if info_agent.is_idk(reply):
             s.handoff = True
             s.intents.append("callback offered")
         s.history.append(Turn("assistant", reply, agent))

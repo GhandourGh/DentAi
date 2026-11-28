@@ -94,9 +94,10 @@ def test_safety_net_has_no_false_alarms():
 
 
 def test_question_about_humans_is_not_a_handoff():
-    assert Receptionist().chat("Am I talking to a real person?")["agent"] == "Info"
+    out = Receptionist().chat("Am I talking to a real person?")
+    assert out["agent"] == "Info" and "AI assistant" in out["reply"]            # honest, fixed disclosure
     out = Receptionist().chat("Can I speak to a human please?")
-    assert "staff" in out["reply"].lower()
+    assert "call you back" in out["reply"].lower()
 
 
 def test_taken_slot_offers_alternatives():
@@ -109,7 +110,7 @@ def test_taken_slot_offers_alternatives():
         taken = c.execute("SELECT start FROM slots WHERE day=? AND status!='free'", (d.isoformat(),)).fetchone()[0]
     bot = Receptionist()
     out = bot.chat(f"My name is Ana Ruiz, I want a check-up next Tuesday at {taken}")
-    assert "taken" in out["reply"] and "Free times" in out["reply"]
+    assert "already taken" in out["reply"] and "free" in out["reply"]
 
 
 def test_guardrails():
@@ -193,7 +194,7 @@ def test_chat_agent_prompt_steers_back_to_clinic(monkeypatch):
     out = bot.chat("I love you")
     assert out["agent"] == "Chat" and "AI" in out["reply"]
     assert "never give medical advice" in seen["system"] and "steer back to the clinic" in seen["system"]
-    assert "Which day would you like to come?" in seen["prompt"]      # pending booking question is repeated
+    assert "Which day would suit you?" in seen["prompt"]      # pending booking question is repeated
     assert seen["temperature"] > 0.5                                   # varied replies, not one canned sentence
     assert out["choices"]["field"] == "date"
 
@@ -378,3 +379,167 @@ def test_reply_language_is_chosen_by_code():
     assert language("prix detartrage svp") == "fr"
     assert language("wat does it cost to get my teef cleand") == "en"
     assert language("Do you take my mutuelle?") == "en"
+
+
+# ---------- Receptionist-quality regressions (found by scripts/conversation_test.py) ----------
+
+def test_conversation_language_sticks_and_booking_speaks_french():
+    from dentai import i18n
+    assert i18n.detect("Bonjour") == "fr" and i18n.detect("Claire Martin", "fr") == "fr"
+    assert i18n.detect("10h", "fr") == "fr" and i18n.detect("Hi there", "fr") == "en"
+    bot = Receptionist()
+    bot.chat("je voudrais prendre rendez-vous pour un détartrage")
+    out = bot.chat("Claire Martin")
+    assert bot.state.lang == "fr" and "Quel jour" in out["reply"] and "Merci, Claire" in out["reply"]
+    assert out["choices"]["field"] == "date" and out["choices"]["options"][0]["value"][0].islower()  # "mardi 1 décembre"
+
+
+def test_french_days_and_parts_of_day():
+    from dentai.agents import schedule
+    assert schedule.parse_date("samedi").weekday() == 5
+    assert schedule.parse_date("mardi 1 décembre") is not None
+    assert schedule.parse_time("matin").hour == 10
+
+
+def test_identity_is_always_honest():
+    for q in ["are you a robot?", "Am I talking to a real person?", "vous êtes un robot ?"]:
+        out = Receptionist().chat(q)
+        assert "AI" in out["reply"] or "IA" in out["reply"], q
+
+
+def test_goodbye_is_small_talk_even_mid_booking():
+    from dentai.agents.router_agent import SMALL_TALK
+    assert SMALL_TALK.fullmatch("thanks a lot, bye") and SMALL_TALK.fullmatch("merci, au revoir")
+    bot = Receptionist()
+    bot.chat("I want to book a cleaning")
+    assert bot.chat("thanks a lot, bye")["agent"] == "Chat"
+
+
+def test_contact_after_emergency_is_saved_not_a_booking():
+    bot = Receptionist()
+    bot.chat("My face is swollen and I have a fever")
+    out = bot.chat("my name is Tom, 06 12 34 56 78")
+    assert out["intent"] == "contact" and "06 12 34 56 78" in out["reply"]
+    assert bot.state.phone and bot.state.patient_name == "Tom" and not bot.state.booking
+
+
+def test_move_keeps_old_booking_until_rebooked_and_remembers_reference():
+    from dentai.agents import schedule
+    from dentai.tools import calendar
+    d = schedule.parse_date("next Monday")
+    slot = calendar.check_availability(d)[0]
+    ref = calendar.book_slot(d, schedule.time.fromisoformat(slot), "Sam Lee", "cleaning")
+    bot = Receptionist()
+    out = bot.chat("I need to move my appointment")
+    assert "reference" in out["reply"]
+    out = bot.chat(f"it's {ref}")
+    assert ref in out["reply"] and calendar.find_booking(ref)          # old one still kept
+    assert out["choices"]["field"] == "date"
+    out = bot.chat(out["choices"]["options"][1]["value"])
+    out = bot.chat(out["choices"]["options"][0]["value"])
+    assert "Appointment Booked" in out["reply"] and ref in out["reply"]  # "Your old appointment (ref) has been cancelled."
+    assert calendar.find_booking(ref) is None
+
+
+def test_summary_is_told_the_booking_is_not_completed(monkeypatch):
+    from dentai.llm.router import LLMRouter
+    seen = {}
+
+    def fake(self, agent, task, prompt, mock, system="", **k):
+        seen[agent] = prompt
+        return type("R", (), {"text": mock(), "model": "fake"})()
+
+    bot = Receptionist()
+    bot.chat("I want to book a cleaning")
+    monkeypatch.setattr(LLMRouter, "complete", fake)
+    bot.summary()
+    assert "Booking: NOT completed" in seen["Summary"]
+
+
+def test_coverage_wording_is_explicit_in_price_list():
+    from dentai import config
+    text = (config.CORPUS_DIR / "03_price_list.md").read_text(encoding="utf-8")
+    assert "| Covered |" not in text and "70% of the official base rate" in text
+
+
+def test_llm_extraction_must_be_grounded_in_the_message():
+    from dentai.agents.booking_agent import _grounded
+    found = {"patient_name": "Ali Ben", "time": "10:00", "date": "Thursday", "treatment": "whitening"}
+    g = _grounded(found, "Ali Ben")          # the model copied a time and a date from our own question
+    assert g["patient_name"] == "Ali Ben" and g["time"] is None and g["date"] is None and g["treatment"] is None
+
+
+def test_filler_words_are_not_names():
+    from dentai.agents.booking_agent import _looks_like_name
+    assert _looks_like_name("ok Monday then") is None and _looks_like_name("next Thursday") is None
+    assert _looks_like_name("Marc Dubois") == "Marc Dubois" and _looks_like_name("je m'appelle Claire") == "Claire"
+
+
+def test_closed_day_question_waits_for_a_day_not_a_name():
+    bot = Receptionist()
+    bot.chat("I want a check-up on Sunday")
+    assert bot.state.booking["_awaiting"] == "date"
+
+
+def test_name_after_booking_updates_it_instead_of_rebooking():
+    from dentai.tools import calendar
+    bot = Receptionist()
+    bot.chat("Hi, I'm Sara Ali, can I book a cleaning next Friday at 3pm?")
+    ref = bot.state.booking["reference"]
+    out = bot.chat("My name is Eva Klein")
+    assert ref in out["reply"] and calendar.find_booking(ref)["patient"] == "Eva Klein"
+
+
+def test_urgency_never_goes_down_and_non_urgent_is_fixed_text():
+    bot = Receptionist()
+    bot.chat("I fell off my bike and my front tooth is broken")
+    bot.chat("what should I do with the piece?")
+    assert bot.state.urgency == "urgent" and bot.state.handoff
+    from dentai.agents import triage_agent
+    bot = Receptionist()
+    out = triage_agent.handle("my tooth hurts a bit when I drink cold stuff", bot.state, bot.llm)
+    assert "not sound like an emergency" in out["reply"] and "phone" not in out["reply"] and not bot.state.handoff
+
+
+def test_contact_name_before_phone_number():
+    bot = Receptionist()
+    bot.chat("j'ai la joue gonflée et de la fièvre")
+    out = bot.chat("Marie, 06 11 22 33 44")
+    assert bot.state.patient_name == "Marie" and "Marie" in out["reply"]
+
+
+def test_rule_check_catches_a_wrong_address():
+    import json
+    from dentai import config
+    from dentai.agents.evaluator_agent import _rule_check
+    ctx = (config.CORPUS_DIR / "01_clinic_info.md").read_text(encoding="utf-8")
+    assert json.loads(_rule_check("We are at 14 Rue Oberkampf.", ctx))["verdict"] == "fail"
+    assert json.loads(_rule_check("We are at 12 Rue des Sourires, 75011 Paris.", ctx))["verdict"] == "pass"
+
+
+def test_complaint_gets_apology_and_priority_call_back():
+    bot = Receptionist()
+    out = bot.chat("this is ridiculous, I've been waiting for a call back for 2 days!")
+    assert "sorry" in out["reply"].lower() and bot.state.handoff and out["intent"] == "handoff"
+
+
+def test_new_day_is_acknowledged_before_asking_the_name():
+    bot = Receptionist()
+    bot.chat("I want a check-up on Sunday")
+    out = bot.chat("ok Monday then")
+    assert "noted" in out["reply"] and "Monday" in out["reply"] and bot.state.booking["_awaiting"] == "patient_name"
+
+
+def test_failed_cancel_is_a_fact_for_the_summary(monkeypatch):
+    from dentai.llm.router import LLMRouter
+    seen = {}
+
+    def fake(self, agent, task, prompt, mock, system="", **k):
+        seen[agent] = prompt
+        return type("R", (), {"text": mock(), "model": "fake"})()
+
+    bot = Receptionist()
+    bot.chat("please cancel my appointment DA-0000")
+    monkeypatch.setattr(LLMRouter, "complete", fake)
+    bot.summary()
+    assert "DA-0000 not found" in seen["Summary"]

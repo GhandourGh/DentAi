@@ -3,7 +3,7 @@
 Safety design: the urgency LEVEL is decided by fixed rules from the script (predictable, testable).
 The strong LLM only writes the empathetic wording, and the rule-based level always wins.
 """
-from dentai import templates
+from dentai import i18n, templates
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 
@@ -30,6 +30,8 @@ SYSTEM = (
     "You are told the urgency level that was already decided. Write a short, calm reply (max 4 sentences) that: "
     "1) shows empathy, 2) includes the exact instruction for that level from the script, "
     "3) asks for the patient's name and phone number if unknown, 4) reminds them that you are an AI and a human will follow up. "
+    "For the non-urgent level: do not promise a call back and do not ask for a phone number; just offer to book "
+    "a normal appointment. If the script has a tip for this exact situation (e.g. a knocked-out tooth), include it. "
     "Never diagnose. Never suggest medication doses."
 )
 
@@ -43,13 +45,28 @@ def classify(text: str) -> str:
     return "non-urgent"
 
 
+RANK = {"none": 0, "non-urgent": 1, "urgent": 2, "life-threatening": 3}
+NON_URGENT_FR = ("Ce n'est pas une urgence, mais cela mérite d'être vérifié. "
+                 "Voulez-vous que je vous prenne un rendez-vous ?")
+
+
 def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
-    level = classify(message)
+    new = classify(message)
+    # Urgency only goes UP in a conversation: a follow-up question ("what do I do with the piece?") once
+    # downgraded a broken tooth to "non-urgent" and cancelled the call back.
+    level = new if RANK[new] >= RANK.get(state.urgency, 0) else state.urgency
     state.urgency = level
-    state.handoff = level != "non-urgent"
+    state.handoff = state.handoff or level != "non-urgent"
+    if level == "non-urgent":
+        # Fixed text: the 7B model kept promising a call back and asking for a phone number here.
+        state.booking.setdefault("treatment", "consultation")
+        reply = (NON_URGENT_FR if state.lang == "fr" else
+                 "I'm sorry it's bothering you. " + FIXED_MESSAGES["non-urgent"])
+        return {"reply": reply, "model": "rules", "level": level, "handoff": state.handoff}
     script = templates.load("triage_script")
     prompt = (f"Triage script:\n{script}\n\nDecided urgency level: {level}\n"
-              f"Known patient name: {state.patient_name or 'unknown'}\n\nPatient message: {message}")
+              f"Known patient name: {state.patient_name or 'unknown'}\n\nPatient message: {message}\n\n"
+              f"{i18n.LANG_RULE[state.lang]}")
 
     def mock():
         ask = "" if state.patient_name else " Could you tell me your name and phone number?"
@@ -60,4 +77,28 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     # Guarantee the critical instruction is present, whatever the LLM wrote
     if level == "life-threatening" and "15" not in reply and "112" not in reply:
         reply = FIXED_MESSAGES[level] + " " + reply
+    if level == "urgent" and "01 43 37 51 00" not in reply:
+        reply = reply + " " + FIXED_MESSAGES[level]
     return {"reply": reply, "model": res.model, "level": level, "handoff": state.handoff}
+
+
+FOLLOW_UP = (
+    "You are the triage assistant of a dental clinic. The patient is in an emergency that was already triaged "
+    "and staff will call them back. Answer their follow-up question in 1 to 3 short sentences using ONLY the "
+    "triage script below. If the script does not answer it, say the dentist will advise them when our team calls, "
+    "and remind them of the instruction for their level. Never diagnose, never give medication or doses, and "
+    "never add first-aid steps that are not in the script."
+)
+
+
+def follow_up(message: str, state: ConversationState, llm: LLMRouter) -> dict:
+    script = templates.load("triage_script")
+    prompt = (f"Triage script:\n{script}\n\nUrgency level already decided: {state.urgency}\n"
+              f"Conversation so far:\n{state.transcript(6)}\n\nPatient's question: {message}\n\n"
+              f"{i18n.LANG_RULE[state.lang]}")
+
+    def mock():
+        return FIXED_MESSAGES.get(state.urgency, FIXED_MESSAGES["urgent"])
+
+    res = llm.complete("Triage", "triage", prompt, mock=mock, system=FOLLOW_UP, use_cache=False)
+    return {"reply": res.text.strip() or mock(), "model": res.model}

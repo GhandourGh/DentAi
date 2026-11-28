@@ -8,7 +8,7 @@ The calendar is a local demo; a real clinic would plug in its scheduling softwar
 import json
 import re
 
-from dentai import templates
+from dentai import i18n, templates
 from dentai.agents import schedule
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
@@ -16,13 +16,32 @@ from dentai.rag.retriever import retrieve
 from dentai.tools import calendar
 
 REQUIRED = ["patient_name", "treatment", "date", "time"]
-QUESTIONS = {
-    "patient_name": "May I have your full name, please?",
-    "treatment": "What is the appointment for (for example a check-up, cleaning, filling, whitening)?",
-    "date": "Which day would you like to come?",
-    "time": "What time suits you? We are open 09:00–19:00 on most weekdays (see our opening hours).",
+QUESTIONS = {  # English versions; question() gives the conversation's language
+    "patient_name": i18n.t("ask_name"),
+    "treatment": i18n.t("ask_treatment"),
+    "date": i18n.t("ask_date"),
+    "time": i18n.t("ask_time"),
 }
+QKEY = {"patient_name": "ask_name", "treatment": "ask_treatment", "date": "ask_date", "time": "ask_time"}
+
+
+def question(field: str, lang: str = "en") -> str:
+    return i18n.t(QKEY[field], lang)
 TREATMENTS = ["check-up", "cleaning", "filling", "root canal", "extraction", "whitening", "crown", "aligners", "consultation"]
+TREATMENT_WORDS = {  # words a patient may use -> our treatment name (checked in this order)
+    "root canal": "root canal", "dévitalisation": "root canal", "devitalisation": "root canal",
+    "check": "check-up", "contrôle": "check-up", "controle": "check-up", "visite": "check-up",
+    "clean": "cleaning", "détartrage": "cleaning", "detartrage": "cleaning", "scale": "cleaning",
+    "fill": "filling", "carie": "filling", "plombage": "filling", "cavity": "filling",
+    "extract": "extraction", "pull": "extraction", "arracher": "extraction", "wisdom": "extraction",
+    "whiten": "whitening", "blanchi": "whitening", "crown": "crown", "couronne": "crown",
+    "aligner": "aligners", "brace": "aligners", "appareil": "aligners", "consult": "consultation",
+}
+
+
+def find_treatment(text: str) -> str | None:
+    t = text.lower()
+    return next((v for k, v in TREATMENT_WORDS.items() if k in t), None)
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "tomorrow", "today"]
 
 SYSTEM = (
@@ -41,7 +60,7 @@ def _mock_extract(msg: str) -> str:
     m = re.search(r"(?i:my name is|i am|i'm|this is|name:)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)", msg)
     if m:
         out["patient_name"] = m.group(1)
-    out["treatment"] = next((tr for tr in TREATMENTS if tr.split()[0] in t), None)
+    out["treatment"] = find_treatment(msg)
     d = re.search(r"((?:next\s)?(?:" + "|".join(DAYS) + r")|\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?)", t)
     if d:
         out["date"] = d.group(1)
@@ -69,42 +88,95 @@ def _price_for(treatment: str) -> str:
 REF = re.compile(r"\bDA-\d{4}\b", re.IGNORECASE)
 
 
-def _slots_text(slots: list[str]) -> str:
-    return ", ".join(slots[:-1]) + (" or " if len(slots) > 1 else "") + slots[-1]
-
-
-def _alternatives(d, around=None) -> str:
+def _alternatives(d, around=None, lang: str = "en", pref: str = "") -> str:
     same_day = calendar.check_availability(d, around)
     if same_day:
-        return f"Free times on {schedule.pretty(d)}: {_slots_text(same_day)}. Which one suits you?"
+        if pref:
+            p = {"morning": "matin", "afternoon": "après-midi", "evening": "soir"}.get(pref, pref) if lang == "fr" else pref
+            return i18n.t("free_times_pref", lang, pref=p, day=i18n.day(d, lang), slots=i18n.join(same_day, lang))
+        return i18n.t("free_times", lang, day=i18n.day(d, lang), slots=i18n.join(same_day, lang))
     days = calendar.next_free_days(d)
-    opts = "; ".join(f"{schedule.pretty(x)} at {_slots_text(sl)}" for x, sl in days)
-    return f"{schedule.pretty(d)} is fully booked. Next free slots: {opts}. Which one suits you?"
+    opts = "; ".join(f"{i18n.day(x, lang)} : {i18n.join(sl, lang)}" for x, sl in days)
+    return i18n.t("day_full", lang, day=i18n.day(d, lang), opts=opts)
+
+
+MOVE = re.compile(r"\b(?:move|reschedule|change|postpone|bring forward|d[ée]placer|changer|reporter|d[ée]caler)\b", re.I)
+CANCEL = re.compile(r"\b(?:cancel|annuler|annulation)\b", re.I)
 
 
 def _cancel(message: str, state: ConversationState, model: str) -> dict:
+    """Cancel or move a booking. The reference can come in any earlier message: we remember it."""
+    lang, b = state.lang, state.booking
     m = REF.search(message)
-    if not m:
-        state.booking["_cancelling"] = "yes"
-        return {"reply": "I can cancel it for you. What is your booking reference (it looks like DA-1234)?",
-                "model": model, "done": False}
-    info = calendar.cancel_booking(m.group(0))
-    state.booking.pop("_cancelling", None)
+    if m:
+        b["_ref"] = m.group(0).upper()
+    if MOVE.search(message):
+        b["_mode"] = "move"
+    elif CANCEL.search(message):
+        b["_mode"] = "cancel"
+    mode = b.get("_mode", "cancel")
+    if not b.get("_ref"):
+        b["_cancelling"] = "yes"
+        return {"reply": i18n.t("ask_ref_move" if mode == "move" else "ask_ref_cancel", lang), "model": model, "done": False}
+    ref = b["_ref"]
+    info = calendar.find_booking(ref) if mode == "move" else calendar.cancel_booking(ref)
+    b.pop("_cancelling", None)
     if not info:
-        return {"reply": f"I couldn't find booking {m.group(0).upper()}. Could you check the reference? "
-                         "You can also call us on +33 1 23 45 67 89.", "model": model, "done": False}
+        state.events.append(f"{mode} requested, reference {ref} not found")
+        b.pop("_ref", None)
+        b["_cancelling"] = "yes"
+        return {"reply": i18n.t("ref_not_found", lang, ref=ref), "model": model, "done": False}
+    when = dict(treatment=i18n.treatment(info["treatment"], lang), date=i18n.day(schedule.date.fromisoformat(info["date"]), lang),
+                time=info["time"], ref=ref)
+    if mode == "move":
+        # Start a new booking with what we already know; ask for the new day (with day buttons)
+        for k in ("_mode", "_ref", "date", "time", "_date_iso"):
+            b.pop(k, None)
+        b.update(treatment=info["treatment"], _started="yes", _replaces=ref)  # old one cancelled after rebooking
+        if info.get("patient"):
+            b["patient_name"] = info["patient"]
+        out = _ask(i18n.t("moving", lang, **when) + " " + question("date", lang), state, model)
+        return out
     state.booking_done = True
-    return {"reply": f"Your {info['treatment']} appointment on {info['date']} at {info['time']} "
-                     f"({m.group(0).upper()}) is cancelled. Thank you for letting us know in advance.",
-            "model": model, "done": True}
+    b.pop("_mode", None)
+    state.events.append(f"cancelled booking {ref}")
+    return {"reply": i18n.t("cancelled", lang, **when), "model": model, "done": True}
+
+
+NOT_NAMES = set("""ok okay yes yeah no nope sure fine great thanks thank please hi hello hey then next this that
+actually instead maybe morning afternoon evening today tomorrow week book booking appointment cleaning filling
+monday tuesday wednesday thursday friday saturday sunday lundi mardi mercredi jeudi vendredi samedi dimanche
+oui non merci bonjour salut demain matin soir rendez-vous plutôt d'accord""".split())
 
 
 def _looks_like_name(text: str) -> str | None:
-    t = re.sub(r"(?i)^\s*(?:my name is|i am|i'm|it's|this is|name:?)\s+", "", text).strip(" .!")
+    t = re.sub(r"(?i)^\s*(?:my name is|i am|i'm|it's|this is|name:?|je m'appelle|je suis|c'est)\s+", "", text).strip(" .!,")
     words = t.split()
-    if 1 <= len(words) <= 4 and all(re.fullmatch(r"[A-Za-zÀ-ÿ'-]+", w) for w in words):
-        return " ".join(w[:1].upper() + w[1:] for w in words)
-    return None
+    if not (1 <= len(words) <= 4) or not all(re.fullmatch(r"[A-Za-zÀ-ÿ'-]+", w) for w in words):
+        return None
+    if any(w.lower() in NOT_NAMES for w in words) or find_treatment(t):
+        return None  # "ok Monday then" is not a name (it was booked as "Ok Monday Then" in our test)
+    return " ".join(w[:1].upper() + w[1:] for w in words)
+
+
+TIME_WORDS = re.compile(r"\d|\b(?:morning|afternoon|evening|noon|matin|apr[eè]s-midi|soir|midi)\b", re.I)
+
+
+def _grounded(found: dict, message: str) -> dict:
+    """Keep only what the patient actually said in THIS message. A 7B extractor copied '10:00' from the
+    list of free times in our own question and booked a slot the patient never chose."""
+    out = dict(found)
+    if out.get("time") and not TIME_WORDS.search(message):
+        out["time"] = None
+    if out.get("date") and schedule.parse_date(message) is None:
+        out["date"] = None
+    if out.get("patient_name"):
+        low = message.lower()
+        if not all(w.lower() in low for w in str(out["patient_name"]).split()):
+            out["patient_name"] = None
+    if out.get("treatment") and not find_treatment(message):
+        out["treatment"] = None
+    return out
 
 
 def parse_pending(message: str, state: ConversationState) -> tuple[str, str] | None:
@@ -119,12 +191,13 @@ def parse_pending(message: str, state: ConversationState) -> tuple[str, str] | N
         return None
     if field == "time" and re.search(r"\d", t) and schedule.parse_time(t):
         return "time", t
-    if field == "time" and re.search(r"(?i)\b(morning|afternoon|evening)\b", t):
-        return "time", re.search(r"(?i)morning|afternoon|evening", t).group(0).lower()
+    m = re.search(r"(?i)\b(morning|afternoon|evening|matin|après-midi|apres-midi|soir)\b", t)
+    if field == "time" and m:
+        return "time", m.group(0).lower()
     if field == "date" and schedule.parse_date(t):
         return "date", t
     if field == "treatment":
-        tr = next((x for x in TREATMENTS if x.split()[0] in t.lower()), None)
+        tr = find_treatment(t)
         if tr:
             return "treatment", tr
     return None
@@ -141,7 +214,9 @@ def choices_for(state: ConversationState) -> dict | None:
         for _ in range(calendar.DAYS_AHEAD):
             d += schedule.timedelta(days=1)
             if schedule.HOURS[d.weekday()] and calendar.check_availability(d, limit=1):
-                out.append({"label": d.strftime("%a %d %b"), "value": f"{d.strftime('%A')} {d.day} {d.strftime('%B')}"})
+                label = (f"{i18n.DAY_FR[d.weekday()][:3]}. {d.day} {i18n.MONTH_FR[d.month - 1][:4]}."
+                         if state.lang == "fr" else d.strftime("%a %d %b"))
+                out.append({"label": label, "value": i18n.day(d, state.lang)})
             if len(out) == DATE_CHOICES:
                 break
         return {"field": "date", "options": out} if out else None
@@ -149,20 +224,50 @@ def choices_for(state: ConversationState) -> dict | None:
     if not d:
         return None
     slots = calendar.check_availability(d, limit=100)
-    return {"field": "time", "label": schedule.pretty(d),
+    return {"field": "time", "label": i18n.day(d, state.lang),
             "options": [{"label": s, "value": s} for s in slots]} if slots else None
 
 
-def _ask(reply: str, state: ConversationState, model: str) -> dict:
-    """Every 'not done yet' answer goes through here, so we always know which field we are waiting for."""
+def _ask(reply: str, state: ConversationState, model: str, field: str | None = None) -> dict:
+    """Every 'not done yet' answer goes through here, so we always know which field we are waiting for.
+    `field` = what the reply actually asks for (e.g. a new day after "we're closed on Sundays"); a mismatch
+    made "ok Monday then" be read as the patient's name."""
     b = state.booking
     missing = [k for k in REQUIRED if not b.get(k)]
-    b["_awaiting"] = missing[0] if missing else ""
+    b["_awaiting"] = field or (missing[0] if missing else "")
     return {"reply": reply, "model": model, "done": False, "choices": choices_for(state)}
 
 
+def _after_booking(message: str, state: ConversationState) -> dict | None:
+    """The appointment is already booked and the patient writes again: a name correction updates it,
+    a new day/time moves it, anything else starts a fresh booking. Before this, "My name is Eva Klein"
+    after the confirmation got "Sorry, 09:30 is already taken"."""
+    b, lang = state.booking, state.lang
+    ref = b.get("reference")
+    if not state.booking_done:
+        return None
+    name = _looks_like_name(message) if re.search(r"(?i)my name|je m'appelle|name is|c'est", message) else None
+    if ref and name:
+        calendar.update_patient(ref, name)
+        b["patient_name"] = state.patient_name = name
+        return {"reply": i18n.t("name_updated", lang, name=name.split()[0], ref=ref), "model": "rules", "done": True}
+    keep = {k: b[k] for k in ("patient_name", "phone") if b.get(k)}
+    if ref and not find_treatment(message) and (schedule.parse_date(message) or TIME_WORDS.search(message)):
+        # same appointment, new day or time: move it (the old slot is freed only once the new one is booked)
+        keep.update(treatment=b["treatment"], date=b.get("date_obj", ""), _date_iso=b.get("date_obj", ""), _replaces=ref)
+    state.booking.clear()
+    state.booking.update(keep)
+    state.booking_done = False
+    return None
+
+
 def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
-    if re.search(r"\bcancel\b", message, re.I) or state.booking.get("_cancelling"):
+    done = _after_booking(message, state)
+    if done:
+        return done
+    lang, b = state.lang, state.booking
+    if (CANCEL.search(message) or b.get("_cancelling") or (MOVE.search(message) and "appointment" in message.lower())
+            or (MOVE.search(message) and re.search(r"rendez|rdv", message, re.I)) or (REF.search(message) and not b.get("_replaces"))):
         return _cancel(message, state, "rules")
 
     asked = next((t.text for t in reversed(state.history) if t.role == "assistant"), "")
@@ -173,28 +278,41 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         found = json.loads(res.text)
     except json.JSONDecodeError:
         found = json.loads(_mock_extract(message))
+    found = _grounded(found, message)
+    before = {k: b.get(k) for k in REQUIRED}
     for k, v in found.items():
         if v and k in REQUIRED + ["phone"]:
-            state.booking[k] = str(v)
+            b[k] = str(v)
+    # The LLM may say "teeth cleaning" or "détartrage": normalise to our treatment names
+    if b.get("treatment"):
+        b["treatment"] = find_treatment(b["treatment"]) or find_treatment(message) or b["treatment"]
     # Short direct answer to our last question: fill it even if the LLM returned null
     pending = parse_pending(message, state)
     if pending:
         # Code beats the LLM for short direct answers and clicked buttons: a small model read
         # "Wednesday 2 December" as "2023-12-02" (a past date) in 4 of 4 runs.
-        state.booking[pending[0]] = pending[1]
+        b[pending[0]] = pending[1]
     if found.get("date") and schedule.parse_date(message) and not schedule.parse_date(str(found["date"])):
-        state.booking["date"] = message
+        b["date"] = message
     llm_date = schedule.parse_date(str(found.get("date") or ""))
     if llm_date and llm_date < schedule.date.today() and schedule.parse_date(message):
-        state.booking["date"] = message  # LLM picked a past year; our own reading of the message wins
-    if state.booking.get("_awaiting") == "patient_name" and not state.booking.get("patient_name"):
+        b["date"] = message  # LLM picked a past year; our own reading of the message wins
+    if b.get("_awaiting") == "patient_name":
         name = _looks_like_name(message)
-        if name:
-            state.booking["patient_name"] = name
-    if state.booking.get("patient_name"):
-        state.patient_name = state.booking["patient_name"]
-    state.booking.setdefault("_started", "yes")
-    b = state.booking
+        if name and len(name) >= len(b.get("patient_name") or ""):  # "Marc Dubois" beats the LLM's "Marc"
+            b["patient_name"] = name
+    if b.get("phone"):
+        state.phone = b["phone"]
+    if b.get("patient_name"):
+        state.patient_name = b["patient_name"]
+    b.setdefault("_started", "yes")
+
+    # A receptionist acknowledges what you just told them before asking the next thing
+    ack = []
+    if b.get("patient_name") and not before["patient_name"]:
+        ack.append(i18n.t("thanks_name", lang, name=b["patient_name"].split()[0]))
+    if before["treatment"] and b.get("treatment") and b["treatment"] != before["treatment"]:
+        ack.append(i18n.t("noted_treatment", lang, treatment=i18n.treatment(b["treatment"], lang)))
 
     # 1. Date: words -> real date, closed days rejected
     d = None
@@ -202,49 +320,61 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         d = schedule.parse_date(b["date"])
         if d is None or d < schedule.date.today():
             b.pop("date")
-            return _ask("Sorry, I didn't understand the date. Could you give a day like 'Thursday' or '03/12', "
-                        "or pick one below?", state, res.model)
-        closed = schedule.check_slot(d, None)
+            key = "past_date" if d else "bad_date"
+            return _ask(" ".join(ack + [i18n.t(key, lang)]), state, res.model, "date")
+        closed = schedule.check_slot(d, None, lang)
         if closed:
             b.pop("date")
-            return _ask(closed, state, res.model)
+            return _ask(" ".join(ack + [closed]), state, res.model, "date")
         b["_date_iso"] = d.isoformat()
 
     # 2. Time: "morning"/"afternoon" are preferences, not times
-    pref = None
-    if b.get("time") and b["time"].strip().lower() in ("morning", "afternoon", "evening"):
-        pref = schedule.time(10, 0) if b["time"].lower() == "morning" else schedule.time(16, 0)
-        b.pop("time")
+    pref, pref_word = None, ""
+    raw_time = (b.get("time") or "").strip().lower()
+    for word, en, at in (("morning", "morning", 10), ("matin", "morning", 10), ("afternoon", "afternoon", 16),
+                         ("après-midi", "afternoon", 16), ("evening", "evening", 17), ("soir", "evening", 17)):
+        if raw_time == word or (raw_time and word in raw_time and not re.search(r"\d", raw_time)):
+            pref, pref_word = schedule.time(at, 0), en
+            b.pop("time")
+            break
     t = schedule.parse_time(b["time"]) if b.get("time") else None
     if b.get("time") and t is None:
         b.pop("time")
 
     # 3. Tools: opening hours + calendar
     if d and t:
-        problem = schedule.check_slot(d, t)
+        problem = schedule.check_slot(d, t, lang)
         if problem or not calendar.is_free(d, t):
             b.pop("time")
-            why = problem.split(".")[0] + "." if problem else f"Sorry, {t.strftime('%H:%M')} is already taken."
-            return _ask(f"{why} {_alternatives(d, t)}", state, res.model)
+            why = problem if problem else i18n.t("taken", lang, time=t.strftime("%H:%M"))
+            return _ask(" ".join(ack + [why, _alternatives(d, t, lang)]), state, res.model, "time")
         b["time"] = t.strftime("%H:%M")
 
     missing = [k for k in REQUIRED if not b.get(k)]
     if missing:
-        q = QUESTIONS[missing[0]]
+        q = question(missing[0], lang)
         if missing[0] == "time" and d:
-            q = _alternatives(d, pref)
-        if missing[0] == "date" and b.get("time"):
-            q = f"Noted, {b['time']}. Which day would you like to come?"
-        return _ask(q, state, res.model)
+            q = _alternatives(d, pref, lang, pref_word)
+        if missing[0] != "time" and b.get("time") and b["time"] != before["time"]:
+            ack.append(i18n.t("noted_time", lang, time=b["time"]))
+        if missing[0] not in ("date", "time") and d and b.get("date") != before["date"]:
+            ack.append(i18n.t("noted_day", lang, day=i18n.day(d, lang)))
+        if missing[0] == "patient_name" and b.get("treatment") and not before["treatment"]:
+            ack.append(i18n.t("noted_treatment", lang, treatment=i18n.treatment(b["treatment"], lang)))
+        return _ask(" ".join(ack + [q]), state, res.model)
 
     ref = calendar.book_slot(d, t, b["patient_name"], b["treatment"], b.get("phone", ""))
     if ref is None:  # someone took it in the meantime
         b.pop("time")
-        return _ask(f"Sorry, that slot was just taken. {_alternatives(d, t)}", state, res.model)
+        return _ask(i18n.t("taken", lang, time=t.strftime("%H:%M")) + " " + _alternatives(d, t, lang), state, res.model, "time")
     confirmation = templates.fill(
-        "booking_confirmation", patient_name=b["patient_name"], treatment=b["treatment"],
-        date=schedule.pretty(d), time=b["time"], price=_price_for(b["treatment"]), reference=ref,
+        "booking_confirmation_fr" if lang == "fr" else "booking_confirmation",
+        patient_name=b["patient_name"], treatment=i18n.treatment(b["treatment"], lang),
+        date=i18n.day(d, lang) + f" {d.year}", time=b["time"], price=_price_for(b["treatment"]), reference=ref,
     )
+    if b.get("_replaces"):  # rescheduling: the old appointment is released only now that the new one exists
+        calendar.cancel_booking(b["_replaces"])
+        confirmation = i18n.t("moved", lang, ref=b.pop("_replaces")) + "\n\n" + confirmation
     state.booking_done = True
     b["_awaiting"] = ""
     b["reference"], b["date_obj"] = ref, d.isoformat()

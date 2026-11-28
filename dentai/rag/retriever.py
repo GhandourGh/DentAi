@@ -57,9 +57,11 @@ def _bm25(query: str, k1: float = 1.5, b: float = 0.75) -> list[tuple[str, float
 
 
 def _rare_matches(query: str) -> set[str]:
-    """Ids of chunks that contain a query word (5+ letters) appearing in exactly one chunk."""
+    """Ids of chunks that contain a query word (5+ letters) appearing in at most two chunks.
+    Two, not one: chunks overlap by one line, so a word on a chunk boundary is stored twice
+    ("détartrage" stopped being 'rare' when the price-list rows got longer and moved a boundary)."""
     data, docs, df, _ = _bm25_index()
-    words = {w for w in _tokens(query) if len(w) >= 5 and df.get(w) == 1}
+    words = {w for w in _tokens(query) if len(w) >= 5 and 1 <= df.get(w, 0) <= 2}
     return {data["ids"][i] for i, d in enumerate(docs) if words & set(d)}
 
 

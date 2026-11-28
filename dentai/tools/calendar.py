@@ -98,11 +98,25 @@ def book_slot(d: date, t: time, patient: str, treatment: str, phone: str = "") -
     return ref if cur.rowcount == 1 else None
 
 
+def update_patient(reference: str, patient: str) -> bool:
+    with _conn() as c:
+        cur = c.execute("UPDATE slots SET patient=? WHERE reference=?", (patient, reference.upper()))
+    return cur.rowcount == 1
+
+
+def find_booking(reference: str) -> dict | None:
+    with _conn() as c:
+        row = c.execute("SELECT day, start, treatment, patient FROM slots WHERE reference=?",
+                        (reference.upper(),)).fetchone()
+    return {"date": row[0], "time": row[1], "treatment": row[2], "patient": row[3]} if row else None
+
+
 def cancel_booking(reference: str) -> dict | None:
     with _conn() as c:
-        row = c.execute("SELECT day, start, treatment FROM slots WHERE reference=?", (reference.upper(),)).fetchone()
+        row = c.execute("SELECT day, start, treatment, patient FROM slots WHERE reference=?",
+                        (reference.upper(),)).fetchone()
         if not row:
             return None
         c.execute("UPDATE slots SET status='free', reference=NULL, patient=NULL, phone=NULL, treatment=NULL "
                   "WHERE reference=?", (reference.upper(),))
-    return {"date": row[0], "time": row[1], "treatment": row[2]}
+    return {"date": row[0], "time": row[1], "treatment": row[2], "patient": row[3]}

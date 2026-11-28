@@ -3,12 +3,23 @@ import re
 
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
-from dentai import config
+from dentai import config, i18n
 from dentai.rag.query_rewrite import rewrite
 from dentai.rag.retriever import format_context, retrieve
 
 IDK = ("I'm sorry, I don't have that information in our clinic documents. "
        "Would you like a member of our staff to call you back?")
+IDK_FR = ("Je suis désolé, je n'ai pas cette information dans les documents du cabinet. "
+          "Souhaitez-vous qu'un membre de l'équipe vous rappelle ?")
+
+
+def idk(lang: str = "en") -> str:
+    return IDK_FR if lang == "fr" else IDK
+
+
+def is_idk(text: str) -> bool:
+    return any(k in text for k in ("don't have that information", "staff to call you back",
+                                   "n'ai pas cette information", "l'équipe vous rappelle"))
 
 SYSTEM = (
     "You are DentAi, the receptionist of DentAi Dental Clinic in Paris, answering a patient in a chat. "
@@ -18,7 +29,8 @@ SYSTEM = (
     "Facts: never invent prices, times or medical facts; never give a diagnosis. Keep the meaning of numbers "
     "exact (a percentage 'of the official base rate' is not a percentage of the price), but say it naturally. "
     "Never calculate amounts (e.g. what the patient will pay) and never add a claim the documents do not make "
-    "(e.g. what a mutuelle does or does not cover).\n"
+    "(e.g. what a mutuelle does or does not cover). Answer about what the LATEST question asks; do not reuse "
+    "sentences from your earlier answers. If a treatment has several prices (e.g. front tooth / molar), give each.\n"
     "If the documents answer only part of the question, answer that part and say what you don't know. "
     "Only if the documents contain nothing useful, say exactly: \"" + IDK + "\"\n"
     "Example. Patient: how much is a cleaning, is it covered? -> "
@@ -57,10 +69,14 @@ def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: boo
                     merged.append(h)
         hits = merged[:config.TOP_K + 2]
     if not hits:
-        return {"reply": IDK, "sources": [], "context": "", "model": "-"}
+        return {"reply": idk(state.lang), "sources": [], "context": "", "model": "-"}
+    # Pin the basic clinic card (address, team, access, languages) to every answer's context: small models
+    # invented an address ("14 Rue Oberkampf") when the retriever happened to return only the parking line.
+    if not any(h["source"] == CLINIC_CARD["source"] for h in hits):
+        hits = hits + [CLINIC_CARD]
     context = format_context(hits)
     prompt = f"Clinic documents:\n{context}\n\nConversation:\n{state.transcript(4)}\n\nPatient question: {message}"
-    prompt += "\n\n" + LANG_RULE[language(message)]  # last line of the prompt: small models follow it best
+    prompt += "\n\n" + LANG_RULE[state.lang]  # last line of the prompt: small models follow it best
     if feedback:
         prompt += f"\n\nA reviewer found a problem in your previous answer: {feedback}\nFix only that."
     res = llm.complete("Info", "info", prompt, mock=lambda: _mock_answer(message, hits), system=SYSTEM, escalate=escalate)
@@ -69,17 +85,15 @@ def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: boo
             "citations": cite(reply, hits)}
 
 
-FRENCH = re.compile(r"[éèêàâçùûœ]|\b(?:combien|co[uû]te|vous|est-ce|bonjour|rendez-vous|quel(?:le)?s?|je|j'ai|"
-                    r"mon|ma|mes|les|des|pour|avec|dent|dents|ouvert|prix|tarif|svp|merci|d[ée]tartrage)\b", re.IGNORECASE)
-LANG_RULE = {"fr": "Réponds entièrement en français.", "en": "Reply in English."}
+LANG_RULE = i18n.LANG_RULE
+CLINIC_CARD = {"source": "01_clinic_info.md", "title": "About us", "distance": 0.0, "bm25": 0.0,
+               "text": re.sub(r"<!--.*?-->", "", (config.CORPUS_DIR / "01_clinic_info.md").read_text(encoding="utf-8"),
+                              flags=re.S).strip()}
 
 
 def language(message: str) -> str:
-    """Decided by code, not left to the model: with a French example in the prompt, qwen2.5:7b answered
-    English questions in French. Two French cue words (or one accent) are enough for a chat message."""
-    cues = FRENCH.findall(message)
-    short = len(message.split()) <= 4
-    return "fr" if len(cues) >= 2 or (cues and short) or re.search(r"[éèêàâçùûœ]", message) else "en"
+    """Language of one message (the orchestrator keeps the conversation's language in state.lang)."""
+    return i18n.detect(message)
 
 
 def clean_reply(text: str) -> str:
@@ -94,8 +108,13 @@ def cite(reply: str, hits: list[dict]) -> list[str]:
     price that is only in the price list). A document is cited if it contains a price / percentage / time used
     in the answer; if the answer has no such fact, the top retrieved document is cited."""
     from dentai.agents.evaluator_agent import _facts  # same normalisation as the Evaluator's rule check
-    if reply.strip() == IDK or not hits:
+    if is_idk(reply) or not hits:
         return []
     wanted = _facts(reply)
-    titles = [h["title"] for h in hits if wanted & _facts(h["text"])] if wanted else [hits[0]["title"]]
+    if wanted:
+        titles = [h["title"] for h in hits if wanted & _facts(h["text"])]
+    else:  # no numbers: the document sharing the most content words with the answer
+        words = set(re.findall(r"[a-zà-ÿ]{5,}", reply.lower()))
+        best = max(hits, key=lambda h: len(words & set(re.findall(r"[a-zà-ÿ]{5,}", h["text"].lower()))))
+        titles = [best["title"]]
     return list(dict.fromkeys(titles))

@@ -2,13 +2,18 @@
 import json
 import re
 
-from dentai.agents.booking_agent import parse_pending
+from dentai.agents import schedule
+from dentai.agents.booking_agent import find_treatment, parse_pending
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 
 INTENTS = ["info", "booking", "emergency", "other"]
-SMALL_TALK = re.compile(r"(?:hi|hey|hello|hello there|good (?:morning|afternoon|evening)|bonjour|salut|thanks?|thank you|"
-                        r"merci|ok|okay|cool|lol|haha|i love you|love you|you're (?:great|cute|funny)|how are you)")
+_ST = (r"(?:hi|hey|hello|hello there|good (?:morning|afternoon|evening|night)|bonjour|bonsoir|salut|thanks?|thank you|"
+       r"thanks a lot|thank you so much|many thanks|merci(?: beaucoup)?|ok|okay|ok great|great|perfect|parfait|super|cool|"
+       r"lol|haha|i love you|love you|you're (?:great|cute|funny|the best)|how are you|bye|goodbye|bye bye|see you|"
+       r"have a (?:nice|good) day|au revoir|bonne journ[ée]e|à bient[ôo]t|that's all|c'est tout|no thanks|non merci)")
+# One or more small-talk pieces: "thanks a lot, bye", "ok thanks", "merci, au revoir"
+SMALL_TALK = re.compile(_ST + r"(?:[\s,!.]+(?:" + _ST + r"))*", re.IGNORECASE)
 
 # Safety net: SYMPTOMS always go to triage, whatever the LLM says (an LLM call cannot miss them).
 # Word boundaries matter: "campus" must not match "pus", "blood test" is not bleeding.
@@ -60,6 +65,10 @@ def keyword_intent(text: str, state: ConversationState) -> str:
         return "emergency"
     if BOOKING.search(t):
         return "booking"
+    wants = re.search(r"\b(?:i want|i need|i'd like|i would like|can i (?:get|have|come)|je voudrais|je veux)\b", t)
+    if find_treatment(t) and (wants or schedule.parse_date(t) or re.search(r"\d{1,2}[:h]\d{0,2}", t)):
+        return "booking"
+
     # Patient is in the middle of a booking and is giving details (but "hello" / "thanks" is small talk)
     if state.booking and not state.booking_done:
         return "other" if SMALL_TALK.fullmatch(t.strip(" !.?")) else "booking"
@@ -74,6 +83,9 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         return {"intent": "emergency", "by": "safety rule", "model": "-"}
     # A short direct answer to the booking question we just asked ("11", "tomorrow", "Friday"): no LLM needed
     if parse_pending(message, state):
+        return {"intent": "booking", "by": "booking context rule", "model": "-"}
+    # "My name is ..." right after a booking: a correction of that booking, not small talk
+    if state.booking.get("reference") and re.search(r"(?i)\bmy name is\b|\bje m'appelle\b", message):
         return {"intent": "booking", "by": "booking context rule", "model": "-"}
 
     prompt = f"Conversation so far:\n{state.transcript(6)}\n\nLast patient message: {message}"
