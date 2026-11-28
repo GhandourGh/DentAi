@@ -23,7 +23,7 @@ SYSTEM = (
     "Only if the documents contain nothing useful, say exactly: \"" + IDK + "\"\n"
     "Example. Patient: how much is a cleaning, is it covered? -> "
     "\"A cleaning (scale and polish) costs 60 €. Social security reimburses 70% of the official base rate, "
-    "and your mutuelle usually covers the rest.\"\n"
+    "and your mutuelle may cover the rest.\"\n"
     "Example. Patient: are you open sundays -> \"No, we're closed on Sundays. We're open Monday to Saturday; "
     "on Saturdays from 09:00 to 13:00.\""
 )
