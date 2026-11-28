@@ -22,7 +22,9 @@ patient message
   ├─ Booking agent ──────── LLM extracts fields → code validates hours → calendar tools (check / book / cancel)
   ├─ Triage agent ───────── urgency level by rules from the triage script; strong LLM only writes the wording
   └─ Summary agent ──────── strong LLM → staff summary template
-every call: exact cache (SQLite) · token + cost log (logs/calls.jsonl, PII masked) · retry 429/503 · fallback chain
+every call: exact cache (SQLite) · token + cost log (PII masked) · retry 429/503
+            fallback chain: chosen Gemini model → other Gemini model → local Ollama → offline rules,
+            with a circuit breaker that skips a model for 1 h after a daily-quota error
 ```
 
 ## Design decisions
@@ -45,7 +47,7 @@ as an emergency. Both are regression tests now.
 | Intent, query rewrite, info answer, booking extraction | `gemini-3.5-flash-lite` | high volume, low risk, grounded in retrieved text |
 | Evaluator, triage wording, staff summary | `gemini-3.6-flash` | catching hallucinations and safety wording |
 | Info answer rejected by Evaluator | escalate to strong | pay for the strong model only when needed |
-| Optional | local Llama via Ollama | intent detection at zero cost / zero data transfer |
+| Fallback | local Qwen 2.5 via Ollama | answers when Gemini fails (quota, no internet); optional intent detection with `LOCAL_ROLE=intent` |
 
 `gemini-3.8-flash` was tried first and dropped: it timed out or returned 503 under free-tier load.
 

@@ -25,8 +25,11 @@ with st.sidebar:
     if config.MOCK:
         st.warning("MOCK mode: no API key found, answers come from simple offline rules. Add GOOGLE_API_KEY to .env.")
     else:
-        st.success(f"Live · cheap: {config.CHEAP_MODEL} · strong: {config.STRONG_MODEL}"
-                   + (f" · local: {config.LOCAL_MODEL}" if config.LOCAL_MODEL else ""))
+        st.success(f"Live · cheap: {config.CHEAP_MODEL} · strong: {config.STRONG_MODEL}")
+        if config.LOCAL_MODEL:
+            from dentai.llm.providers import ollama_available
+            up = ollama_available()
+            st.caption(f"Local fallback: {config.LOCAL_MODEL} ({'ready' if up else 'not running: start Ollama'})")
     log = bot.llm.session_log
     if bot.llm.last_error:
         st.error(f"Gemini call failed, using fallback. Run `python scripts/check_key.py` for details.\n\n{bot.llm.last_error}")

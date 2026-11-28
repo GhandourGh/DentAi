@@ -20,6 +20,8 @@ CHEAP_MODEL = os.getenv("CHEAP_MODEL", "gemini-3.5-flash-lite")
 STRONG_MODEL = os.getenv("STRONG_MODEL", "gemini-3.6-flash")
 LOCAL_MODEL = os.getenv("LOCAL_MODEL", "").strip()
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
+# "fallback": Ollama answers only when Gemini fails (quota, offline).  "intent": Ollama also does intent detection.
+LOCAL_ROLE = os.getenv("LOCAL_ROLE", "fallback")
 
 # Mock mode = no API calls at all. Turned on automatically when there is no key.
 MOCK = os.getenv("DENTAI_MOCK", "0") == "1" or not GOOGLE_API_KEY

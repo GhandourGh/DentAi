@@ -14,6 +14,21 @@ from typing import Callable
 from dentai import config, guardrails
 from dentai.llm import cache, costs, providers
 
+# Circuit breaker: a model that just failed hard (daily quota, overloaded) is skipped for a while,
+# so patients don't wait through retries on every message.
+_UNAVAILABLE: dict[str, float] = {}
+COOLDOWN_S = {"quota": 3600, "other": 120}
+
+
+def _mark_down(model: str, err: Exception) -> None:
+    kind = "quota" if "PerDay" in str(err) or "RESOURCE_EXHAUSTED" in str(err) else "other"
+    _UNAVAILABLE[model] = time.time() + COOLDOWN_S[kind]
+
+
+def _is_down(model: str) -> bool:
+    return _UNAVAILABLE.get(model, 0) > time.time()
+
+
 TASK_TIER = {
     "intent": "cheap",
     "rewrite": "cheap",
@@ -54,7 +69,7 @@ class LLMRouter:
         if self.strategy == "always_cheap":
             return "cheap", config.CHEAP_MODEL, f"{task}: baseline, always cheap model"
         tier = TASK_TIER.get(task, "cheap")
-        if task == "intent" and providers.ollama_available():
+        if task == "intent" and config.LOCAL_ROLE == "intent" and providers.ollama_available():
             return "local", config.LOCAL_MODEL, "intent: simple classification, local model is free"
         model = config.STRONG_MODEL if tier == "strong" else config.CHEAP_MODEL
         why = "safety-critical / reasoning" if tier == "strong" else "simple task, cheap model is enough"
@@ -80,7 +95,10 @@ class LLMRouter:
             if hit is not None:
                 return self._record(agent, task, model, tier, full_prompt, hit, True, 0.0, reason + " (cache hit)")
 
-        order = [tier] + [t for t in ("cheap", "local", "mock") if t != tier]
+        # Fallback chain: chosen tier -> the other Gemini model -> local Ollama -> offline rules
+        order = [tier] + [t for t in ("strong", "cheap", "local", "mock") if t != tier]
+        if tier == "cheap":
+            order = ["cheap", "local", "strong", "mock"]  # don't spend the strong quota on cheap tasks
         last_err = None
         for t in order:
             t0 = time.time()
@@ -95,9 +113,12 @@ class LLMRouter:
                     text, tin, tout = providers.call_ollama(model, prompt, system, json_mode)
                 else:
                     model = config.STRONG_MODEL if t == "strong" else config.CHEAP_MODEL
+                    if _is_down(model):
+                        continue
                     text, tin, tout = providers.call_gemini(model, prompt, system, json_mode)
             except Exception as e:  # noqa: BLE001 - we want the fallback for any provider error
                 last_err = e
+                _mark_down(model, e)
                 self.last_error = guardrails.mask_pii(f"{model}: {type(e).__name__}: {str(e)[:300]}")
                 print(f"[DentAi] {self.last_error}")  # visible in the terminal running streamlit
                 continue

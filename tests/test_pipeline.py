@@ -140,3 +140,28 @@ def test_semantic_cache_entity_guard():
 def test_mouth_injury_without_keywords_goes_to_triage():
     out = Receptionist().chat("I fell off my bike and half my front tooth is gone")
     assert out["agent"] == "Triage"
+
+
+def test_fallback_chain_uses_local_then_skips_dead_model(monkeypatch):
+    from dentai import config
+    from dentai.llm import providers, router
+    monkeypatch.setattr(config, "MOCK", False)
+    monkeypatch.setattr(config, "LOCAL_MODEL", "qwen2.5:7b")
+    calls = []
+
+    def gemini_down(model, *a, **k):
+        calls.append(model)
+        raise RuntimeError("429 RESOURCE_EXHAUSTED GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+
+    monkeypatch.setattr(providers, "call_gemini", gemini_down)
+    monkeypatch.setattr(providers, "ollama_available", lambda: True)
+    monkeypatch.setattr(providers, "call_ollama", lambda m, p, s="", j=False: ("local answer", 5, 2))
+    router._UNAVAILABLE.clear()
+    llm = router.LLMRouter()
+    llm.cache_enabled = False
+    res = llm.complete("Info", "info", "q", mock=lambda: "mock")
+    assert res.text == "local answer" and res.tier == "local"
+    n = len(calls)
+    llm.complete("Info", "info", "q2", mock=lambda: "mock")
+    assert len(calls) == n          # dead Gemini model skipped by the circuit breaker
+    router._UNAVAILABLE.clear()
