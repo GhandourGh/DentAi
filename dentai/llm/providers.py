@@ -1,0 +1,44 @@
+"""The actual model calls: Gemini (cloud), Ollama (local Llama) and Mock (offline)."""
+import requests
+
+from dentai import config
+
+_gemini_client = None
+
+
+def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = False) -> tuple[str, int, int]:
+    global _gemini_client
+    from google import genai
+    from google.genai import types
+
+    if _gemini_client is None:
+        _gemini_client = genai.Client(api_key=config.GOOGLE_API_KEY)
+    cfg = types.GenerateContentConfig(
+        system_instruction=system or None,
+        temperature=0.2,
+        response_mime_type="application/json" if json_mode else None,
+    )
+    resp = _gemini_client.models.generate_content(model=model, contents=prompt, config=cfg)
+    usage = resp.usage_metadata
+    tin = getattr(usage, "prompt_token_count", 0) or 0
+    tout = getattr(usage, "candidates_token_count", 0) or 0
+    return (resp.text or "").strip(), tin, tout
+
+
+def call_ollama(model: str, prompt: str, system: str = "", json_mode: bool = False) -> tuple[str, int, int]:
+    body = {"model": model, "prompt": prompt, "system": system, "stream": False}
+    if json_mode:
+        body["format"] = "json"
+    r = requests.post(f"{config.OLLAMA_URL}/api/generate", json=body, timeout=120)
+    r.raise_for_status()
+    data = r.json()
+    return data["response"].strip(), data.get("prompt_eval_count", 0), data.get("eval_count", 0)
+
+
+def ollama_available() -> bool:
+    if not config.LOCAL_MODEL:
+        return False
+    try:
+        return requests.get(f"{config.OLLAMA_URL}/api/tags", timeout=1).ok
+    except requests.RequestException:
+        return False

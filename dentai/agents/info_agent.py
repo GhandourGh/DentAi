@@ -1,0 +1,35 @@
+"""Info agent: answers questions using ONLY the clinic documents (RAG)."""
+from dentai.agents.state import ConversationState
+from dentai.llm.router import LLMRouter
+from dentai.rag.retriever import format_context, retrieve
+
+IDK = ("I'm sorry, I don't have that information in our clinic documents. "
+       "Would you like a member of our staff to call you back?")
+
+SYSTEM = (
+    "You are DentAi, the AI receptionist of DentAi Dental Clinic. "
+    "Answer the patient's question using ONLY the clinic documents below. "
+    "If the documents do not contain the answer, say exactly: \"" + IDK + "\" "
+    "Never invent prices, times or medical facts. Never give a diagnosis. "
+    "Be short (max 4 sentences), friendly, and mention prices in euros when relevant."
+)
+
+
+def _mock_answer(question: str, hits: list[dict]) -> str:
+    # Offline fallback: return the most relevant lines of the best chunk.
+    if not hits:
+        return IDK
+    words = {w for w in question.lower().split() if len(w) > 3}
+    lines = [l.strip("-* ") for h in hits[:2] for l in h["text"].splitlines() if l.strip()]
+    scored = sorted(lines, key=lambda l: -sum(w.strip("?,.") in l.lower() for w in words))
+    return "From our clinic documents: " + " ".join(scored[:3])
+
+
+def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: bool = False) -> dict:
+    hits = retrieve(message)
+    if not hits:
+        return {"reply": IDK, "sources": [], "context": "", "model": "-"}
+    context = format_context(hits)
+    prompt = f"Clinic documents:\n{context}\n\nConversation:\n{state.transcript(4)}\n\nPatient question: {message}"
+    res = llm.complete("Info", "info", prompt, mock=lambda: _mock_answer(message, hits), system=SYSTEM, escalate=escalate)
+    return {"reply": res.text, "sources": hits, "context": context, "model": res.model}

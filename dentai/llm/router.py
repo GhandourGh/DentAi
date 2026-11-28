@@ -1,0 +1,107 @@
+"""Multi-LLM routing: pick the cheapest model that is good enough for each task.
+
+Rules (Routing/cost lead: this is the place to explain and tune in the report):
+  - intent detection            -> local Llama if available, else CHEAP model
+  - FAQ / info answers, booking -> CHEAP model (fast, low cost)
+  - triage, summary, evaluation -> STRONG model (safety-critical or needs reasoning)
+  - escalate=True               -> STRONG model (e.g. the Evaluator rejected a cheap answer)
+If a call fails, we fall back: strong -> cheap -> local -> mock, so the demo never crashes.
+"""
+import time
+from dataclasses import dataclass, field
+from typing import Callable
+
+from dentai import config
+from dentai.llm import cache, costs, providers
+
+TASK_TIER = {
+    "intent": "cheap",
+    "info": "cheap",
+    "booking": "cheap",
+    "triage": "strong",
+    "summary": "strong",
+    "evaluate": "strong",
+}
+
+
+@dataclass
+class LLMResult:
+    text: str
+    model: str
+    tier: str
+    cached: bool
+    cost_usd: float
+    reason: str
+
+
+@dataclass
+class LLMRouter:
+    session_log: list = field(default_factory=list)  # records of this conversation, for the UI
+
+    def choose(self, task: str, escalate: bool = False) -> tuple[str, str, str]:
+        """Return (tier, model_name, reason)."""
+        if config.MOCK:
+            return "mock", "mock", "mock mode (no API key or DENTAI_MOCK=1)"
+        if escalate:
+            return "strong", config.STRONG_MODEL, f"{task}: escalated after a failed check"
+        tier = TASK_TIER.get(task, "cheap")
+        if task == "intent" and providers.ollama_available():
+            return "local", config.LOCAL_MODEL, "intent: simple classification, local model is free"
+        model = config.STRONG_MODEL if tier == "strong" else config.CHEAP_MODEL
+        why = "safety-critical / reasoning" if tier == "strong" else "simple task, cheap model is enough"
+        return tier, model, f"{task}: {why}"
+
+    def complete(
+        self,
+        agent: str,
+        task: str,
+        prompt: str,
+        mock: Callable[[], str],
+        system: str = "",
+        json_mode: bool = False,
+        escalate: bool = False,
+        use_cache: bool = True,
+    ) -> LLMResult:
+        tier, model, reason = self.choose(task, escalate)
+        full_prompt = f"{system}\n---\n{prompt}"
+
+        if use_cache and tier != "mock":
+            hit = cache.get(model, full_prompt)
+            if hit is not None:
+                return self._record(agent, task, model, tier, full_prompt, hit, True, 0.0, reason + " (cache hit)")
+
+        order = [tier] + [t for t in ("cheap", "local", "mock") if t != tier]
+        last_err = None
+        for t in order:
+            t0 = time.time()
+            try:
+                if t == "mock":
+                    text, tin, tout = mock(), 0, 0
+                    model = "mock"
+                elif t == "local":
+                    if not providers.ollama_available():
+                        continue
+                    model = config.LOCAL_MODEL
+                    text, tin, tout = providers.call_ollama(model, prompt, system, json_mode)
+                else:
+                    model = config.STRONG_MODEL if t == "strong" else config.CHEAP_MODEL
+                    text, tin, tout = providers.call_gemini(model, prompt, system, json_mode)
+            except Exception as e:  # noqa: BLE001 - we want the fallback for any provider error
+                last_err = e
+                continue
+            if use_cache and t != "mock":
+                cache.put(model, full_prompt, text)
+            note = reason if t == tier else f"{reason} -> fell back to {t} ({type(last_err).__name__})"
+            rec = self._record(agent, task, model, t, full_prompt, text, False, time.time() - t0, note, tin, tout)
+            return rec
+        raise RuntimeError(f"All providers failed: {last_err}")
+
+    def _record(self, agent, task, model, tier, prompt, text, cached, latency, reason, tin=0, tout=0):
+        if not tin:
+            tin, tout = costs.estimate_tokens(prompt), costs.estimate_tokens(text)
+        key = model if model in config.PRICES else tier
+        cost = 0.0 if cached else costs.cost_of(key, tin, tout)
+        rec = costs.CallRecord(agent, task, model, tier, tin, tout, cost, cached, round(latency, 2), reason)
+        costs.log(rec)
+        self.session_log.append(rec)
+        return LLMResult(text, model, tier, cached, cost, reason)
