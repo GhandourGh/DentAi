@@ -7,8 +7,8 @@ security (Assurance Maladie) at the official base rate. Your mutuelle (top-up in
 
 | Treatment | Price | Social security |
 |---|---|---|
-| Consultation and check-up | 30 € | Covered (70% of base rate) |
-| Scale and polish (teeth cleaning, détartrage) | 60 € | Covered (70% of base rate) |
+| Consultation and check-up | 30 € | Social security reimburses 70% of its official base rate |
+| Scale and polish (teeth cleaning, détartrage) | 60 € | Social security reimburses 70% of its official base rate |
 | Dental X-ray (one tooth) | 20 € | Covered |
 | Panoramic X-ray | 50 € | Covered |
 | Composite filling (one surface, plombage / soin de carie) | 80 € | Covered |
