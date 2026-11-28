@@ -86,6 +86,7 @@ class LLMRouter:
         escalate: bool = False,
         use_cache: bool = True,
         temperature: float = 0.2,
+        allow_local: bool = True,
     ) -> LLMResult:
         tier, model, reason = self.choose(task, escalate)
         use_cache = use_cache and self.cache_enabled
@@ -108,7 +109,7 @@ class LLMRouter:
                     text, tin, tout = mock(), 0, 0
                     model = "mock"
                 elif t == "local":
-                    if not providers.ollama_available():
+                    if not allow_local or not providers.ollama_available():
                         continue
                     model = config.LOCAL_MODEL
                     text, tin, tout = providers.call_ollama(model, prompt, system, json_mode, temperature)

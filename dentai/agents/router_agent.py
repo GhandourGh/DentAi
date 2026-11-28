@@ -41,7 +41,7 @@ SYSTEM = (
     "to the clinic (weather, sport, homework...). Thanks or a greeting in the middle of a booking is 'other'. "
     "Examples: 'I fell off my bike and half my front tooth is gone' -> emergency; "
     "'my kid bit through his lip and it won't stop' -> emergency; 'how much is a crown' -> info; "
-    "'can I come thursday' -> booking; 'I need an urgent appointment for a cleaning' -> booking (no symptom); "
+    "'can I come thursday' -> booking; 'are you open on Saturday?' -> info (a question about hours, not a booking); 'I need an urgent appointment for a cleaning' -> booking (no symptom); "
     "'am I talking to a real person?' -> info; 'hello' -> other; 'tell me a joke' -> other; 'thanks!' -> other. "
     'Answer ONLY with JSON: {"intent": "...", "confidence": 0.0-1.0}'
 )

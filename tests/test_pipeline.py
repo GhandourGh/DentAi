@@ -252,3 +252,97 @@ def test_small_talk_mid_booking_keeps_the_booking():
     assert out["agent"] == "Chat"
     assert bot.state.booking.get("patient_name") == "Sam Lee" and bot.state.booking["_awaiting"] == "time"
     assert out["choices"]["field"] == "time"
+
+
+# ---------- Evaluator verdicts and feedback retry ----------
+
+def _fake_llm(monkeypatch, replies):
+    """Make every LLM call return the next scripted reply for its agent; record the prompts."""
+    from dentai.llm.router import LLMRouter
+    calls = []
+
+    def fake_complete(self, agent, task, prompt, mock, system="", **k):
+        calls.append({"agent": agent, "prompt": prompt, "escalate": k.get("escalate", False)})
+        text = replies[agent].pop(0) if replies.get(agent) else mock()
+        return type("R", (), {"text": text, "model": "fake"})()
+
+    monkeypatch.setattr(LLMRouter, "complete", fake_complete)
+    return calls
+
+
+def test_minor_verdict_counts_as_passed(monkeypatch):
+    from dentai.agents import evaluator_agent
+    from dentai.llm.router import LLMRouter
+    _fake_llm(monkeypatch, {"Evaluator": ['{"verdict": "minor", "issue": "says 70% not 70% of base rate", "safe": true}']})
+    v = evaluator_agent.evaluate("Cleaning is covered at 70%.", "reimbursed at 70% of the official base rate", LLMRouter())
+    assert v["passed"] and v["verdict"] == "minor"
+
+
+def test_unsafe_or_old_format_verdicts(monkeypatch):
+    from dentai.agents import evaluator_agent
+    from dentai.llm.router import LLMRouter
+    _fake_llm(monkeypatch, {"Evaluator": ['{"verdict": "pass", "issue": "", "safe": false}', '{"grounded": false}']})
+    assert not evaluator_agent.evaluate("x", "y", LLMRouter())["passed"]   # unsafe never passes
+    assert not evaluator_agent.evaluate("x", "y", LLMRouter())["passed"]   # old {"grounded": false} format
+
+
+def test_failed_answer_is_retried_with_reviewer_feedback(monkeypatch):
+    from dentai.agents import info_agent
+    monkeypatch.setattr(info_agent.config, "QUERY_REWRITE", False)
+    calls = _fake_llm(monkeypatch, {
+        "Router": ['{"intent": "info", "confidence": 0.9}'],
+        "Info": ["A cleaning costs 45 €.", "A cleaning costs 60 € [Price list]."],
+        "Evaluator": ['{"verdict": "fail", "issue": "price 45 € is not in the documents", "safe": true}',
+                      '{"verdict": "pass", "issue": "", "safe": true}'],
+    })
+    bot = Receptionist()
+    bot.llm.cache_enabled = False          # no semantic-cache hit from other tests
+    out = bot.chat("How much is a teeth cleaning?")
+    info_calls = [c for c in calls if c["agent"] == "Info"]
+    assert len(info_calls) == 2 and info_calls[1]["escalate"]
+    assert "price 45 € is not in the documents" in info_calls[1]["prompt"] and "Fix only that" in info_calls[1]["prompt"]
+    assert out["reply"] == "A cleaning costs 60 € [Price list]."
+
+
+def test_idk_only_if_the_retry_also_fails(monkeypatch):
+    from dentai.agents import info_agent
+    monkeypatch.setattr(info_agent.config, "QUERY_REWRITE", False)
+    fail = '{"verdict": "fail", "issue": "invented price", "safe": true}'
+    _fake_llm(monkeypatch, {"Router": ['{"intent": "info", "confidence": 0.9}'],
+                            "Info": ["costs 45 €", "costs 46 €"], "Evaluator": [fail, fail]})
+    bot = Receptionist()
+    bot.llm.cache_enabled = False
+    assert bot.chat("How much is a teeth cleaning?")["reply"] == info_agent.IDK
+
+
+def test_rule_check_matches_units():
+    import json
+    from dentai.agents.evaluator_agent import _rule_check
+    ctx = "| Scale and polish (teeth cleaning) | 60 € | Covered (70% of base rate) |  mutuelle covers the remaining 30%"
+    assert json.loads(_rule_check("A cleaning costs 60 € and 70% is reimbursed [Price list]", ctx))["verdict"] == "pass"
+    bad = json.loads(_rule_check("A cleaning costs 30 €", ctx))     # 30 exists, but as a percentage
+    assert bad["verdict"] == "fail" and "30€" in bad["issue"]
+
+
+def test_evaluator_never_uses_the_local_model(monkeypatch):
+    from dentai import config
+    from dentai.agents import evaluator_agent
+    from dentai.llm import providers, router
+    monkeypatch.setattr(config, "MOCK", False)
+    monkeypatch.setattr(config, "LOCAL_MODEL", "qwen2.5:7b")
+
+    def gemini_down(*a, **k):
+        raise RuntimeError("429 RESOURCE_EXHAUSTED GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+
+    def local_judge(*a, **k):
+        raise AssertionError("the 7B local model must not judge answers")
+
+    monkeypatch.setattr(providers, "call_gemini", gemini_down)
+    monkeypatch.setattr(providers, "ollama_available", lambda: True)
+    monkeypatch.setattr(providers, "call_ollama", local_judge)
+    router._UNAVAILABLE.clear()
+    llm = router.LLMRouter()
+    llm.cache_enabled = False
+    v = evaluator_agent.evaluate("A cleaning costs 60 €.", "Scale and polish | 60 €", llm)
+    assert v["passed"] and v["model"] == "mock"
+    router._UNAVAILABLE.clear()

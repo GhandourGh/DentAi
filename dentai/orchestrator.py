@@ -81,11 +81,13 @@ class Receptionist:
                     passed = verdict["passed"]
                     trace.append(f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
                     if not verdict["passed"]:
-                        # Second try with the strong model, then check again
-                        res = info_agent.answer(message, s, self.llm, escalate=True)
+                        # Second try with the strong model, told exactly what the Evaluator found wrong
+                        feedback = verdict.get("issue") or verdict.get("reason", "")
+                        res = info_agent.answer(message, s, self.llm, escalate=True, feedback=feedback)
                         verdict = evaluator_agent.evaluate(res["reply"], res["context"], self.llm)
                         passed = verdict["passed"]
-                        trace.append(f"Escalated to strong model. Evaluator: passed={verdict['passed']}")
+                        trace.append(f"Retried with strong model + reviewer feedback ('{feedback[:80]}'). "
+                                     f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
                         reply = res["reply"] if verdict["passed"] else info_agent.IDK
                 if passed and first_question and self.llm.cache_enabled and info_agent.IDK not in reply:
                     semantic_cache.store(message, reply)
