@@ -51,7 +51,7 @@ class Receptionist:
         intent = r["intent"]
         s.intents.append(intent)
         trace.append(f"Router -> {intent} (by {r['by']})")
-        sources, choices = [], None
+        sources, choices, citations = [], None, []
 
         if intent == "emergency":
             res = triage_agent.handle(message, s, self.llm)
@@ -72,6 +72,7 @@ class Receptionist:
             else:
                 res = info_agent.answer(message, s, self.llm)
                 agent, reply, sources = "Info", res["reply"], res["sources"]
+                citations = res.get("citations", [])
                 if res.get("query") and res["query"] != message:
                     trace.append(f"Query rewritten: '{res['query']}'")
                 trace.append(f"RAG: {len(sources)} chunks from {sorted({h['source'] for h in sources})}")
@@ -89,6 +90,7 @@ class Receptionist:
                         trace.append(f"Retried with strong model + reviewer feedback ('{feedback[:80]}'). "
                                      f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
                         reply = res["reply"] if verdict["passed"] else info_agent.IDK
+                        citations = res.get("citations", []) if verdict["passed"] else []
                 if passed and first_question and self.llm.cache_enabled and info_agent.IDK not in reply:
                     semantic_cache.store(message, reply)
         else:
@@ -104,8 +106,10 @@ class Receptionist:
             s.handoff = True
             s.intents.append("callback offered")
         s.history.append(Turn("assistant", reply, agent))
+        if citations:
+            trace.append(f"Sources (chosen by code, not the model): {', '.join(citations)}")
         return {"reply": reply, "agent": agent, "intent": intent, "sources": sources, "trace": trace,
-                "choices": choices}
+                "choices": choices, "citations": citations}
 
     def summary(self) -> str:
         return summary_agent.summarize(self.state, self.llm)

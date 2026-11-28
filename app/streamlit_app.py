@@ -88,6 +88,8 @@ with chat_col:
     for m in st.session_state.messages:
         with st.chat_message(m["role"], avatar="🦷" if m["role"] == "assistant" else None):
             st.markdown(m["content"])
+            if m.get("citations"):
+                st.caption("📄 Source: " + " · ".join(m["citations"]))
             if m.get("meta"):
                 st.caption(m["meta"])
 
@@ -116,7 +118,7 @@ with chat_col:
         meta = f"Agent: {out['agent']}" + (f" · intent: {out.get('intent')}" if out.get("intent") else "")
         st.session_state.messages.append({"role": "assistant", "content": out["reply"], "meta": meta,
                                           "trace": out["trace"], "sources": out.get("sources", []),
-                                          "choices": out.get("choices")})
+                                          "choices": out.get("choices"), "citations": out.get("citations")})
         st.rerun()
 
 with info_col:

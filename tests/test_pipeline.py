@@ -291,7 +291,7 @@ def test_failed_answer_is_retried_with_reviewer_feedback(monkeypatch):
     monkeypatch.setattr(info_agent.config, "QUERY_REWRITE", False)
     calls = _fake_llm(monkeypatch, {
         "Router": ['{"intent": "info", "confidence": 0.9}'],
-        "Info": ["A cleaning costs 45 €.", "A cleaning costs 60 € [Price list]."],
+        "Info": ["A cleaning costs 45 €.", "A cleaning costs 60 €."],
         "Evaluator": ['{"verdict": "fail", "issue": "price 45 € is not in the documents", "safe": true}',
                       '{"verdict": "pass", "issue": "", "safe": true}'],
     })
@@ -301,7 +301,7 @@ def test_failed_answer_is_retried_with_reviewer_feedback(monkeypatch):
     info_calls = [c for c in calls if c["agent"] == "Info"]
     assert len(info_calls) == 2 and info_calls[1]["escalate"]
     assert "price 45 € is not in the documents" in info_calls[1]["prompt"] and "Fix only that" in info_calls[1]["prompt"]
-    assert out["reply"] == "A cleaning costs 60 € [Price list]."
+    assert out["reply"] == "A cleaning costs 60 €."
 
 
 def test_idk_only_if_the_retry_also_fails(monkeypatch):
@@ -359,3 +359,22 @@ def test_french_cleaning_price_is_retrieved():
     from dentai.rag.retriever import retrieve
     hits = retrieve("combien coûte un détartrage ?")
     assert any("60 €" in h["text"] for h in hits)
+
+
+def test_reply_has_no_inline_tags_and_code_picks_the_source():
+    from dentai.agents import info_agent
+    assert info_agent.clean_reply("A cleaning costs 60 € [Price list]. It is reimbursed [FAQ].\nSources: FAQ") == \
+        "A cleaning costs 60 €. It is reimbursed."
+    hits = [{"title": "FAQ", "text": "A first visit takes about 45 minutes."},
+            {"title": "Price list", "text": "| Scale and polish (teeth cleaning) | 60 € | 70% of base rate |"}]
+    assert info_agent.cite("A cleaning costs 60 €, 70% of the base rate is reimbursed.", hits) == ["Price list"]
+    assert info_agent.cite("We are closed on Sundays.", hits) == ["FAQ"]          # no number: top document
+    assert info_agent.cite(info_agent.IDK, hits) == []
+
+
+def test_reply_language_is_chosen_by_code():
+    from dentai.agents.info_agent import language
+    assert language("combien coûte un détartrage ?") == "fr"
+    assert language("prix detartrage svp") == "fr"
+    assert language("wat does it cost to get my teef cleand") == "en"
+    assert language("Do you take my mutuelle?") == "en"

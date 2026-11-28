@@ -1,4 +1,6 @@
 """Info agent: answers questions using ONLY the clinic documents (RAG)."""
+import re
+
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 from dentai import config
@@ -9,17 +11,21 @@ IDK = ("I'm sorry, I don't have that information in our clinic documents. "
        "Would you like a member of our staff to call you back?")
 
 SYSTEM = (
-    "You are DentAi, the AI receptionist of DentAi Dental Clinic. "
-    "Answer the patient's question using ONLY the clinic documents below. "
-    "If the documents answer only PART of the question, answer that part and say clearly what you don't know "
-    "(e.g. 'We are closed on Sundays, and we do not place implants'). "
-    "Only if the documents contain nothing useful, say exactly: \"" + IDK + "\" "
-    "Never invent prices, times or medical facts. Never give a diagnosis. "
-    "Copy numbers together with their exact qualifiers from the documents "
-    "(write '70% of the official base rate', never just '70%'). "
-    "Be short (max 4 sentences), friendly, and mention prices in euros when relevant. "
-    "After each fact, cite the document it comes from in square brackets, using the titles shown, "
-    "e.g. 'A cleaning costs 60 € [Price list].'"
+    "You are DentAi, the receptionist of DentAi Dental Clinic in Paris, answering a patient in a chat. "
+    "Use ONLY the clinic documents below. Write like a friendly, competent human receptionist: plain, natural "
+    "sentences, answering exactly what was asked first, then at most one useful extra "
+    "fact. 1 to 3 sentences. No brackets, no document names, no lists.\n"
+    "Facts: never invent prices, times or medical facts; never give a diagnosis. Keep the meaning of numbers "
+    "exact (a percentage 'of the official base rate' is not a percentage of the price), but say it naturally. "
+    "Never calculate amounts (e.g. what the patient will pay) and never add a claim the documents do not make "
+    "(e.g. what a mutuelle does or does not cover).\n"
+    "If the documents answer only part of the question, answer that part and say what you don't know. "
+    "Only if the documents contain nothing useful, say exactly: \"" + IDK + "\"\n"
+    "Example. Patient: how much is a cleaning, is it covered? -> "
+    "\"A cleaning (scale and polish) costs 60 €. Social security reimburses 70% of the official base rate, "
+    "and your mutuelle usually covers the rest.\"\n"
+    "Example. Patient: are you open sundays -> \"No, we're closed on Sundays. We're open Monday to Saturday; "
+    "on Saturdays from 09:00 to 13:00.\""
 )
 
 
@@ -54,7 +60,42 @@ def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: boo
         return {"reply": IDK, "sources": [], "context": "", "model": "-"}
     context = format_context(hits)
     prompt = f"Clinic documents:\n{context}\n\nConversation:\n{state.transcript(4)}\n\nPatient question: {message}"
+    prompt += "\n\n" + LANG_RULE[language(message)]  # last line of the prompt: small models follow it best
     if feedback:
         prompt += f"\n\nA reviewer found a problem in your previous answer: {feedback}\nFix only that."
     res = llm.complete("Info", "info", prompt, mock=lambda: _mock_answer(message, hits), system=SYSTEM, escalate=escalate)
-    return {"reply": res.text, "sources": hits, "context": context, "model": res.model, "query": query}
+    reply = clean_reply(res.text)
+    return {"reply": reply, "sources": hits, "context": context, "model": res.model, "query": query,
+            "citations": cite(reply, hits)}
+
+
+FRENCH = re.compile(r"[éèêàâçùûœ]|\b(?:combien|co[uû]te|vous|est-ce|bonjour|rendez-vous|quel(?:le)?s?|je|j'ai|"
+                    r"mon|ma|mes|les|des|pour|avec|dent|dents|ouvert|prix|tarif|svp|merci|d[ée]tartrage)\b", re.IGNORECASE)
+LANG_RULE = {"fr": "Réponds entièrement en français.", "en": "Reply in English."}
+
+
+def language(message: str) -> str:
+    """Decided by code, not left to the model: with a French example in the prompt, qwen2.5:7b answered
+    English questions in French. Two French cue words (or one accent) are enough for a chat message."""
+    cues = FRENCH.findall(message)
+    short = len(message.split()) <= 4
+    return "fr" if len(cues) >= 2 or (cues and short) or re.search(r"[éèêàâçùûœ]", message) else "en"
+
+
+def clean_reply(text: str) -> str:
+    """Remove inline [Document] tags and stray 'Sources:' lines: sources are shown separately, by code."""
+    text = re.sub(r"\s*\[[^\]]{2,60}\]", "", text)
+    text = re.sub(r"(?im)^\s*sources?\s*:.*$", "", text)
+    return re.sub(r"[ \t]+([.,;!?])", r"\1", text).strip()
+
+
+def cite(reply: str, hits: list[dict]) -> list[str]:
+    """Which documents back the answer, decided by code instead of the model (a 7B model cited the FAQ for a
+    price that is only in the price list). A document is cited if it contains a price / percentage / time used
+    in the answer; if the answer has no such fact, the top retrieved document is cited."""
+    from dentai.agents.evaluator_agent import _facts  # same normalisation as the Evaluator's rule check
+    if reply.strip() == IDK or not hits:
+        return []
+    wanted = _facts(reply)
+    titles = [h["title"] for h in hits if wanted & _facts(h["text"])] if wanted else [hits[0]["title"]]
+    return list(dict.fromkeys(titles))
