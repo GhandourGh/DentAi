@@ -8,7 +8,8 @@ from dentai import config
 _gemini_client = None
 
 
-def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = False) -> tuple[str, int, int]:
+def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = False,
+                temperature: float = 0.2) -> tuple[str, int, int]:
     global _gemini_client
     from google import genai
     from google.genai import types
@@ -17,7 +18,7 @@ def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = Fal
         _gemini_client = genai.Client(api_key=config.GOOGLE_API_KEY)
     cfg = types.GenerateContentConfig(
         system_instruction=system or None,
-        temperature=0.2,
+        temperature=temperature,
         response_mime_type="application/json" if json_mode else None,
     )
     for attempt in range(4):  # retry busy / rate-limited calls with backoff (free tier: 429, overloaded: 503)
@@ -38,8 +39,10 @@ def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = Fal
     return (resp.text or "").strip(), tin, tout
 
 
-def call_ollama(model: str, prompt: str, system: str = "", json_mode: bool = False) -> tuple[str, int, int]:
-    body = {"model": model, "prompt": prompt, "system": system, "stream": False}
+def call_ollama(model: str, prompt: str, system: str = "", json_mode: bool = False,
+                temperature: float = 0.2) -> tuple[str, int, int]:
+    body = {"model": model, "prompt": prompt, "system": system, "stream": False,
+            "options": {"temperature": temperature}}
     if json_mode:
         body["format"] = "json"
     r = requests.post(f"{config.OLLAMA_URL}/api/generate", json=body, timeout=120)

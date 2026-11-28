@@ -10,6 +10,9 @@ HOURS = {0: ("09:00", "19:00"), 1: ("09:00", "19:00"), 2: ("09:00", "13:00"), 3:
          4: ("09:00", "18:00"), 5: ("09:00", "13:00"), 6: None}
 LUNCH = ("13:00", "14:00")  # Monday to Friday
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+# English then French 3-letter stems; index % 12 gives the month
+MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+          "janv", "fév", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"]
 
 
 def parse_date(text: str, today: date | None = None) -> date | None:
@@ -19,15 +22,26 @@ def parse_date(text: str, today: date | None = None) -> date | None:
         return today
     if "tomorrow" in t:
         return today + timedelta(days=1)
+    m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)        # 2026-12-03 (checked first: unambiguous)
+    if m:
+        try:
+            return date(int(m[1]), int(m[2]), int(m[3]))
+        except ValueError:
+            return None
+    m = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(" + "|".join(MONTHS) + r")[a-zé]*\b", t)  # "1 December", "3 déc"
+    if m:
+        month = MONTHS.index(m[2]) % 12 + 1
+        try:
+            d = date(today.year, month, int(m[1]))
+        except ValueError:
+            return None
+        return d if d >= today else date(today.year + 1, month, d.day)
     for i, name in enumerate(DAYS):
         if name in t:
             ahead = (i - today.weekday()) % 7 or 7          # always a future day
             if "next week" in t:
                 ahead += 7
             return today + timedelta(days=ahead)
-    m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)        # 2026-12-03
-    if m:
-        return date(int(m[1]), int(m[2]), int(m[3]))
     m = re.search(r"(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?", t)  # 3/12 or 03.12.2026 (day first, French style)
     if m:
         year = int(m[3]) if m[3] else today.year

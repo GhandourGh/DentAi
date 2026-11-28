@@ -85,6 +85,7 @@ class LLMRouter:
         json_mode: bool = False,
         escalate: bool = False,
         use_cache: bool = True,
+        temperature: float = 0.2,
     ) -> LLMResult:
         tier, model, reason = self.choose(task, escalate)
         use_cache = use_cache and self.cache_enabled
@@ -110,12 +111,12 @@ class LLMRouter:
                     if not providers.ollama_available():
                         continue
                     model = config.LOCAL_MODEL
-                    text, tin, tout = providers.call_ollama(model, prompt, system, json_mode)
+                    text, tin, tout = providers.call_ollama(model, prompt, system, json_mode, temperature)
                 else:
                     model = config.STRONG_MODEL if t == "strong" else config.CHEAP_MODEL
                     if _is_down(model):
                         continue
-                    text, tin, tout = providers.call_gemini(model, prompt, system, json_mode)
+                    text, tin, tout = providers.call_gemini(model, prompt, system, json_mode, temperature)
             except Exception as e:  # noqa: BLE001 - we want the fallback for any provider error
                 last_err = e
                 _mark_down(model, e)

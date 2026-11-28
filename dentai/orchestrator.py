@@ -8,7 +8,7 @@
 import re
 
 from dentai import guardrails
-from dentai.agents import booking_agent, evaluator_agent, info_agent, router_agent, summary_agent, triage_agent
+from dentai.agents import booking_agent, chat_agent, evaluator_agent, info_agent, router_agent, summary_agent, triage_agent
 from dentai.agents.state import ConversationState, Turn
 from dentai.llm import semantic_cache
 from dentai.llm.router import LLMRouter
@@ -20,8 +20,6 @@ HUMAN_REQUEST = re.compile(
 
 GREETING = ("Hello, I'm DentAi, the AI assistant of DentAi Dental Clinic. I can answer questions, "
             "take booking requests and help with dental emergencies. How can I help you today?")
-OTHER_REPLY = ("I can help with questions about our clinic, prices and treatments, booking appointments, "
-               "or dental emergencies. You can also ask to speak to a human at any time.")
 
 
 class Receptionist:
@@ -53,7 +51,7 @@ class Receptionist:
         intent = r["intent"]
         s.intents.append(intent)
         trace.append(f"Router -> {intent} (by {r['by']})")
-        sources = []
+        sources, choices = [], None
 
         if intent == "emergency":
             res = triage_agent.handle(message, s, self.llm)
@@ -61,7 +59,7 @@ class Receptionist:
             trace.append(f"Triage level: {res['level']}, human handoff: {res['handoff']}")
         elif intent == "booking":
             res = booking_agent.handle(message, s, self.llm)
-            agent, reply = "Booking", res["reply"]
+            agent, reply, choices = "Booking", res["reply"], res.get("choices")
             trace.append(f"Booking slots: { {k: v for k, v in s.booking.items() if not k.startswith('_')} }")
         elif intent == "info":
             first_question = len(s.history) == 1
@@ -92,14 +90,20 @@ class Receptionist:
                 if passed and first_question and self.llm.cache_enabled and info_agent.IDK not in reply:
                     semantic_cache.store(message, reply)
         else:
-            agent, reply = "Router", OTHER_REPLY
+            pending = s.booking.get("_awaiting", "") if not s.booking_done else ""
+            question = booking_agent.QUESTIONS.get(pending, "")
+            res = chat_agent.reply(message, s, self.llm, pending_question=question)
+            agent, reply = "Chat", res["reply"]
+            choices = booking_agent.choices_for(s) if pending else None
+            trace.append(f"Chat agent ({res['model']})" + (f", booking still waiting for: {pending}" if pending else ""))
 
         # If we could not answer and offered a callback, staff must follow up
         if "staff to call you back" in reply or "don't have that information" in reply:
             s.handoff = True
             s.intents.append("callback offered")
         s.history.append(Turn("assistant", reply, agent))
-        return {"reply": reply, "agent": agent, "intent": intent, "sources": sources, "trace": trace}
+        return {"reply": reply, "agent": agent, "intent": intent, "sources": sources, "trace": trace,
+                "choices": choices}
 
     def summary(self) -> str:
         return summary_agent.summarize(self.state, self.llm)

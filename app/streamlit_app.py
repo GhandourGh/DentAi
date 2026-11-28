@@ -60,13 +60,32 @@ with chat_col:
             if m.get("meta"):
                 st.caption(m["meta"])
 
-    if prompt := st.chat_input("Type your message…"):
+    # Clickable dates / free times offered by the Booking agent (only under the latest reply)
+    picked = None
+    choices = st.session_state.messages[-1].get("choices")
+    if choices and choices.get("options"):
+        title = ("📅 Pick a day" if choices["field"] == "date"
+                 else f"🕒 Free times on {choices.get('label', 'that day')}")
+        st.caption(title)
+        per_row = 4 if choices["field"] == "date" else 6
+        opts = choices["options"]
+        for row in range(0, len(opts), per_row):
+            cols = st.columns(per_row)
+            for col, opt in zip(cols, opts[row:row + per_row]):
+                if col.button(opt["label"], key=f"pick-{len(st.session_state.messages)}-{opt['value']}",
+                              use_container_width=True):
+                    picked = opt["value"]
+
+    typed = st.chat_input("Type your message…")
+    prompt = picked or typed
+    if prompt:
         st.session_state.messages.append({"role": "user", "content": prompt, "meta": None})
         with st.spinner("Thinking…"):
             out = bot.chat(prompt)
         meta = f"Agent: {out['agent']}" + (f" · intent: {out.get('intent')}" if out.get("intent") else "")
         st.session_state.messages.append({"role": "assistant", "content": out["reply"], "meta": meta,
-                                          "trace": out["trace"], "sources": out.get("sources", [])})
+                                          "trace": out["trace"], "sources": out.get("sources", []),
+                                          "choices": out.get("choices")})
         st.rerun()
 
 with info_col:

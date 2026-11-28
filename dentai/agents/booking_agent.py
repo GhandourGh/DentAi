@@ -28,8 +28,11 @@ DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun
 SYSTEM = (
     "Extract appointment details from the patient's message. "
     'Return ONLY JSON with keys "patient_name", "treatment", "date", "time", "phone". '
-    "Use null for anything not mentioned. Keep dates as the patient said them (e.g. 'next Thursday')."
+    "Use null for anything not mentioned. Keep dates as the patient said them (e.g. 'next Thursday'). "
+    "Use the receptionist's last question to interpret short answers: a bare number like '11' or '11h' "
+    "answering a time question is the time '11:00'; a bare day like 'Friday' answering a date question is the date."
 )
+DATE_CHOICES = 7
 
 
 def _mock_extract(msg: str) -> str:
@@ -96,11 +99,75 @@ def _cancel(message: str, state: ConversationState, model: str) -> dict:
             "model": model, "done": True}
 
 
+def _looks_like_name(text: str) -> str | None:
+    t = re.sub(r"(?i)^\s*(?:my name is|i am|i'm|it's|this is|name:?)\s+", "", text).strip(" .!")
+    words = t.split()
+    if 1 <= len(words) <= 4 and all(re.fullmatch(r"[A-Za-zÀ-ÿ'-]+", w) for w in words):
+        return " ".join(w[:1].upper() + w[1:] for w in words)
+    return None
+
+
+def parse_pending(message: str, state: ConversationState) -> tuple[str, str] | None:
+    """If the message is a short, direct answer to the question we asked, return (field, value).
+
+    This is plain code, not the LLM: "11", "11h", "at 3", "tomorrow" or "Friday" must never be lost
+    because the extractor returned null for a one-word message.
+    """
+    field = state.booking.get("_awaiting")
+    t = message.strip()
+    if not field or state.booking_done or len(t.split()) > 5 or "?" in t:
+        return None
+    if field == "time" and re.search(r"\d", t) and schedule.parse_time(t):
+        return "time", t
+    if field == "time" and re.search(r"(?i)\b(morning|afternoon|evening)\b", t):
+        return "time", re.search(r"(?i)morning|afternoon|evening", t).group(0).lower()
+    if field == "date" and schedule.parse_date(t):
+        return "date", t
+    if field == "treatment":
+        tr = next((x for x in TREATMENTS if x.split()[0] in t.lower()), None)
+        if tr:
+            return "treatment", tr
+    return None
+
+
+def choices_for(state: ConversationState) -> dict | None:
+    """Clickable options for the field we are waiting for (dates or free times); the UI/API render them."""
+    b = state.booking
+    field = b.get("_awaiting")
+    if state.booking_done or field not in ("date", "time"):
+        return None
+    if field == "date":
+        out, d = [], schedule.date.today()
+        for _ in range(calendar.DAYS_AHEAD):
+            d += schedule.timedelta(days=1)
+            if schedule.HOURS[d.weekday()] and calendar.check_availability(d, limit=1):
+                out.append({"label": d.strftime("%a %d %b"), "value": f"{d.strftime('%A')} {d.day} {d.strftime('%B')}"})
+            if len(out) == DATE_CHOICES:
+                break
+        return {"field": "date", "options": out} if out else None
+    d = schedule.date.fromisoformat(b["_date_iso"]) if b.get("_date_iso") else None
+    if not d:
+        return None
+    slots = calendar.check_availability(d, limit=100)
+    return {"field": "time", "label": schedule.pretty(d),
+            "options": [{"label": s, "value": s} for s in slots]} if slots else None
+
+
+def _ask(reply: str, state: ConversationState, model: str) -> dict:
+    """Every 'not done yet' answer goes through here, so we always know which field we are waiting for."""
+    b = state.booking
+    missing = [k for k in REQUIRED if not b.get(k)]
+    b["_awaiting"] = missing[0] if missing else ""
+    return {"reply": reply, "model": model, "done": False, "choices": choices_for(state)}
+
+
 def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     if re.search(r"\bcancel\b", message, re.I) or state.booking.get("_cancelling"):
         return _cancel(message, state, "rules")
 
-    res = llm.complete("Booking", "booking", message, mock=lambda: _mock_extract(message),
+    asked = next((t.text for t in reversed(state.history) if t.role == "assistant"), "")
+    prompt = f"Receptionist's last question: {asked[:300]}\nPatient's answer: {message}" if asked else message
+    res = llm.complete("Booking", "booking", prompt, mock=lambda: _mock_extract(message),
                        system=SYSTEM, json_mode=True, use_cache=False)
     try:
         found = json.loads(res.text)
@@ -109,6 +176,14 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     for k, v in found.items():
         if v and k in REQUIRED + ["phone"]:
             state.booking[k] = str(v)
+    # Short direct answer to our last question: fill it even if the LLM returned null
+    pending = parse_pending(message, state)
+    if pending and not found.get(pending[0]):
+        state.booking[pending[0]] = pending[1]
+    if state.booking.get("_awaiting") == "patient_name" and not state.booking.get("patient_name"):
+        name = _looks_like_name(message)
+        if name:
+            state.booking["patient_name"] = name
     if state.booking.get("patient_name"):
         state.patient_name = state.booking["patient_name"]
     state.booking.setdefault("_started", "yes")
@@ -120,12 +195,13 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         d = schedule.parse_date(b["date"])
         if d is None or d < schedule.date.today():
             b.pop("date")
-            return {"reply": "Sorry, I didn't understand the date. Could you give a day like 'Thursday' or '03/12'?",
-                    "model": res.model, "done": False}
+            return _ask("Sorry, I didn't understand the date. Could you give a day like 'Thursday' or '03/12', "
+                        "or pick one below?", state, res.model)
         closed = schedule.check_slot(d, None)
         if closed:
             b.pop("date")
-            return {"reply": closed, "model": res.model, "done": False}
+            return _ask(closed, state, res.model)
+        b["_date_iso"] = d.isoformat()
 
     # 2. Time: "morning"/"afternoon" are preferences, not times
     pref = None
@@ -142,7 +218,7 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         if problem or not calendar.is_free(d, t):
             b.pop("time")
             why = problem.split(".")[0] + "." if problem else f"Sorry, {t.strftime('%H:%M')} is already taken."
-            return {"reply": f"{why} {_alternatives(d, t)}", "model": res.model, "done": False}
+            return _ask(f"{why} {_alternatives(d, t)}", state, res.model)
         b["time"] = t.strftime("%H:%M")
 
     missing = [k for k in REQUIRED if not b.get(k)]
@@ -150,16 +226,17 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         q = QUESTIONS[missing[0]]
         if missing[0] == "time" and d:
             q = _alternatives(d, pref)
-        return {"reply": q, "model": res.model, "done": False}
+        return _ask(q, state, res.model)
 
     ref = calendar.book_slot(d, t, b["patient_name"], b["treatment"], b.get("phone", ""))
     if ref is None:  # someone took it in the meantime
         b.pop("time")
-        return {"reply": f"Sorry, that slot was just taken. {_alternatives(d, t)}", "model": res.model, "done": False}
+        return _ask(f"Sorry, that slot was just taken. {_alternatives(d, t)}", state, res.model)
     confirmation = templates.fill(
         "booking_confirmation", patient_name=b["patient_name"], treatment=b["treatment"],
         date=schedule.pretty(d), time=b["time"], price=_price_for(b["treatment"]), reference=ref,
     )
     state.booking_done = True
+    b["_awaiting"] = ""
     b["reference"], b["date_obj"] = ref, d.isoformat()
     return {"reply": confirmation, "model": res.model, "done": True}
