@@ -46,12 +46,12 @@ function Passage({ hit }) {
     <li className="flex flex-col gap-[7px] border-t border-line py-3">
       <div className="flex justify-between gap-3">
         <div className="min-w-0"><p className="font-semibold">{tr(chunk.section, lang)}</p><p className="num text-[11.5px] text-quiet">{hit.id.startsWith(chunk.doc) ? hit.id : `${chunk.doc}#${hit.id}`}</p></div>
-        <div className="text-right"><p className="num font-medium">{number(hit.score, lang, 2)}</p><p className="text-xs text-slate">{!hit.used ? t.belowS : hit.cached ? t.reusedS : t.usedS}</p></div>
+        <div className="text-right">{hit.score != null && <p className="num font-medium">{number(hit.score, lang, 2)}</p>}<p className="text-xs text-slate">{!hit.used ? t.belowS : hit.cached ? t.reusedS : t.usedS}</p></div>
       </div>
-      <div aria-hidden="true" className="relative h-1.5 rounded-full bg-line">
+      {hit.score != null && <div aria-hidden="true" className="relative h-1.5 rounded-full bg-line">
         <span className={`absolute inset-y-0 left-0 rounded-full ${hit.used ? 'bg-signal' : 'bg-delivery'}`} style={{ width: `${hit.score * 100}%` }} />
         <span className="absolute -inset-y-[3px] w-0.5 bg-navy" style={{ left: `${RETRIEVAL_THRESHOLD * 100}%` }} />
-      </div>
+      </div>}
       <p className="line-clamp-6 text-pretty whitespace-pre-line text-slate">{tr(chunk.text, lang)}</p>
     </li>
   );

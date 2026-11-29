@@ -1,5 +1,7 @@
 /* Interface text that differs when the app talks to the real backend (the design's text describes the mock). */
 const EN = {
+  cloudSub: 'Gemini (paid)', switchCloud: 'Switch to Cloud (paid)', usedS: 'Given to the agent',
+  stopped: 'You stopped waiting, but DentAi may still have handled this message (for example, a booking). Check before sending it again.',
   demoData: 'Live data from the DentAi API',
   costNote: 'Estimated Gemini cost (USD). Free mode is $0.',
   welcomeSub: 'Ask about our hours, prices, treatments and insurance, request an appointment, or get help with a dental emergency.',
@@ -29,6 +31,8 @@ const EN = {
   dialBodyText: 'This is a course demo. In a live service, this button would open a text message to {n}.',
 };
 const FR = {
+  cloudSub: 'Gemini (payant)', switchCloud: 'Passer au cloud (payant)', usedS: 'Transmis à l’agent',
+  stopped: 'Vous avez arrêté d’attendre, mais DentAi a peut-être quand même traité ce message (par exemple, un rendez-vous). Vérifiez avant de le renvoyer.',
   demoData: 'Données réelles de l’API DentAi',
   costNote: 'Coût Gemini estimé (USD). Le mode gratuit coûte 0 $.',
   welcomeSub: 'Posez vos questions sur nos horaires, tarifs, soins et remboursements, demandez un rendez-vous ou de l’aide en cas d’urgence.',

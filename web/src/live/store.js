@@ -6,7 +6,7 @@ import { AGENTS, CLINIC, KB, L } from './clinic.js';
 import { MODELS, SCENARIOS, profile, usesLlm } from './planner.js';
 import { applyLiveText } from './text.js';
 
-const API = import.meta.env.VITE_DENTAI_API || '/api';
+const API = import.meta.env?.VITE_DENTAI_API || '/api';
 
 applyLiveText(UI);
 setCurrency('USD');
@@ -15,7 +15,7 @@ setCurrency('USD');
 const AGENT_OF = { Router: 'router', Guardrail: 'router', Retriever: 'info', Info: 'info', Booking: 'booking',
   Triage: 'triage', Chat: 'chat', Evaluator: 'evaluator', Summary: 'summary' };
 const ORDER = ['router', 'info', 'booking', 'triage', 'chat', 'evaluator', 'summary'];
-const STAGES = ['understanding', 'searching', 'preparing'];
+const STAGES = ['understanding', 'preparing']; // no 'searching' step: the API does not say if it searches
 
 const INTENT_LABEL = {
   info: L('Clinic question', 'Question sur le cabinet'), booking: L('Booking', 'Rendez-vous'), emergency: L('Emergency', 'Urgence'),
@@ -27,6 +27,10 @@ const TITLE = {
   contact: L('Contact details', 'Coordonnées'), Guardrail: L('Blocked request', 'Demande bloquée'), summary: L('Staff summary', 'Synthèse équipe'),
 };
 const label = (text) => ({ en: text, fr: text });
+
+/* The booking templates are Markdown; the chat shows plain text. */
+const plain = (text) => text.replace(/^#+\s+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^- /gm, '• ');
+const newSessionId = () => globalThis.crypto?.randomUUID?.() ?? `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 function methodOf(trace, agent) {
   const line = trace.find((x) => x.startsWith('Router -> '));
@@ -43,6 +47,7 @@ function buildPlan(text, data, mode) {
   const calls = data.calls || [];
   const agentId = AGENT_OF[data.agent] || 'chat';
   const ids = new Set(agentId === 'summary' ? ['summary'] : ['router', agentId]);
+  (data.agents || []).forEach((name) => AGENT_OF[name] && ids.add(AGENT_OF[name]));
   calls.forEach((c) => ids.add(AGENT_OF[c.agent] || 'router'));
   if (trace.some((x) => x.startsWith('Evaluator') || x.startsWith('Retried'))) ids.add('evaluator');
   const order = ORDER.filter((id) => ids.has(id));
@@ -52,7 +57,7 @@ function buildPlan(text, data, mode) {
   const retrieval = (data.sources || []).map((h, i) => {
     const id = `${h.source}#${(h.heading || h.title || i).toString().toLowerCase().replace(/\W+/g, '-')}`;
     KB[id] = { doc: h.source, section: label(h.heading || h.title || h.source), text: label((h.text || '').replace(/^\[[^\]\n]*\][^\n]*\n+/, '').trim()), updated: null, title: h.title };
-    const score = h.distance == null ? 0 : Math.max(0, Math.min(1, 1 - h.distance));
+    const score = h.distance == null ? null : Math.max(0, Math.min(1, 1 - h.distance));
     return { id, score, used: true, cached: false, bm25: h.bm25, distance: h.distance };
   });
   const citedIds = retrieval.filter((r) => cited.has(KB[r.id].title)).map((r) => r.id);
@@ -88,6 +93,7 @@ function buildPlan(text, data, mode) {
   const evalLine = [...trace].reverse().find((x) => /Evaluator: passed=/.test(x));
   const passed = evalLine ? /passed=True/.test(evalLine) : null;
   const cacheHit = trace.find((x) => x.startsWith('Semantic cache hit'));
+  const exactFact = trace.some((x) => x.startsWith('Exact fact'));
   const routerLine = trace.find((x) => x.startsWith('Router -> '));
   const intentKey = data.intent || 'other';
   const triageLine = trace.find((x) => x.startsWith('Triage level:'));
@@ -106,7 +112,8 @@ function buildPlan(text, data, mode) {
     intent: { key: intentKey, label: INTENT_LABEL[intentKey] || label(intentKey), confidence: null, method: cacheHit ? 'cache' : methodOf(trace, data.agent) },
     routing: label(trace.join(' · ')),
     steps: order.map((id) => ({ agent: id, ...io(id) })),
-    cache: cacheHit ? { status: 'hit', key: null, note: label(cacheHit) }
+    cache: exactFact ? { status: 'bypass', key: null, note: label('Exact fact read from the clinic documents: no search, model or saved answer needed.') }
+      : cacheHit ? { status: 'hit', key: null, note: label(cacheHit) }
       : order.includes('info') && intentKey === 'info' && retrieval.length ? { status: 'miss', key: null, note: label('No semantic cache match: the answer was generated from the documents.') }
         : { status: 'bypass', key: null, note: label('The semantic cache is only used for a first English clinic question.') },
     validation: passed == null
@@ -114,7 +121,7 @@ function buildPlan(text, data, mode) {
       : { status: passed ? 'passed' : 'abstained', note: label(evalLine), checks: [{ label: label('Answer supported by the retrieved sources'), ok: passed }] },
     retrieval,
     reply: {
-      text: data.reply,
+      text: plain(data.reply),
       sources: citedIds,
       block: level === 'life-threatening' ? { type: 'triage', level: 'red' } : level === 'urgent' ? { type: 'triage', level: 'urgent' } : null,
       quick: data.choices?.options?.length ? data.choices.options.map((o) => ({ label: label(o.label), text: o.value })) : null,
@@ -135,7 +142,8 @@ function createStore(options) {
   const notify = () => { version += 1; listeners.forEach((fn) => fn()); };
   const conv = (cid) => state.conversations.find((c) => c.id === (cid || state.activeId));
   const newConversation = () => ({
-    id: id('c'), sessionId: null, title: null, startedAt: Date.now(), messages: [], runs: [], refs: [], verified: [], tries: {},
+    id: id('c'), sessionId: newSessionId(), // made here, so stopping the first reply doesn't lose the conversation
+    title: null, startedAt: Date.now(), messages: [], runs: [], refs: [], verified: [], tries: {},
     draft: null, verify: null, urgency: null, callback: null, selectedRunId: null, cost: 0,
   });
 
@@ -309,7 +317,7 @@ function createStore(options) {
   }
 
   function forget(c) {
-    if (c.sessionId) api(`/session/${c.sessionId}`, { method: 'DELETE' }).catch(() => {});
+    if (c.messages.length) api(`/session/${c.sessionId}`, { method: 'DELETE' }).catch(() => {});
   }
 
   function deleteConversation(cid) {
@@ -331,7 +339,7 @@ function createStore(options) {
   async function requestSummary() {
     const c = conv();
     if (state.busy) return;
-    if (!c.sessionId) { state.summary = { status: 'empty', convId: c.id }; notify(); return; }
+    if (!c.messages.length) { state.summary = { status: 'empty', convId: c.id }; notify(); return; }
     const request = { status: 'loading', convId: c.id };
     state.summary = request;
     state.busy = c.id;

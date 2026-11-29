@@ -82,7 +82,7 @@ function Prose({ text, progress, onCite }) {
   return (
     <div className="flex flex-col gap-3 text-base leading-[26px] text-pretty wrap-anywhere">
       {segments(text, progress).map((p, i) => (
-        <p key={i}>
+        <p key={i} className="whitespace-pre-line">
           {p.parts.map((s, j) => (s.cite
             ? <button key={j} type="button" aria-label={`Source ${s.cite}`} onClick={() => onCite(s.cite)} className="mx-px h-[19px] min-w-[19px] rounded-[5px] bg-teal-tint px-1 align-[2px] text-[11px] leading-[19px] font-semibold text-teal transition hover:bg-[#c9e2de] pointer-coarse:h-7 pointer-coarse:min-w-7 pointer-coarse:leading-7">{s.cite}</button>
             : <span key={j}>{s.text}</span>))}

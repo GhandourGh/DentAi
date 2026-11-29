@@ -170,7 +170,7 @@ On an M1 with 16 GB, `qwen2.5:7b` went from a median of 11.9 s to 8.8 s on 15 pr
 treat it as a rough figure). `llama3.2` was faster (4.6 s) but told urgent, non-life-threatening patients to call 15/112
 and sent a payment question to booking, so 7b stays the default. To change the model, set `FREE_MODEL` in `.env`.
 Reproduce with `python scripts/free_mode_bench.py --model MODEL` (local only, about 2-4 minutes).
-The API also defaults to Free mode (send `"free_mode": false` to use Gemini). `scripts/demo.py`, `eval/run_eval.py` and
+The API also defaults to Free mode (send `"mode": "cloud"` to use Gemini). `scripts/demo.py`, `eval/run_eval.py` and
 `scripts/check_key.py` still use Gemini when a key is set.
 
 Without a key the app runs in mock mode (rules only, no LLM) so the pipeline can be tested offline.
