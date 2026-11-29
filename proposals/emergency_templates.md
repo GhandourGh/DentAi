@@ -1,7 +1,8 @@
-# Proposal: fixed emergency replies (NOT in use)
+# Fixed emergency replies (option A is in use)
 
-**Status: waiting for the project owner's approval. No code reads this file. Triage prompts, urgency rules and
-wording are unchanged on this branch.** A dentist should review the wording before any real use.
+**Status: the project owner approved option A on 29 November 2026. It is in `dentai/agents/triage_agent.py`
+(no code reads this file). Option B is not used.** A dentist should review the wording before any real use.
+The text below is the original proposal. Its "today's wording" means the wording before option A.
 
 ## Why
 

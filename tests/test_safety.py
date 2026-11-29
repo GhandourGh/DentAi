@@ -5,7 +5,7 @@ import pytest
 
 from dentai import config, guardrails
 from dentai.llm import cache, providers, semantic_cache
-from dentai.agents import router_agent
+from dentai.agents import router_agent, triage_agent
 from dentai.llm.router import LLMRouter
 from dentai.orchestrator import Receptionist
 
@@ -92,11 +92,11 @@ MISSED = [
     "my tooth just came out", "My front tooth has come out, what do I do?", "a tooth fell out an hour ago",
     "can you put my front tooth back in?", "price to reattach a tooth", "how much is it if my kid's tooth fell out",
     "it keeps filling up where they pulled my tooth", "the socket keeps oozing", "my extraction hole fills up again",
-    "ma dent de devant est tombée", "ma dent vient de tomber", "combien pour remettre une dent ?",
+    "I knocked my permanent tooth out", "ma dent définitive est tombée", "ma dent de devant est tombée", "ma dent vient de tomber", "combien pour remettre une dent ?",
     "le trou de mon extraction se remplit encore",
 ]
 NOT_NEW_FLAGS = [
-    "my filling fell out", "My crown came off", "my son's baby tooth fell out, is that normal?", "a milk tooth came out",
+    "my filling fell out", "My crown came off", "my son's baby tooth fell out, is that normal?", "he knocked his baby tooth out", "a milk tooth came out",
     "sa dent de lait est tombée", "when do wisdom teeth come out?", "how much is it to take a tooth out?",
     "how much is an extraction?", "food keeps filling the gap between my teeth", "the socket keeps filling up with food",
     "your extraction appointments keep filling up", "can you put my teeth back in line?", "can I get my teeth whitened?",
@@ -164,3 +164,65 @@ def test_plain_booking_answers_still_book(field, message):
 def test_a_mild_symptom_during_booking_is_not_called_urgent():
     bot = _waiting_for("date")
     assert bot.chat("it hurts a bit since Monday")["agent"] == "Triage" and bot.state.urgency == "non-urgent"
+
+
+# ---------- 4. Approved emergency wording (option A) ----------
+
+APPROVED = {
+    ("life-threatening", "en"): "**Call 15 (SAMU) or 112 now.** This could be serious. Please don't wait for a reply here.",
+    ("life-threatening", "fr"): "**Appelez le 15 (SAMU) ou le 112 maintenant.** Cela peut être grave. N'attendez pas de réponse ici.",
+    ("urgent", "en"): "I'm sorry you're going through this. This needs to be seen today. Please call the clinic now on +33 1 23 45 67 89. If it's closed, call SOS Dentaire on 01 43 37 51 00. If you have trouble breathing or swallowing, call 15 or 112 immediately. I'm an AI assistant, so I can't examine you.",
+    ("urgent", "fr"): "Je suis désolé que vous traversiez cela. Il faut consulter aujourd'hui. Appelez le cabinet maintenant au +33 1 23 45 67 89. S'il est fermé, appelez SOS Dentaire au 01 43 37 51 00. Si vous avez du mal à respirer ou à avaler, appelez immédiatement le 15 ou le 112. Je suis un assistant IA et je ne peux pas vous examiner.",
+}
+TIP = {"en": "Hold the tooth by the crown, do not scrub it, keep it in milk, and come immediately.",
+       "fr": "Tenez la dent par la couronne, ne la frottez pas, gardez-la dans du lait et venez immédiatement."}
+
+
+def test_the_code_and_the_proposal_have_the_approved_text():
+    proposal = (config.ROOT / "proposals" / "emergency_templates.md").read_text(encoding="utf-8").split("## Option B")[0]
+    for (level, lang), text in APPROVED.items():
+        assert triage_agent.EMERGENCY[level][lang] == text and text in proposal
+    assert triage_agent.ADULT_TOOTH_TIP == TIP and all(t in proposal for t in TIP.values())
+
+
+@pytest.mark.parametrize("message, level, lang", [
+    ("My face is swollen and I have a fever", "urgent", "en"),
+    ("j'ai la joue gonflée et de la fièvre", "urgent", "fr"),
+    ("My jaw is so swollen I'm having difficulty breathing", "life-threatening", "en"),
+])
+def test_emergency_replies_are_the_approved_text_and_use_no_model(local_model, message, level, lang):
+    calls, _ = local_model
+    for _ in range(2):                                   # a repeat in a new chat is identical, with its numbers
+        bot = Receptionist()
+        bot.llm.local_only = True
+        out = bot.chat(message)
+        assert (out["reply"], bot.state.urgency, bot.state.handoff) == (APPROVED[level, lang], level, True)
+    assert calls == []
+
+
+def test_the_life_threatening_french_reply_and_urgency_never_goes_down():
+    state = Receptionist().state
+    state.lang, state.urgency = "fr", "life-threatening"
+    out = triage_agent.handle("j'ai un abcès", state, LLMRouter())
+    assert out["reply"] == APPROVED["life-threatening", "fr"] and state.urgency == "life-threatening"
+
+
+@pytest.mark.parametrize("message, tip", [
+    ("My adult front tooth got knocked out", "en"), ("I knocked my permanent tooth out", "en"),
+    ("ma dent définitive est tombée", "fr"),
+    ("My tooth got knocked out", None), ("my son's baby tooth got knocked out", None),
+    ("a tooth got knocked out, I don't know if it's an adult tooth", None), ("it's not an adult tooth, it got knocked out", None),
+    ("a tooth got knocked out, is it an adult tooth?", None), ("a baby or adult tooth got knocked out", None),
+    ("my adult tooth is bleeding", None), ("ma dent est tombée", None),
+])
+def test_the_tooth_tip_needs_a_clear_adult_tooth(message, tip):
+    out = Receptionist().chat(message)
+    assert out["agent"] == "Triage"
+    assert [t for t in TIP.values() if t in out["reply"]] == ([TIP[tip]] if tip else [])
+
+
+def test_the_offline_follow_up_uses_the_approved_text(monkeypatch):
+    monkeypatch.setattr(config, "MOCK", True)
+    bot = Receptionist()
+    bot.chat("My face is swollen and I have a fever")
+    assert bot.chat("what should I do now?")["reply"] == APPROVED["urgent", "en"]

@@ -159,7 +159,7 @@ def prime_ollama(model: str) -> None:
     from dentai import templates
     warm_up_ollama(model)
     for system, start in (
-        (triage_agent.SYSTEM, f"Triage script:\n{templates.load('triage_script')}\n\nDecided urgency level: "),
+        (triage_agent.FOLLOW_UP, f"Triage script:\n{templates.load('triage_script')}\n\nUrgency level already decided: "),
         (info_agent.SYSTEM, info_agent.LOCAL_PROMPT_START),
         (router_agent.SYSTEM, "Conversation so far:\npatient: "),
         (chat_agent.SYSTEM, "Patient's last message: "),

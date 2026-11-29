@@ -31,7 +31,8 @@ TOOTH_CAME_OUT = (
     r"|(?:put|push|stick|pop|place)\s+(?:a|my|the|his|her|their)\s+(?!(?:false|fake|baby|milk)\b)(?:\w+\s+)?(?:tooth|teeth)\s+"
     r"back\s+in(?!\s+(?:line|shape|alignment))"
     r"|(?:reattach|re-attach|replant|reimplant)\s+(?:a|my|the|his|her|their)\s+(?:\w+\s+)?tooth"
-    r"|dents?(?:\s+de\s+(?!lait)\w+)?\s+(?:qui\s+)?(?:est\s+tomb[ée]e|vient\s+de\s+tomber)"
+    r"|knocked\s+(?:a|my|the|his|her|their)\s+(?!(?:baby|milk)\b)(?:\w+\s+){0,2}(?:tooth|teeth)\s+out"
+    r"|dents?(?:\s+de\s+(?!lait)\w+|\s+(?:d[ée]finitives?|permanentes?|adultes?))?\s+(?:qui\s+)?(?:est\s+tomb[ée]e|vient\s+de\s+tomber)"
     r"|remettre\s+(?:ma|une|la|sa)\s+dent(?!\s+de\s+lait)")
 SOCKET_BLEEDING = (rf"{_TAKEN_OUT}{_NEAR}{_KEEPS}|{_KEEPS}{_NEAR}{_TAKEN_OUT}"
                    r"|extraction\b[^.!?]{0,60}\bse\s+remplit(?!\s+(?:encore\s+)?de\s+nourriture)")
