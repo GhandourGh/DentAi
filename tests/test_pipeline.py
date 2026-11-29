@@ -298,7 +298,7 @@ def test_failed_answer_is_retried_with_reviewer_feedback(monkeypatch):
     })
     bot = Receptionist()
     bot.llm.cache_enabled = False          # no semantic-cache hit from other tests
-    out = bot.chat("How much is a teeth cleaning?")
+    out = bot.chat("Roughly, how much would a teeth cleaning be?")   # not an exact fact: uses the model
     info_calls = [c for c in calls if c["agent"] == "Info"]
     assert len(info_calls) == 2 and info_calls[1]["escalate"]
     assert "price 45 € is not in the documents" in info_calls[1]["prompt"] and "Fix only that" in info_calls[1]["prompt"]
@@ -313,7 +313,7 @@ def test_idk_only_if_the_retry_also_fails(monkeypatch):
                             "Info": ["costs 45 €", "costs 46 €"], "Evaluator": [fail, fail]})
     bot = Receptionist()
     bot.llm.cache_enabled = False
-    assert bot.chat("How much is a teeth cleaning?")["reply"] == info_agent.IDK
+    assert bot.chat("Roughly, how much would a teeth cleaning be?")["reply"] == info_agent.IDK
 
 
 def test_rule_check_matches_units():
@@ -688,7 +688,7 @@ def test_free_mode_skips_the_router_and_rewrite_calls(monkeypatch):
     monkeypatch.setattr(providers, "call_ollama", lambda m, *a, **k: used.append(m) or ("A cleaning costs 60 €.", 5, 2))
     bot = Receptionist()
     bot.llm.local_only, bot.llm.cache_enabled = True, False
-    out = bot.chat("How much is a teeth cleaning, and does insurance cover it?")
+    out = bot.chat("How much is a teeth cleaning on Saturday?")     # clear, but not an exact fact
     assert out["agent"] == "Info" and "60" in out["reply"] and used == ["small"]   # one AI call, with FREE_MODEL
 
 

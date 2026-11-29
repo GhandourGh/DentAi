@@ -2,11 +2,11 @@
 import json
 import re
 
-from dentai.agents import schedule
-from dentai.agents.booking_agent import _looks_like_name as looks_like_name
-from dentai.agents.booking_agent import find_treatment, parse_pending
+from dentai.agents import schedule, triage_agent
+from dentai.agents.booking_agent import CANCEL_EXACT, find_treatment, is_full_name, parse_pending
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
+from dentai.rag import facts
 
 INTENTS = ["info", "booking", "emergency", "other"]
 _ST = (r"(?:hi|hey|hello|hello there|good (?:morning|afternoon|evening|night)|bonjour|bonsoir|salut|thanks?|thank you|"
@@ -20,11 +20,29 @@ SMALL_TALK = re.compile(_ST + r"(?:[\s,!.]+(?:" + _ST + r"))*", re.IGNORECASE)
 # Word boundaries matter: "campus" must not match "pus", "blood test" is not bleeding.
 # Words like "urgent" or "emergency" alone are NOT here: "an urgent appointment for a cleaning"
 # or "emergency fees?" are not emergencies. The LLM router handles those.
+# Two kinds of emergency the model sent to Info in our tests. A lost filling, a baby tooth, food stuck in the gap and
+# straightening teeth are left out on purpose: the normal routing handles them.
+_KEEPS = r"(?:keeps?\s+(?:on\s+)?(?:filling|oozing|leaking)|fills?\s+(?:back\s+)?up\s+again)(?!\s+(?:up\s+)?(?:again\s+)?with\s+food)"
+_TAKEN_OUT = r"(?:extraction|socket|pulled|removed|taken\s+out|took\s+out)"
+_NEAR = r"\b(?:(?!\b(?:slots?|appointments?)\b)[^.!?]){0,60}\b"
+TOOTH_CAME_OUT = (
+    r"(?<!baby )(?<!milk )(?:tooth|teeth)\s+(?:that\s+)?(?:(?:just|got|has|have|had|completely)\s+)*"
+    r"(?:(?:came|fell|fallen|popped|knocked)|(?<=has )come|(?<=have )come|(?<=just )come)\s+(?:right\s+|straight\s+)?out"
+    r"|(?:put|push|stick|pop|place)\s+(?:a|my|the|his|her|their)\s+(?!(?:false|fake|baby|milk)\b)(?:\w+\s+)?(?:tooth|teeth)\s+"
+    r"back\s+in(?!\s+(?:line|shape|alignment))"
+    r"|(?:reattach|re-attach|replant|reimplant)\s+(?:a|my|the|his|her|their)\s+(?:\w+\s+)?tooth"
+    r"|knocked\s+(?:a|my|the|his|her|their)\s+(?!(?:baby|milk)\b)(?:\w+\s+){0,2}(?:tooth|teeth)\s+out"
+    r"|dents?(?:\s+de\s+(?!lait)\w+|\s+(?:d[ée]finitives?|permanentes?|adultes?))?\s+(?:qui\s+)?(?:est\s+tomb[ée]e|vient\s+de\s+tomber)"
+    r"|remettre\s+(?:ma|une|la|sa)\s+dent(?!\s+de\s+lait)")
+SOCKET_BLEEDING = (rf"{_TAKEN_OUT}{_NEAR}{_KEEPS}|{_KEEPS}{_NEAR}{_TAKEN_OUT}"
+                   r"|extraction\b[^.!?]{0,60}\bse\s+remplit(?!\s+(?:encore\s+)?de\s+nourriture)")
+
 RED_FLAGS = re.compile(
     r"\b(swollen|swelling|swell|fever|bleed(?:s|ing)?|abscess|pus|knocked[- ]out|broken (?:tooth|teeth|jaw)"
     r"|can'?t breathe|cannot breathe|difficulty (?:breathing|swallowing)|severe pain|unbearable|excruciating"
     r"|trauma|accident|gonfl[ée]e?|saigne|fi[èe]vre|infection|infected|throat|closing up"
-    r"|can'?t (?:open|close) my (?:mouth|jaw)|(?:pain|ache)\b[^.!?]*\b(?:so bad|worst|can'?t sleep|haven'?t slept))\b",
+    r"|can'?t (?:open|close) my (?:mouth|jaw)|(?:pain|ache)\b[^.!?]*\b(?:so bad|worst|can'?t sleep|haven'?t slept)"
+    rf"|{TOOTH_CAME_OUT}|{SOCKET_BLEEDING})\b",
     re.IGNORECASE,
 )
 BOOKING = re.compile(
@@ -58,6 +76,24 @@ SYSTEM = (
 MOUTH = re.compile(r"\b(?:tooth|teeth|gum|gums|jaw|mouth|lip|lips|face|cheek|tongue|filling|crown|dent|joue|bouche)\b", re.I)
 PROBLEM = re.compile(r"\b(?:fell|fall|hit|crash|punched|kicked|gone|missing|lost|chipped|cracked|split|hurts?|hurting"
                      r"|pain|ache|aching|throbbing|killing me|can'?t (?:eat|sleep|open)|loose|wobbly|numb)\b", re.I)
+
+
+# While a booking waits for an answer, "my face hurts since Monday" also looks like "Monday". A symptom comes first,
+# and code decides it: in that context a model could call it a booking too.
+SYMPTOM = re.compile(
+    r"\b(?:hurts?|hurting|pain(?:s|ful)?|ache|aches|aching|toothache|sore|throbb?(?:s|ing)?|numb|killing me"
+    r"|can'?t (?:eat|sleep|chew|open)|douleurs?|j'ai (?:(?:tr[èe]s|trop|tellement|si) )?mal(?! (?:compris|entendu|lu|not[ée]|vu))"
+    r"|me fait (?:(?:tr[èe]s|trop|tellement|si) )?mal)\b", re.IGNORECASE)
+NO_SYMPTOM = re.compile(
+    r"\b(?:no|without|not|isn'?t|doesn'?t|don'?t|pas de|sans)\s+(?:(?:any|more|really|have any)\s+)?(?:pain(?:ful)?|hurt|ache|sore|numb|douleurs?)\b"
+    r"(?!\s+(?:less|relief|killers?))", re.IGNORECASE)
+
+
+def symptom_during_booking(message: str, state: ConversationState) -> bool:
+    if not state.booking or state.booking_done:
+        return False
+    text = NO_SYMPTOM.sub(" ", message.replace("’", "'"))      # "no pain, Monday is fine" is a booking answer
+    return bool(SYMPTOM.search(text) or triage_agent.classify(text) != "non-urgent" or (MOUTH.search(text) and PROBLEM.search(text)))
 
 
 def keyword_intent(text: str, state: ConversationState) -> str:
@@ -121,13 +157,13 @@ def is_running_late(message: str, state: ConversationState) -> bool:
                 and not BOOKING.search(message) and state.urgency not in ("urgent", "life-threatening"))
 
 
-def _only_safe_words(text: str) -> bool:
+def only_safe_words(text: str) -> bool:
     text = re.sub(r"\bcovers? it\b", "cover", text, flags=re.I)   # the only safe use of "it"
     return all(w in SAFE_WORDS for w in re.findall(r"[a-zà-ÿ0-9]+(?:['’-][a-zà-ÿ0-9]+)*", text.lower().replace("’", "'")))
 
 
 def sure_intent(message: str, state: ConversationState) -> str | None:
-    """Free mode only: the intent when rules alone are safe, else None (ask the model).
+    """The intent when rules alone are safe (Free and Gemini mode), else None (ask the model).
 
     An allow-list of WORDS, not a block-list of symptoms: our first version blocked about 90 medical hints and
     still sent "are you open? it won't stop" to Info. MAYBE_MEDICAL stays as a second check."""
@@ -136,10 +172,11 @@ def sure_intent(message: str, state: ConversationState) -> str | None:
         return "other"
     if MAYBE_MEDICAL.search(text) or len(text.split()) > 16 or state.urgency in ("urgent", "life-threatening"):
         return None
-    if (state.booking.get("_awaiting") == "patient_name" and not state.booking_done and looks_like_name(text)
-            and len(text.split()) >= 2 and all(w[:1].isupper() for w in text.split())):
+    if state.booking.get("_awaiting") == "patient_name" and not state.booking_done and is_full_name(text):
         return "booking"   # "Lina Haddad", but not "it stings badly"
-    if not _only_safe_words(text):
+    if CANCEL_EXACT.fullmatch(text.strip(" .!?")):
+        return "booking"   # the booking agent still looks the reference up before cancelling
+    if not only_safe_words(text):
         return None
     asks_to_book, plain_info = ASKS_TO_BOOK.search(text), PLAIN_INFO.search(text)
     if asks_to_book and not plain_info:
@@ -149,10 +186,35 @@ def sure_intent(message: str, state: ConversationState) -> str | None:
     return None
 
 
+def router_prompt(message: str, state: ConversationState) -> str:
+    return f"Conversation so far:\n{state.transcript(6)}\n\nLast patient message: {message}"
+
+
+# A question to or about the clinic ("do you...", "is there...", "your...") may need a fact, so it is never streamed.
+ASKS_CLINIC = re.compile(
+    r"\b(?:do|does|did|are|is|have|has|will|were)\s+(?:you|your|the|there|they|any|we)\b|\byours?\b|\bwe\b|"
+    r"\b(?:vous|votre|vos|est-ce|y a-t-il|avez|[êe]tes)\b|language|speak|langue|parl", re.IGNORECASE)
+CLINIC_TOPIC = re.compile(
+    r"\b(?:pric|cost|fee|pay|insur|cover|reimburs|open|clos|hour|address|phone|e-?mail|appointment|book|cancel|resched|"
+    r"dentist|doctor|dr\b|clinic|treat|tooth|teeth|dent|implant|botox|brace|x-?ray|medic|pill|drug|antibio|"
+    r"prix|tarif|co[uû]t|rembours|horaire|ouvert|ferm|rendez|rdv|annul|cabinet|docteur|soin)", re.IGNORECASE)
+
+
+def may_stream(message: str, state: ConversationState) -> bool:
+    """Small talk may be shown while it is written only if nothing in the message suggests symptoms, urgency or a
+    clinic fact (treatments, prices, hours, numbers): those replies wait until they are complete."""
+    return not (MAYBE_MEDICAL.search(message) or RED_FLAGS.search(message) or CLINIC_TOPIC.search(message)
+                or ASKS_CLINIC.search(message)
+                or find_treatment(message) or re.search(r"\d", message) or state.handoff
+                or state.urgency in ("urgent", "life-threatening"))
+
+
 def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     rule = keyword_intent(message, state)
     if rule == "emergency":
         return {"intent": "emergency", "by": "safety rule", "model": "-"}
+    if symptom_during_booking(message, state):
+        return {"intent": "emergency", "by": "safety rule (symptom during a booking)", "model": "-"}
     # A short direct answer to the booking question we just asked ("11", "tomorrow", "Friday"): no LLM needed
     if parse_pending(message, state):
         return {"intent": "booking", "by": "booking context rule", "model": "-"}
@@ -160,12 +222,16 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     if state.booking.get("reference") and re.search(r"(?i)\bmy name is\b|\bje m'appelle\b", message):
         return {"intent": "booking", "by": "booking context rule", "model": "-"}
 
-    if llm.local_only:
-        sure = sure_intent(message, state)
-        if sure:
-            return {"intent": sure, "by": "free-mode rule", "model": "-"}
+    if facts.find(message, state):
+        return {"intent": "info", "by": "exact-fact rule", "model": "-"}
+    sure = sure_intent(message, state)
+    if sure:
+        return {"intent": sure, "by": "clear-case rule", "model": "-"}
 
-    prompt = f"Conversation so far:\n{state.transcript(6)}\n\nLast patient message: {message}"
+    # Exactly the prompt the emergency routing was tested with: do not shorten it. Leaving out the repeated message
+    # (about 10 tokens) sent "Do you speak Arabic?" to small talk in 3 of 3 runs, so it could also change how
+    # emergencies without warning words are recognised.
+    prompt = router_prompt(message, state)
     res = llm.complete("Router", "intent", prompt, mock=lambda: json.dumps({"intent": rule, "confidence": 0.6}),
                        system=SYSTEM, json_mode=True)
     try:
@@ -181,8 +247,7 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     # Safety net 2: the LLM said "other"/"info" but the message describes a mouth problem
     if intent in ("other",) and MOUTH.search(message) and PROBLEM.search(message):
         intent = "emergency"
-    if SMALL_TALK.fullmatch(message.lower().strip(" !.?")):
-        intent = "other"
+    # (Plain small talk never gets here: sure_intent already returned "other" without a model call.)
     # An unfinished booking + small talk ("hello", "thanks") stays "other": the Chat agent replies and
     # repeats the pending booking question, so the booking is not lost and the patient gets a real answer.
     return {"intent": intent, "by": res.model, "model": res.model, "confidence": confidence}

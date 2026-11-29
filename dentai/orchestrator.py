@@ -6,11 +6,14 @@
     print(out["reply"]); print(bot.summary())
 """
 import re
+import time
+import uuid
+from typing import Callable
 
 from dentai import guardrails, i18n
 from dentai.agents import booking_agent, chat_agent, evaluator_agent, info_agent, router_agent, summary_agent, triage_agent
 from dentai.agents.state import ConversationState, Turn
-from dentai.llm import semantic_cache
+from dentai.llm import costs, providers, semantic_cache
 from dentai.llm.router import LLMRouter
 
 # "Can I speak to a human?" is a handoff request; "Am I talking to a real person?" is a question (Info answers it).
@@ -43,17 +46,53 @@ class Receptionist:
         self.state = ConversationState()
         self.llm = LLMRouter()
 
-    def chat(self, message: str) -> dict:
+    def chat(self, message: str, on_event: Callable[[str, str], None] | None = None) -> dict:
+        """Answer one message. on_event("status", text) reports progress; on_event("text", reply so far) streams
+        small talk only. Info, Booking and Triage replies are returned complete, after their checks."""
+        t0, first = time.perf_counter(), []
+        self.llm.request_id = uuid.uuid4().hex[:12]
+        calls_before = len(self.llm.session_log)
+
+        def relay(kind: str, value: str) -> None:
+            if kind == "status" and value in i18n.STATUS:
+                value = i18n.STATUS[value][self.state.lang]
+            if kind == "text" and not first:
+                first.append(time.perf_counter() - t0)
+            if on_event:
+                on_event(kind, value)
+
+        self.llm.on_event = relay if on_event else None
+        try:
+            with providers.block_gemini(self.llm.local_only):     # Free mode: refused at the API call itself too
+                out = self._chat(message)
+        finally:
+            self.llm.on_event = None
+        total = time.perf_counter() - t0
+        calls = self.llm.session_log[calls_before:]
+        out.update(session_id=self.llm.session_id, request_id=self.llm.request_id)
+        costs.log_request({
+            "session_id": self.llm.session_id, "request_id": self.llm.request_id, "mode": self.llm.scope.split(":")[0],
+            "agent": out["agent"], "agents": out["agents"], "intent": out.get("intent"),
+            "llm_calls": sum(c.tier in ("local", "cheap", "strong") and not c.cached for c in calls),
+            "queue_s": round(sum(c.queue_s for c in calls), 3),
+            "first_text_s": round(first[0] if first else total, 3), "total_s": round(total, 3)})
+        return out
+
+    def _status(self, key: str) -> None:
+        self.llm.emit("status", key)
+
+    def _chat(self, message: str) -> dict:
         s = self.state
         last_reply = next((t.text for t in reversed(s.history) if t.role == "assistant"), "")
         s.history.append(Turn("patient", message))
         s.lang = i18n.detect(message, s.lang)
         trace = [f"Language: {s.lang}"]
+        agents: list[str] = []   # the agents that really ran for this message, in order
 
         def fixed(reply: str, agent: str, intent: str, note: str) -> dict:
             s.history.append(Turn("assistant", reply, agent))
             return {"reply": reply, "agent": agent, "intent": intent, "sources": [], "trace": trace + [note],
-                    "choices": None, "citations": []}
+                    "choices": None, "citations": [], "agents": agents}
 
         blocked = guardrails.screen(message)
         if blocked and not router_agent.RED_FLAGS.search(message):   # symptoms always go to triage
@@ -107,11 +146,13 @@ class Receptionist:
             out = fixed(i18n.t("late", s.lang), "Info", "info", "Running late: fixed reply from the late policy")
             return {**out, "citations": ["Cancellation policy"]}
 
+        agents.append("Router")
+        self._status("routing")
         r = router_agent.route(message, s, self.llm)
         intent = r["intent"]
         s.intents.append(intent)
         trace.append(f"Router -> {intent} (by {r['by']})")
-        sources, choices, citations = [], None, []
+        sources, choices, citations, checked = [], None, [], False
 
         in_emergency = s.urgency in ("urgent", "life-threatening")
         small_talk = router_agent.SMALL_TALK.fullmatch(message.lower().strip(" !.?"))
@@ -119,27 +160,42 @@ class Receptionist:
         if in_emergency and not small_talk and no_new_symptom and intent in ("info", "other", "emergency"):
             # Follow-up question during an emergency ("what do I do with the tooth?"): answer from the triage
             # script only, never from the general documents or the model's own medical knowledge.
+            self._status("triage")
             res = triage_agent.follow_up(message, s, self.llm)
             agent, reply = "Triage", res["reply"]
             trace.append("Emergency follow-up: answered from the triage script only")
         elif intent == "emergency":
+            self._status("triage")
             res = triage_agent.handle(message, s, self.llm)
             agent, reply = "Triage", res["reply"]
             trace.append(f"Triage level: {res['level']}, human handoff: {res['handoff']}")
         elif intent == "booking":
+            self._status("booking")
             res = booking_agent.handle(message, s, self.llm)
             agent, reply, choices = "Booking", res["reply"], res.get("choices")
             trace.append(f"Booking slots: { {k: v for k, v in s.booking.items() if not k.startswith('_')} }")
         elif intent == "info":
+            fact = info_agent.answer_fact(message, s)
+            if fact:
+                verdict = evaluator_agent.check_fact(fact["reply"], fact["context"])
+                trace.append(f"Exact fact ({fact['kind']}): read from {[x['source'] for x in fact['sources']]}, 0 LLM calls")
+                trace.append(f"Evaluator: passed={verdict['passed']} ({verdict['reason']})")
+                checked = True
+                if not verdict["passed"]:
+                    fact = None      # never shown: the normal pipeline answers instead
             first_question = len(s.history) == 1
             use_cache = first_question and self.llm.cache_enabled and s.lang == "en"   # cache holds English answers
-            hit = semantic_cache.lookup(message) if use_cache else None
-            if hit:
+            scope = self.llm.scope
+            hit = semantic_cache.lookup(message, scope) if use_cache and not fact else None
+            if fact:
+                agent, reply, sources, citations = "Info", fact["reply"], fact["sources"], fact["citations"]
+            elif hit:
                 agent, reply = "Info", hit["answer"]
                 self.llm.log_cache_hit("Info", "info", f"semantic cache (distance {hit['distance']}, "
                                                        f"same as: '{hit['original']}')")
                 trace.append(f"Semantic cache hit: '{hit['original']}' (distance {hit['distance']}), 0 LLM calls")
             else:
+                self._status("searching")
                 res = info_agent.answer(message, s, self.llm)
                 agent, reply, sources = "Info", res["reply"], res["sources"]
                 citations = res.get("citations", [])
@@ -148,29 +204,40 @@ class Receptionist:
                 trace.append(f"RAG: {len(sources)} chunks from {sorted({h['source'] for h in sources})}")
                 passed = False
                 if res["context"]:
+                    checked = True
+                    self._status("checking")
                     verdict = evaluator_agent.evaluate(reply, res["context"], self.llm)
                     passed = verdict["passed"]
                     trace.append(f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
-                    if not verdict["passed"]:
-                        # Second try with the strong model, told exactly what the Evaluator found wrong
+                    if not verdict["passed"] and res["model"] == "mock":
+                        reply, citations = info_agent.idk(s.lang), []     # offline rules would only repeat themselves
+                    elif not verdict["passed"]:
+                        # One second try, told exactly what the Evaluator found wrong: strong model in Gemini mode, the
+                        # same local model in Free mode. It reuses the first search (no new rewrite or retrieval).
+                        self._status("correcting")
                         feedback = verdict.get("issue") or verdict.get("reason", "")
-                        res = info_agent.answer(message, s, self.llm, escalate=True, feedback=feedback)
+                        res = info_agent.answer(message, s, self.llm, escalate=True, feedback=feedback, prior=res)
                         verdict = evaluator_agent.evaluate(res["reply"], res["context"], self.llm)
                         passed = verdict["passed"]
-                        trace.append(f"Retried with strong model + reviewer feedback ('{feedback[:80]}'). "
+                        trace.append(f"Retried once with {res['model']} + reviewer feedback ('{feedback[:80]}'). "
                                      f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
                         reply = res["reply"] if verdict["passed"] else info_agent.idk(s.lang)
                         citations = res.get("citations", []) if verdict["passed"] else []
                 if passed and use_cache and not info_agent.is_idk(reply):
-                    semantic_cache.store(message, reply)
+                    semantic_cache.store_later(message, reply, scope)   # the patient does not wait for the write
         else:
             pending = s.booking.get("_awaiting", "") if not s.booking_done else ""
             question = booking_agent.question(pending, s.lang) if pending else ""
-            res = chat_agent.reply(message, s, self.llm, pending_question=question)
+            self._status("chat")
+            res = chat_agent.reply(message, s, self.llm, pending_question=question,
+                                   stream=router_agent.may_stream(message, s))
             agent, reply = "Chat", res["reply"]
             choices = booking_agent.choices_for(s) if pending else None
             trace.append(f"Chat agent ({res['model']})" + (f", booking still waiting for: {pending}" if pending else ""))
 
+        agents.append(agent)
+        if checked:
+            agents.append("Evaluator")
         # If we could not answer and offered a callback, staff must follow up
         if info_agent.is_idk(reply):
             s.handoff = True
@@ -179,10 +246,12 @@ class Receptionist:
         if citations:
             trace.append(f"Sources (chosen by code, not the model): {', '.join(citations)}")
         return {"reply": reply, "agent": agent, "intent": intent, "sources": sources, "trace": trace,
-                "choices": choices, "citations": citations}
+                "choices": choices, "citations": citations, "agents": agents}
 
     def summary(self) -> str:
-        return summary_agent.summarize(self.state, self.llm)
+        self.llm.request_id = uuid.uuid4().hex[:12]
+        with providers.block_gemini(self.llm.local_only):
+            return summary_agent.summarize(self.state, self.llm)
 
     def total_cost(self) -> float:
         return round(sum(r.cost_usd for r in self.llm.session_log), 6)

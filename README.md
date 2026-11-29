@@ -20,7 +20,7 @@ patient message
   ├─ Info agent ─────────── semantic cache? → query rewrite (cheap) → hybrid search (vector + BM25, RRF)
   │                         → answer with [citations] (cheap) → Evaluator (strong) → retry on strong if rejected
   ├─ Booking agent ──────── LLM extracts fields → code validates hours → calendar tools (check / book / cancel)
-  ├─ Triage agent ───────── urgency level by rules from the triage script; strong LLM only writes the wording
+  ├─ Triage agent ───────── urgency level by rules; first reply is approved fixed text; an LLM only answers follow-ups
   └─ Summary agent ──────── strong LLM → staff summary template
 every call: exact cache (SQLite) · token + cost log (PII masked) · retry 429/503
             fallback chain: chosen Gemini model → other Gemini model → local Ollama → offline rules,
@@ -45,7 +45,7 @@ as an emergency. Both are regression tests now.
 | Task | Model | Why |
 |---|---|---|
 | Intent, query rewrite, info answer, booking extraction | `gemini-3.5-flash-lite` | high volume, low risk, grounded in retrieved text |
-| Evaluator, triage wording, staff summary | `gemini-3.6-flash` | catching hallucinations and safety wording |
+| Evaluator, emergency follow-up answers, staff summary | `gemini-3.6-flash` | catching hallucinations and safety wording |
 | Info answer rejected by Evaluator | escalate to strong | pay for the strong model only when needed |
 | Fallback | local Qwen 2.5 via Ollama | answers when Gemini fails (quota, no internet); optional intent detection with `LOCAL_ROLE=intent` |
 
@@ -110,9 +110,9 @@ What this does and does not show:
   **not** show that the strong model improves quality. It does not show that the strategies are equal either: we wrote
   the messages and fixed failures on them, scores hit the ceiling, every interval overlaps, and each strategy ran once.
   The strong Evaluator is kept as a safety choice that still has to be justified on held-out data.
-- **Triage is 64% of the routed cost** ($0.114 of $0.180) and averages 11.5 s, against 0.8 s with the cheap model. Rules
-  already set the urgency level; the strong model mainly writes the reply. Using the cheap model there, or limiting
-  thinking, is the next optimisation to test, with a safety review of the wording.
+- **Before emergency replies became fixed text** (29 November 2026), **triage was 64% of the routed cost** ($0.114 of $0.180)
+  and averaged 11.5 s, against 0.8 s with the cheap model. First emergency replies now need no model; only follow-up
+  answers do. The paid comparison was not repeated.
 - **Automatic checks are imperfect.** Two always-strong "I don't know" misses (q29, q30) were reasonable replies in
   different words. Its third flag (q12, who to call at night) was a real error, partly caused by our code: the model
   sent it to triage, as the router prompt asks when in doubt, and our fixed non-urgent reply left out the
@@ -149,22 +149,34 @@ python -m dentai.rag.ingest   # builds the local vector store
 streamlit run app/streamlit_app.py
 ```
 
+**New web interface (React + Tailwind).** The same agents, in the redesigned chat with a "Behind the scenes"
+inspector. Run the API and the web app in two terminals; the Streamlit app above keeps working as a backup.
+
+```bash
+uvicorn api.main:app --reload            # terminal 1
+cd web && npm install && npm run dev     # terminal 2, then open http://localhost:5173
+```
+
+See [web/README.md](web/README.md).
+
 The app starts in **Free mode** (sidebar switch): everything runs on the local Ollama model set in `LOCAL_MODEL`, or on
 offline rules if Ollama is not available, and no Gemini call is made. Turn it off to use paid Gemini with routing.
-It makes fewer model calls: rules route a new question or booking request only when every word is on a safe list, or a
+See `reports/performance-optimization.md` for the latest speed work (a partial benchmark: 3 old/new pairs). Exact clinic
+facts, booking clicks, clear cancellations and plain greetings need no model call. The figures below are from an earlier
+version. It makes fewer model calls: rules route a new question or booking request only when every word is on a safe list, or a
 capitalised full name when the booking agent has asked for one; everything else still goes to the model. Query
 rewriting runs only for French or words the documents do not use. The model stays loaded for 30 minutes.
 On an M1 with 16 GB, `qwen2.5:7b` went from a median of 11.9 s to 8.8 s on 15 practice chats (one run each, so
 treat it as a rough figure). `llama3.2` was faster (4.6 s) but told urgent, non-life-threatening patients to call 15/112
 and sent a payment question to booking, so 7b stays the default. To change the model, set `FREE_MODEL` in `.env`.
 Reproduce with `python scripts/free_mode_bench.py --model MODEL` (local only, about 2-4 minutes).
-Free mode applies to the Streamlit app only: `scripts/demo.py`, `eval/run_eval.py`, `scripts/check_key.py` and the
-API still use Gemini when a key is set.
+The API also defaults to Free mode (send `"mode": "cloud"` to use Gemini). `scripts/demo.py`, `eval/run_eval.py` and
+`scripts/check_key.py` still use Gemini when a key is set.
 
 Without a key the app runs in mock mode (rules only, no LLM) so the pipeline can be tested offline.
 
 ```bash
-pytest -q                                  # 63 offline tests
+pytest -q                                  # 234 offline tests
 python scripts/demo.py                     # 4 demo scenarios with costs
 python eval/run_eval.py                    # see eval/README.md
 uvicorn api.main:app --reload              # REST API: /health, /chat, /summary/{id}

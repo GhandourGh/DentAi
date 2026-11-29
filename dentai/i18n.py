@@ -68,6 +68,10 @@ TEXT = {
                        "fr": "Bien sûr, je peux l'annuler. Quelle est votre référence de réservation ? Elle ressemble à DA-1234."},
     "ask_ref_move": {"en": "Of course, I can move it. What is your booking reference? It looks like DA-1234.",
                      "fr": "Bien sûr, je peux le déplacer. Quelle est votre référence de réservation ? Elle ressemble à DA-1234."},
+    "which_action": {"en": "I haven't changed anything. Would you like to move or cancel booking {ref}?",
+                     "fr": "Je n'ai rien modifié. Souhaitez-vous déplacer ou annuler la réservation {ref} ?"},
+    "not_cancelled": {"en": "Don't worry, I haven't cancelled anything. What can I do for you?",
+                      "fr": "Rassurez-vous, je n'ai rien annulé. Que puis-je faire pour vous ?"},
     "ref_not_found": {"en": "I couldn't find booking {ref}. Could you check the reference? You can also call us on +33 1 23 45 67 89.",
                       "fr": "Je ne trouve pas la réservation {ref}. Pouvez-vous vérifier la référence ? Vous pouvez aussi nous appeler au +33 1 23 45 67 89."},
     "cancelled": {"en": "Done: your {treatment} appointment on {date} at {time} ({ref}) is cancelled. Thank you for letting us know.",
@@ -90,6 +94,39 @@ TEXT = {
     "contact_name_only": {"en": "Thank you{name}. Could you also give me a phone number so our team can call you back?",
                           "fr": "Merci{name}. Pouvez-vous aussi me donner un numéro de téléphone pour que l'équipe vous rappelle ?"},
 }
+
+# Simple greetings, thanks and goodbyes: written here, so they need no model call. Several versions of each, so
+# the same sentence is not repeated; anything else ("I love you", jokes, questions) still goes to the model.
+SMALL_TALK_REPLIES = {
+    "greeting": {"en": ["Hello! How can I help you today?", "Hi there! What can I do for you?",
+                        "Hello again! Is there anything you'd like to know or book?"],
+                 "fr": ["Bonjour ! Comment puis-je vous aider ?", "Bonjour ! Que puis-je faire pour vous ?",
+                        "Rebonjour ! Souhaitez-vous un renseignement ou un rendez-vous ?"]},
+    "thanks": {"en": ["You're welcome!", "My pleasure!", "Happy to help!"],
+               "fr": ["Je vous en prie !", "Avec plaisir !", "Ravi d'avoir pu vous aider !"]},
+    "bye": {"en": ["Goodbye, and have a lovely day!", "Take care, goodbye!", "Bye for now, have a great day!"],
+            "fr": ["Au revoir et bonne journée !", "À bientôt, prenez soin de vous !", "Au revoir, excellente journée !"]},
+    "bye_unfinished": {"en": ["Your appointment isn't booked yet, but you can come back anytime. Have a lovely day!"],
+                       "fr": ["Votre rendez-vous n'est pas encore réservé, mais vous pouvez revenir quand vous voulez. Bonne journée !"]},
+}
+
+# What the app shows while DentAi works (never advice or facts)
+STATUS = {
+    "routing": {"en": "Reading your message…", "fr": "Je lis votre message…"},
+    "searching": {"en": "Searching the clinic's documents…", "fr": "Je cherche dans les documents du cabinet…"},
+    "writing": {"en": "Writing the answer…", "fr": "Je rédige la réponse…"},
+    "checking": {"en": "Checking the answer against the documents…", "fr": "Je vérifie la réponse dans les documents…"},
+    "correcting": {"en": "Correcting the answer…", "fr": "Je corrige la réponse…"},
+    "booking": {"en": "Checking the calendar…", "fr": "Je consulte l'agenda…"},
+    "triage": {"en": "Preparing your reply…", "fr": "Je prépare votre réponse…"},
+    "busy": {"en": "The local model is answering another message. Yours is next in line…",
+             "fr": "Le modèle local répond à un autre message. Le vôtre est le suivant…"},
+    "chat": {"en": "Writing a reply…", "fr": "J'écris une réponse…"},
+}
+ERROR = {"en": "Sorry, something went wrong. Please try again, or call us on +33 1 23 45 67 89. "
+               "In a life-threatening emergency, call 15 or 112.",
+         "fr": "Désolé, une erreur est survenue. Réessayez ou appelez-nous au +33 1 23 45 67 89. "
+               "En cas d'urgence vitale, appelez le 15 ou le 112."}
 
 TREATMENT_FR = {"check-up": "contrôle", "cleaning": "détartrage", "filling": "soin de carie", "root canal": "dévitalisation",
                 "extraction": "extraction", "whitening": "blanchiment", "crown": "couronne", "aligners": "aligneurs",

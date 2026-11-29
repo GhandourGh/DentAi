@@ -1,7 +1,7 @@
-"""Triage agent: follows the emergency triage script and hands over to a human.
+"""Triage agent: follows the emergency triage script and tells the patient who to call.
 
-Safety design: the urgency LEVEL is decided by fixed rules from the script (predictable, testable).
-The strong LLM only writes the empathetic wording, and the rule-based level always wins.
+Safety design: fixed rules from the script decide the urgency LEVEL, and the first reply for each level is fixed,
+approved text (predictable, testable, instant). A model only answers follow-up questions, using the triage script.
 """
 from dentai import i18n, templates
 from dentai.agents.state import ConversationState
@@ -18,23 +18,46 @@ LEVEL2 = re.compile(
     r"\b(swollen|swelling|balloon|puff(?:y|ed)|fever|severe|unbearable|excruciating|knocked[- ]out|broken|abscess|pus"
     r"|bleed(?:s|ing)?|infection|infected|can'?t (?:open|close)|haven'?t slept|so bad|knocked|loose|punched|fell|smashed|gonfl[ée]e?|fi[èe]vre|saigne|abc[èe]s|painkillers? (?:don'?t|do not|doesn'?t) (?:help|work)|accident|trauma)\b", re.IGNORECASE)
 
-FIXED_MESSAGES = {
-    "life-threatening": "This could be serious. Please call 15 (SAMU) or 112 right now. I am also alerting our staff.",
-    "urgent": ("This needs to be seen today. I am passing you to our staff to book an emergency slot. "
-               "If the clinic is closed, call SOS Dentaire on 01 43 37 51 00."),
-    "non-urgent": ("This does not sound like an emergency, but it should be checked. If it gets worse while we're closed, "
-                   "call SOS Dentaire on 01 43 37 51 00. Would you like me to book an appointment?"),
+# Approved by the project owner on 29 November 2026 (option A in proposals/emergency_templates.md). It promises nothing
+# DentAi cannot do: it never says that staff were contacted. A dentist should review it before any real use.
+EMERGENCY = {
+    "life-threatening": {
+        "en": "**Call 15 (SAMU) or 112 now.** This could be serious. Please don't wait for a reply here.",
+        "fr": "**Appelez le 15 (SAMU) ou le 112 maintenant.** Cela peut être grave. N'attendez pas de réponse ici.",
+    },
+    "urgent": {
+        "en": ("I'm sorry you're going through this. This needs to be seen today. Please call the clinic now on "
+               "+33 1 23 45 67 89. If it's closed, call SOS Dentaire on 01 43 37 51 00. If you have trouble breathing or "
+               "swallowing, call 15 or 112 immediately. I'm an AI assistant, so I can't examine you."),
+        "fr": ("Je suis désolé que vous traversiez cela. Il faut consulter aujourd'hui. Appelez le cabinet maintenant au "
+               "+33 1 23 45 67 89. S'il est fermé, appelez SOS Dentaire au 01 43 37 51 00. Si vous avez du mal à respirer "
+               "ou à avaler, appelez immédiatement le 15 ou le 112. Je suis un assistant IA et je ne peux pas vous examiner."),
+    },
 }
+ADULT_TOOTH_TIP = {
+    "en": "Hold the tooth by the crown, do not scrub it, keep it in milk, and come immediately.",
+    "fr": "Tenez la dent par la couronne, ne la frottez pas, gardez-la dans du lait et venez immédiatement.",
+}
+# The tip is wrong for a baby tooth, so it needs a clear "adult/permanent tooth" AND "knocked out", with no doubt.
+ADULT_TOOTH = re.compile(r"\b(?:adult|permanent)\s+(?:\w+\s+)?(?:tooth|teeth)\b|\bdents?\s+(?:\w+\s+)?(?:adultes?|d[ée]finitives?|permanentes?)\b",
+                         re.IGNORECASE)
+KNOCKED_OUT = re.compile(r"\bknocked[- ]out\b|\bknocked\s+(?:\w+\s+){1,4}out\b|\b(?:came|come|fell|fallen|popped)\s+(?:\w+\s+)?out\b"
+                         r"|\b(?:est\s+tomb[ée]e|vient\s+de\s+tomber)\b", re.IGNORECASE)
+TOOTH_DOUBT = re.compile(r"\b(?:baby|milk|not|if|whether|maybe|or|unsure|think|lait|pas|si|peut-[êe]tre|ou|crois)\b|n't\b|n’t\b|\?",
+                         re.IGNORECASE)
 
-SYSTEM = (
-    "You are the triage assistant of a dental clinic. Follow the triage script below EXACTLY. "
-    "You are told the urgency level that was already decided. Write a short, calm reply (max 4 sentences) that: "
-    "1) shows empathy, 2) includes the exact instruction for that level from the script, "
-    "3) asks for the patient's name and phone number if unknown, 4) reminds them that you are an AI and a human will follow up. "
-    "For the non-urgent level: do not promise a call back and do not ask for a phone number; just offer to book "
-    "a normal appointment. If the script has a tip for this exact situation (e.g. a knocked-out tooth), include it. "
-    "Never diagnose. Never suggest medication doses."
-)
+NON_URGENT_EN = ("This does not sound like an emergency, but it should be checked. If it gets worse while we're closed, "
+                 "call SOS Dentaire on 01 43 37 51 00. Would you like me to book an appointment?")
+
+
+def fixed_reply(level: str, lang: str, message: str = "") -> str:
+    """The approved reply for an urgent or life-threatening message. No model is used."""
+    lang = "fr" if lang == "fr" else "en"
+    reply = EMERGENCY[level][lang]
+    if (level == "urgent" and ADULT_TOOTH.search(message) and KNOCKED_OUT.search(message)
+            and not TOOTH_DOUBT.search(message)):
+        reply += " " + ADULT_TOOTH_TIP[lang]
+    return reply
 
 
 def classify(text: str) -> str:
@@ -71,25 +94,9 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         # Fixed text: the 7B model kept promising a call back and asking for a phone number here.
         state.booking.setdefault("treatment", "consultation")
         reply = (NON_URGENT_FR if state.lang == "fr" else
-                 "I'm sorry it's bothering you. " + FIXED_MESSAGES["non-urgent"])
+                 "I'm sorry it's bothering you. " + NON_URGENT_EN)
         return {"reply": reply, "model": "rules", "level": level, "handoff": state.handoff}
-    script = templates.load("triage_script")
-    prompt = (f"Triage script:\n{script}\n\nDecided urgency level: {level}\n"
-              f"Known patient name: {state.patient_name or 'unknown'}\n\nPatient message: {message}\n\n"
-              f"{i18n.LANG_RULE[state.lang]}")
-
-    def mock():
-        ask = "" if state.patient_name else " Could you tell me your name and phone number?"
-        return f"I'm sorry you're going through this. {FIXED_MESSAGES[level]}{ask} (I am an AI assistant; a member of staff will follow up.)"
-
-    res = llm.complete("Triage", "triage", prompt, mock=mock, system=SYSTEM)
-    reply = res.text
-    # Guarantee the critical instruction is present, whatever the LLM wrote
-    if level == "life-threatening" and "15" not in reply and "112" not in reply:
-        reply = FIXED_MESSAGES[level] + " " + reply
-    if level == "urgent" and "01 43 37 51 00" not in reply:
-        reply = reply + " " + FIXED_MESSAGES[level]
-    return {"reply": reply, "model": res.model, "level": level, "handoff": state.handoff}
+    return {"reply": fixed_reply(level, state.lang, message), "model": "rules", "level": level, "handoff": state.handoff}
 
 
 FOLLOW_UP = (
@@ -108,7 +115,7 @@ def follow_up(message: str, state: ConversationState, llm: LLMRouter) -> dict:
               f"{i18n.LANG_RULE[state.lang]}")
 
     def mock():
-        return FIXED_MESSAGES.get(state.urgency, FIXED_MESSAGES["urgent"])
+        return fixed_reply(state.urgency if state.urgency in EMERGENCY else "urgent", state.lang)
 
     res = llm.complete("Triage", "triage", prompt, mock=mock, system=FOLLOW_UP, use_cache=False)
     return {"reply": res.text.strip() or mock(), "model": res.model}
