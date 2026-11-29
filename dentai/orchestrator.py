@@ -152,7 +152,7 @@ class Receptionist:
         intent = r["intent"]
         s.intents.append(intent)
         trace.append(f"Router -> {intent} (by {r['by']})")
-        sources, choices, citations, checked = [], None, [], False
+        sources, choices, citations, checked, appointment = [], None, [], False, None
 
         in_emergency = s.urgency in ("urgent", "life-threatening")
         small_talk = router_agent.SMALL_TALK.fullmatch(message.lower().strip(" !.?"))
@@ -173,6 +173,7 @@ class Receptionist:
             self._status("booking")
             res = booking_agent.handle(message, s, self.llm)
             agent, reply, choices = "Booking", res["reply"], res.get("choices")
+            appointment = res.get("appointment")
             trace.append(f"Booking slots: { {k: v for k, v in s.booking.items() if not k.startswith('_')} }")
         elif intent == "info":
             fact = info_agent.answer_fact(message, s)
@@ -246,7 +247,7 @@ class Receptionist:
         if citations:
             trace.append(f"Sources (chosen by code, not the model): {', '.join(citations)}")
         return {"reply": reply, "agent": agent, "intent": intent, "sources": sources, "trace": trace,
-                "choices": choices, "citations": citations, "agents": agents}
+                "choices": choices, "citations": citations, "agents": agents, "appointment": appointment}
 
     def summary(self) -> str:
         self.llm.request_id = uuid.uuid4().hex[:12]

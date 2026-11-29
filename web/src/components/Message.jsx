@@ -5,6 +5,7 @@ import { clock, fill, money, numericDate, segments, tr } from '../lib/i18n.js';
 import { useDentAi } from '../lib/useDentAi.jsx';
 import { KB } from '../mock/clinic.js';
 import { AppointmentCard, DetailsForm, SlotPicker, VerifyForm } from './BookingBlocks.jsx';
+import { Bold, BookingCard } from './BookingCard.jsx';
 import { Mark } from './Brand.jsx';
 import { CallbackForm, TriageCard } from './TriageBlocks.jsx';
 import { Button } from './ui.jsx';
@@ -85,7 +86,7 @@ function Prose({ text, progress, onCite }) {
         <p key={i} className="whitespace-pre-line">
           {p.parts.map((s, j) => (s.cite
             ? <button key={j} type="button" aria-label={`Source ${s.cite}`} onClick={() => onCite(s.cite)} className="mx-px h-[19px] min-w-[19px] rounded-[5px] bg-teal-tint px-1 align-[2px] text-[11px] leading-[19px] font-semibold text-teal transition hover:bg-[#c9e2de] pointer-coarse:h-7 pointer-coarse:min-w-7 pointer-coarse:leading-7">{s.cite}</button>
-            : <span key={j}>{s.text}</span>))}
+            : <span key={j}><Bold text={s.text} /></span>))}
         </p>
       ))}
     </div>
@@ -114,6 +115,7 @@ function Block({ block, live, onDial }) {
     case 'details': return live && draft?.mode === 'new' && !draft.phone ? <DetailsForm /> : null;
     case 'slots': return live && draft ? <SlotPicker /> : null;
     case 'verify': return live && verify ? <VerifyForm bookingRef={block.ref} /> : null;
+    case 'booking': return <BookingCard appointment={block.appointment} />;
     case 'triage': return <TriageCard level={block.level} onDial={onDial} />;
     case 'callback': return live && !callback ? <CallbackForm /> : null;
     default: return <AppointmentCard block={block} live={live && !draft} />;

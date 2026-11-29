@@ -458,15 +458,19 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     if ref is None:  # someone took it in the meantime
         b.pop("time")
         return _offer_times([i18n.t("taken", lang, time=t.strftime("%H:%M"))], d, state, model, around=t)
+    price, replaced = _price_for(b["treatment"]), b.pop("_replaces", None)
     confirmation = templates.fill(
         "booking_confirmation_fr" if lang == "fr" else "booking_confirmation",
         patient_name=b["patient_name"], treatment=i18n.treatment(b["treatment"], lang),
-        date=i18n.day(d, lang) + f" {d.year}", time=b["time"], price=_price_for(b["treatment"]), reference=ref,
+        date=i18n.day(d, lang) + f" {d.year}", time=b["time"], price=price, reference=ref,
     )
-    if b.get("_replaces"):  # rescheduling: the old appointment is released only now that the new one exists
-        calendar.cancel_booking(b["_replaces"])
-        confirmation = i18n.t("moved", lang, ref=b.pop("_replaces")) + "\n\n" + confirmation
+    if replaced:  # rescheduling: the old appointment is released only now that the new one exists
+        calendar.cancel_booking(replaced)
+        confirmation = i18n.t("moved", lang, ref=replaced) + "\n\n" + confirmation
     state.booking_done = True
     b["_awaiting"] = ""
     b["reference"], b["date_obj"] = ref, d.isoformat()
-    return {"reply": confirmation, "model": model, "done": True}
+    return {"reply": confirmation, "model": model, "done": True, "appointment": {   # for the web app's appointment card
+        "reference": ref, "patient": b["patient_name"], "treatment": i18n.treatment(b["treatment"], lang),
+        "date": d.isoformat(), "time": b["time"], "price": price, "replaces": replaced, "lang": lang,
+        "free_until": calendar.free_cancel_until(d, t)}}
