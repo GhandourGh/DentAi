@@ -15,7 +15,7 @@ LEVEL1 = re.compile(
     r"|(?:to|near|around) (?:my|the) (?:eye|neck)|(?:won'?t|doesn'?t|does not|will not) stop"
     r"|unconscious|passed out|fainted|throat (?:is )?(?:closing|swelling)|closing up)\b", re.IGNORECASE)
 LEVEL2 = re.compile(
-    r"\b(swollen|swelling|fever|severe|unbearable|excruciating|knocked[- ]out|broken|abscess|pus"
+    r"\b(swollen|swelling|balloon|puff(?:y|ed)|fever|severe|unbearable|excruciating|knocked[- ]out|broken|abscess|pus"
     r"|bleed(?:s|ing)?|infection|infected|can'?t (?:open|close)|haven'?t slept|so bad|knocked|loose|punched|fell|smashed|gonfl[ée]e?|fi[èe]vre|saigne|abc[èe]s|painkillers? (?:don'?t|do not|doesn'?t) (?:help|work)|accident|trauma)\b", re.IGNORECASE)
 
 FIXED_MESSAGES = {
@@ -46,6 +46,12 @@ def classify(text: str) -> str:
     return "non-urgent"
 
 
+# Fail safe: the router already thinks this may be an emergency. We say "does not sound like an emergency" only for
+# the mild cases in the triage script; anything we do not recognise is urgent. Before this, "My cheek looks like
+# a balloon since last night" was told it was not an emergency.
+MILD = re.compile(
+    r"\b(?:sensitiv\w*|sensibles?|mild|slight(?:ly)?|hurts? (?:a (?:bit|little)|slightly)|lost (?:my |a )?filling|"
+    r"(?:small|tiny) chip|when (?:i |i'm )?brush\w*|un peu mal|l[ée]g[eè]re?(?:ment)?)\b", re.IGNORECASE)
 RANK = {"none": 0, "non-urgent": 1, "urgent": 2, "life-threatening": 3}
 NON_URGENT_FR = ("Cela ne ressemble pas à une urgence, mais il faudrait vérifier. Si cela s'aggrave quand nous sommes "
                  "fermés, appelez SOS Dentaire au 01 43 37 51 00. "
@@ -54,6 +60,8 @@ NON_URGENT_FR = ("Cela ne ressemble pas à une urgence, mais il faudrait vérifi
 
 def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     new = classify(message)
+    if new == "non-urgent" and not MILD.search(message):
+        new = "urgent"
     # Urgency only goes UP in a conversation: a follow-up question ("what do I do with the piece?") once
     # downgraded a broken tooth to "non-urgent" and cancelled the call back.
     level = new if RANK[new] >= RANK.get(state.urgency, 0) else state.urgency

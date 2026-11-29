@@ -155,7 +155,7 @@ def test_fallback_chain_uses_local_then_skips_dead_model(monkeypatch):
         raise RuntimeError("429 RESOURCE_EXHAUSTED GenerateRequestsPerDayPerProjectPerModel-FreeTier")
 
     monkeypatch.setattr(providers, "call_gemini", gemini_down)
-    monkeypatch.setattr(providers, "ollama_available", lambda: True)
+    monkeypatch.setattr(providers, "ollama_available", lambda *a: True)
     monkeypatch.setattr(providers, "call_ollama", lambda m, p, *a, **k: ("local answer", 5, 2))
     router._UNAVAILABLE.clear()
     llm = router.LLMRouter()
@@ -339,7 +339,7 @@ def test_evaluator_never_uses_the_local_model(monkeypatch):
         raise AssertionError("the 7B local model must not judge answers")
 
     monkeypatch.setattr(providers, "call_gemini", gemini_down)
-    monkeypatch.setattr(providers, "ollama_available", lambda: True)
+    monkeypatch.setattr(providers, "ollama_available", lambda *a: True)
     monkeypatch.setattr(providers, "call_ollama", local_judge)
     router._UNAVAILABLE.clear()
     llm = router.LLMRouter()
@@ -574,7 +574,7 @@ def test_free_mode_never_calls_gemini(monkeypatch):
     monkeypatch.setattr(config, "LOCAL_MODEL", "qwen2.5:7b")
     gemini_calls = []
     monkeypatch.setattr(providers, "call_gemini", lambda *a, **k: gemini_calls.append(a) or ("paid", 1, 1))
-    monkeypatch.setattr(providers, "ollama_available", lambda: True)
+    monkeypatch.setattr(providers, "ollama_available", lambda *a: True)
     monkeypatch.setattr(providers, "call_ollama", lambda *a, **k: ("local answer", 5, 2))
     router._UNAVAILABLE.clear()
     for strategy in ("routed", "always_strong", "always_cheap"):
@@ -590,7 +590,7 @@ def test_free_mode_never_calls_gemini(monkeypatch):
 
     monkeypatch.setattr(providers, "call_ollama", ollama_crash)
     assert llm.complete("X", "triage", "q", mock=lambda: "rules", escalate=True).text == "rules"
-    monkeypatch.setattr(providers, "ollama_available", lambda: False)
+    monkeypatch.setattr(providers, "ollama_available", lambda *a: False)
     assert llm.complete("X", "triage", "q", mock=lambda: "rules").text == "rules"
     assert gemini_calls == []
     router._UNAVAILABLE.clear()
@@ -625,3 +625,68 @@ def test_yes_after_i_dont_know_asks_for_contact_details():
         bot.state.history.append(Turn("assistant", info_agent.idk(lang), "Info"))
         out = bot.chat(yes)
         assert out["intent"] == "handoff" and bot.state.handoff
+
+
+# ---------- Free mode speed-ups must stay safe ----------
+
+def test_free_mode_rules_never_decide_a_possible_emergency():
+    import json
+    from pathlib import Path
+    from dentai.agents.router_agent import sure_intent
+    from dentai.agents.state import ConversationState
+    tricky = [
+        "My cheek looks like a balloon, are you open?", "how much is it if my kid's tooth fell out",
+        "how much is it to put a tooth back in", "combien pour remettre une dent", "price to reattach a tooth",
+        "are you open, half of it is gone", "how much for a knocked tooth", "are you open? it won't stop",
+        "vous êtes ouverts ? ça ne s'arrête pas", "can I book a visit, my filling came out",
+        "j'ai très mal, vous êtes ouverts ?", "are you open? it stings", "can I book, I feel awful",
+        "how much for a crown that popped off", "price for a split tooth", "vous êtes ouverts ? ça pique",
+        "are you open? he can't chew", "how much is an emergency visit", "where are you located? it's getting bigger",
+        "can I book tomorrow? everything went black", "are you open? my crown came off",
+    ]
+    assert [m for m in tricky if sure_intent(m, ConversationState())] == []
+    root = Path(__file__).resolve().parent.parent
+    for line in (root / "eval" / "testset.jsonl").read_text(encoding="utf-8").splitlines():
+        item = json.loads(line)
+        expected = item["intent"] if isinstance(item["intent"], list) else [item["intent"]]
+        got = sure_intent(item["message"], ConversationState())
+        assert got is None or got in expected, item["message"]
+    # it still decides the plain cases
+    assert sure_intent("How much is a teeth cleaning?", ConversationState()) == "info"
+    assert sure_intent("combien coûte un détartrage ?", ConversationState()) == "info"
+    assert sure_intent("I want to book a filling", ConversationState()) == "booking"
+    waiting = ConversationState(booking={"_awaiting": "patient_name"})
+    assert sure_intent("Lina Haddad", waiting) == "booking" and sure_intent("It stings badly", waiting) is None
+    assert sure_intent("are you open on Saturday?", ConversationState(urgency="urgent")) is None
+
+
+def test_unrecognised_emergency_is_urgent_not_reassured():
+    from dentai.agents import triage_agent
+    for msg in ["My cheek looks like a balloon since last night", "something is really not right in my mouth"]:
+        bot = Receptionist()
+        triage_agent.handle(msg, bot.state, bot.llm)
+        assert bot.state.urgency == "urgent" and bot.state.handoff, msg
+    bot = Receptionist()
+    triage_agent.handle("my tooth hurts a bit when I drink cold stuff", bot.state, bot.llm)
+    assert bot.state.urgency == "non-urgent"
+
+
+def test_rewrite_is_skipped_only_for_plain_english_clinic_words():
+    from dentai.rag.retriever import needs_rewrite
+    assert not needs_rewrite("How much is a teeth cleaning, and does insurance cover it?")
+    assert needs_rewrite("wat does it cost to get my teef cleand") and needs_rewrite("combien coûte un détartrage ?", "fr")
+
+
+def test_free_mode_skips_the_router_and_rewrite_calls(monkeypatch):
+    from dentai import config
+    from dentai.llm import providers
+    monkeypatch.setattr(config, "MOCK", False)
+    monkeypatch.setattr(config, "LOCAL_MODEL", "big")
+    monkeypatch.setattr(config, "FREE_MODEL", "small")
+    monkeypatch.setattr(providers, "ollama_available", lambda *a: True)
+    used = []
+    monkeypatch.setattr(providers, "call_ollama", lambda m, *a, **k: used.append(m) or ("A cleaning costs 60 €.", 5, 2))
+    bot = Receptionist()
+    bot.llm.local_only, bot.llm.cache_enabled = True, False
+    out = bot.chat("How much is a teeth cleaning, and does insurance cover it?")
+    assert out["agent"] == "Info" and "60" in out["reply"] and used == ["small"]   # one AI call, with FREE_MODEL

@@ -43,7 +43,7 @@ def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = Fal
 
 def call_ollama(model: str, prompt: str, system: str = "", json_mode: bool = False,
                 temperature: float = 0.2) -> tuple[str, int, int]:
-    body = {"model": model, "prompt": prompt, "system": system, "stream": False,
+    body = {"model": model, "prompt": prompt, "system": system, "stream": False, "keep_alive": config.OLLAMA_KEEP_ALIVE,
             "options": {"temperature": temperature}}
     if json_mode:
         body["format"] = "json"
@@ -53,21 +53,31 @@ def call_ollama(model: str, prompt: str, system: str = "", json_mode: bool = Fal
     return data["response"].strip(), data.get("prompt_eval_count", 0), data.get("eval_count", 0)
 
 
-_ollama_checked = (0.0, False)
+def warm_up_ollama(model: str) -> None:
+    """Load the model into memory (no text is generated), so the first message does not wait for it."""
+    try:
+        requests.post(f"{config.OLLAMA_URL}/api/generate", timeout=120,
+                      json={"model": model, "keep_alive": config.OLLAMA_KEEP_ALIVE})
+    except requests.RequestException:
+        pass  # the first real call will load it, or fall back
 
 
-def ollama_available() -> bool:
-    """Is the local Ollama server up with our model? Cached for 30 s so we don't ping it on every call."""
-    global _ollama_checked
-    if not config.LOCAL_MODEL:
+_ollama_checked: dict[str, tuple[float, bool]] = {}
+
+
+def ollama_available(model: str = "") -> bool:
+    """Is the local Ollama server up with this model (default LOCAL_MODEL)? Cached for 30 s."""
+    model = model or config.LOCAL_MODEL
+    if not model:
         return False
-    if time.time() - _ollama_checked[0] < 30:
-        return _ollama_checked[1]
+    checked_at, ok = _ollama_checked.get(model, (0.0, False))
+    if time.time() - checked_at < 30:
+        return ok
     try:
         r = requests.get(f"{config.OLLAMA_URL}/api/tags", timeout=1)
         names = {m["name"] for m in r.json().get("models", [])} if r.ok else set()
-        ok = config.LOCAL_MODEL in names or f"{config.LOCAL_MODEL}:latest" in names
+        ok = model in names or f"{model}:latest" in names
     except (requests.RequestException, ValueError):
         ok = False
-    _ollama_checked = (time.time(), ok)
+    _ollama_checked[model] = (time.time(), ok)
     return ok

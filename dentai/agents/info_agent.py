@@ -5,7 +5,7 @@ from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 from dentai import config, i18n
 from dentai.rag.query_rewrite import rewrite
-from dentai.rag.retriever import format_context, retrieve
+from dentai.rag.retriever import format_context, needs_rewrite, retrieve
 
 IDK = ("I'm not certain about that one, and I don't want to give you the wrong information. "
        "Shall I ask the team to call you back?")
@@ -55,28 +55,33 @@ def _mock_answer(question: str, hits: list[dict]) -> str:
 def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: bool = False,
            feedback: str = "") -> dict:
     """feedback: the Evaluator's issue with the previous draft; the retry fixes that, it is not a blind re-roll."""
-    query = rewrite(message, llm) if config.QUERY_REWRITE and not config.MOCK else message
+    free = llm.local_only
+    top_k = config.FREE_TOP_K if free else config.TOP_K
+    wants_rewrite = config.QUERY_REWRITE and not config.MOCK and (not free or needs_rewrite(message, state.lang))
+    query = rewrite(message, llm) if wants_rewrite else message
     # search with both the original and the rewritten query, keep the best unique chunks
-    hits = retrieve(query)
+    hits = retrieve(query, top_k)
     if query != message:
         # Interleave the rewritten and original results, so a bad rewrite cannot push out the chunk the
         # original wording found (seen live: French question whose rewrite missed the price row).
-        orig = retrieve(message)
+        orig = retrieve(message, top_k)
         merged, seen = [], set()
         for i in range(max(len(hits), len(orig))):
             for h in (hits[i] if i < len(hits) else None, orig[i] if i < len(orig) else None):
                 if h and h["text"] not in seen:
                     seen.add(h["text"])
                     merged.append(h)
-        hits = merged[:config.TOP_K + 2]
+        hits = merged[:top_k if free else top_k + 2]
     if not hits:
         return {"reply": idk(state.lang), "sources": [], "context": "", "model": "-"}
     # Pin the basic clinic card (address, team, access, languages) to every answer's context: small models
     # invented an address ("14 Rue Oberkampf") when the retriever happened to return only the parking line.
     if not any(h["source"] == CLINIC_CARD["source"] for h in hits):
-        hits = hits + [CLINIC_CARD]
+        # Free mode puts the card first: Ollama can reuse an unchanged start of the prompt instead of re-reading it
+        hits = [CLINIC_CARD] + hits if free else hits + [CLINIC_CARD]
     context = format_context(hits)
-    prompt = f"Clinic documents:\n{context}\n\nConversation:\n{state.transcript(4)}\n\nPatient question: {message}"
+    recent = state.transcript(3 if free else 4)
+    prompt = f"Clinic documents:\n{context}\n\nConversation:\n{recent}\n\nPatient question: {message}"
     prompt += "\n\n" + LANG_RULE[state.lang]  # last line of the prompt: small models follow it best
     if feedback:
         prompt += f"\n\nA reviewer found a problem in your previous answer: {feedback}\nFix only that."

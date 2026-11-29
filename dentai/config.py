@@ -22,6 +22,12 @@ LOCAL_MODEL = os.getenv("LOCAL_MODEL", "").strip()
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 # "fallback": Ollama answers only when Gemini fails (quota, offline).  "intent": Ollama also does intent detection.
 LOCAL_ROLE = os.getenv("LOCAL_ROLE", "fallback")
+# Free mode (Streamlit switch): its model (default: LOCAL_MODEL) and how many chunks to read. On a laptop,
+# reading the prompt takes longer than writing the reply, so Free mode reads at most 4 chunks + the clinic card
+# (3 missed "is it expensive to fix a cavity" in the hard retrieval set).
+FREE_MODEL = os.getenv("FREE_MODEL", "").strip() or LOCAL_MODEL
+FREE_TOP_K = int(os.getenv("FREE_TOP_K", "4"))
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")  # keep the model in memory between messages
 
 # Mock mode = no API calls at all. Turned on automatically when there is no key.
 MOCK = os.getenv("DENTAI_MOCK", "0") == "1" or not GOOGLE_API_KEY

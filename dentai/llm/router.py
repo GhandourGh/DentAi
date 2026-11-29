@@ -64,7 +64,7 @@ class LLMRouter:
         if config.MOCK:
             return "mock", "mock", "mock mode (no API key or DENTAI_MOCK=1)"
         if self.local_only:            # checked first so escalation and baselines cannot bypass it
-            return "local", config.LOCAL_MODEL or "local", f"{task}: free mode, local model only"
+            return "local", config.FREE_MODEL or "local", f"{task}: free mode, local model only"
         if escalate:
             return "strong", config.STRONG_MODEL, f"{task}: escalated after a failed check"
         if self.strategy == "always_strong":
@@ -114,9 +114,9 @@ class LLMRouter:
                     text, tin, tout = mock(), 0, 0
                     model = "mock"
                 elif t == "local":
-                    if not allow_local or not providers.ollama_available():
+                    model = config.FREE_MODEL if self.local_only else config.LOCAL_MODEL
+                    if not allow_local or not providers.ollama_available(model):
                         continue
-                    model = config.LOCAL_MODEL
                     text, tin, tout = providers.call_ollama(model, prompt, system, json_mode, temperature)
                 else:
                     model = config.STRONG_MODEL if t == "strong" else config.CHEAP_MODEL

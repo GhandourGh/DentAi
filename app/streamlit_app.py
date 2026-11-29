@@ -42,6 +42,16 @@ DEMO_MESSAGES = {
     ],
 }
 
+@st.cache_resource(show_spinner=False)
+def warm_up_once(model: str) -> bool:
+    """Load the local model in the background when the app starts, so the first reply is not slower."""
+    import threading
+
+    from dentai.llm.providers import warm_up_ollama
+    threading.Thread(target=warm_up_ollama, args=(model,), daemon=True).start()
+    return True
+
+
 # ---------- Sidebar: models, cost, controls ----------
 with st.sidebar:
     st.title("🦷 DentAi")
@@ -52,14 +62,17 @@ with st.sidebar:
                                "OFF: uses paid Gemini with routing, for the real demo.")
     bot.llm.local_only = free_mode
     from dentai.llm.providers import ollama_available
-    local_up = ollama_available()
+    local_model = config.FREE_MODEL if free_mode else config.LOCAL_MODEL
+    local_up = ollama_available(local_model)
+    if free_mode and local_up and not config.MOCK:
+        warm_up_once(local_model)
     if config.MOCK:
         st.warning("MOCK mode: answers come from simple offline rules. Add GOOGLE_API_KEY to .env to use models.")
     elif free_mode and local_up:
-        st.info(f"Free mode · {config.LOCAL_MODEL} on this computer · no Gemini calls")
+        st.info(f"Free mode · {config.FREE_MODEL} on this computer · no Gemini calls")
     elif free_mode:
         st.warning("Free mode, but the local model is not available: simple offline rules answer. No Gemini calls. "
-                   "Start Ollama and check LOCAL_MODEL in .env.")
+                   "Start Ollama and check FREE_MODEL / LOCAL_MODEL in .env.")
     else:
         st.success(f"Live, uses Gemini credit · cheap: {config.CHEAP_MODEL} · strong: {config.STRONG_MODEL}")
         if config.LOCAL_MODEL:
