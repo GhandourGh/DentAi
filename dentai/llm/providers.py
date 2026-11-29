@@ -161,7 +161,7 @@ def prime_ollama(model: str) -> None:
     for system, start in (
         (triage_agent.SYSTEM, f"Triage script:\n{templates.load('triage_script')}\n\nDecided urgency level: "),
         (info_agent.SYSTEM, info_agent.LOCAL_PROMPT_START),
-        (router_agent.SYSTEM, "Last patient message: "),
+        (router_agent.SYSTEM, "Conversation so far:\npatient: "),
         (chat_agent.SYSTEM, "Patient's last message: "),
     ):
         if _waiting:

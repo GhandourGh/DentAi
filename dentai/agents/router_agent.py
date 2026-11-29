@@ -150,6 +150,14 @@ def sure_intent(message: str, state: ConversationState) -> str | None:
     return None
 
 
+def router_prompt(message: str, state: ConversationState) -> str:
+    return f"Conversation so far:\n{state.transcript(6)}\n\nLast patient message: {message}"
+
+
+# A question to or about the clinic ("do you...", "is there...", "your...") may need a fact, so it is never streamed.
+ASKS_CLINIC = re.compile(
+    r"\b(?:do|does|did|are|is|have|has|will|were)\s+(?:you|your|the|there|they|any|we)\b|\byours?\b|\bwe\b|"
+    r"\b(?:vous|votre|vos|est-ce|y a-t-il|avez|[êe]tes)\b|language|speak|langue|parl", re.IGNORECASE)
 CLINIC_TOPIC = re.compile(
     r"\b(?:pric|cost|fee|pay|insur|cover|reimburs|open|clos|hour|address|phone|e-?mail|appointment|book|cancel|resched|"
     r"dentist|doctor|dr\b|clinic|treat|tooth|teeth|dent|implant|botox|brace|x-?ray|medic|pill|drug|antibio|"
@@ -160,6 +168,7 @@ def may_stream(message: str, state: ConversationState) -> bool:
     """Small talk may be shown while it is written only if nothing in the message suggests symptoms, urgency or a
     clinic fact (treatments, prices, hours, numbers): those replies wait until they are complete."""
     return not (MAYBE_MEDICAL.search(message) or RED_FLAGS.search(message) or CLINIC_TOPIC.search(message)
+                or ASKS_CLINIC.search(message)
                 or find_treatment(message) or re.search(r"\d", message) or state.handoff
                 or state.urgency in ("urgent", "life-threatening"))
 
@@ -181,8 +190,10 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     if sure:
         return {"intent": sure, "by": "clear-case rule", "model": "-"}
 
-    earlier = state.earlier(message, 5)
-    prompt = (f"Conversation so far:\n{earlier}\n\n" if earlier else "") + f"Last patient message: {message}"
+    # Exactly the prompt the emergency routing was tested with: do not shorten it. Leaving out the repeated message
+    # (about 10 tokens) sent "Do you speak Arabic?" to small talk in 3 of 3 runs, so it could also change how
+    # emergencies without warning words are recognised.
+    prompt = router_prompt(message, state)
     res = llm.complete("Router", "intent", prompt, mock=lambda: json.dumps({"intent": rule, "confidence": 0.6}),
                        system=SYSTEM, json_mode=True)
     try:

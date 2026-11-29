@@ -240,6 +240,7 @@ def test_small_talk_is_streamed(local_model):
 
 @pytest.mark.parametrize("message", ["I love you but my mouth feels weird", "tell me a joke about your prices",
                                      "are crowns funny", "what about 24 hours",
+                                     "Do you speak Arabic?", "is there a lift", "parlez-vous arabe", "what languages do they use",
                                      "joke about the dentist", "blague sur vos tarifs", "which pills do you like"])
 def test_text_that_could_hold_facts_or_symptoms_is_never_streamed(local_model, message):
     calls, _ = local_model
@@ -280,8 +281,10 @@ def test_prompts_do_not_repeat_the_message_and_stay_bounded(local_model):
             replies[:] = ['{"intent": "info", "confidence": 0.9}', "There is paid street parking."]
         bot.chat(message)
         for c in calls:
-            assert c["prompt"].count(message) == 1, c["prompt"][:200]
-            assert "x" * 401 not in c["prompt"] and c["max_tokens"]
+            if c["system"] != router_agent.SYSTEM:      # the Router prompt is kept exactly as tested (next test)
+                assert c["prompt"].count(message) == 1, c["prompt"][:200]
+                assert "x" * 401 not in c["prompt"]
+            assert c["max_tokens"]
 
 
 def test_info_prompt_start_is_fixed_and_primed(local_model, monkeypatch):
@@ -302,6 +305,18 @@ def test_info_prompt_start_is_fixed_and_primed(local_model, monkeypatch):
     calls.clear()
     triage_agent.handle("My face is swollen and I have a fever", ConversationState(), _free_bot().llm)
     assert calls[0]["prompt"].startswith(primed[triage_agent.SYSTEM])   # the triage prompt itself is unchanged
+
+
+def test_router_prompt_is_exactly_the_one_on_main(local_model):
+    """The Router model recognises emergencies that have no warning words, so its WHOLE prompt is protected, not only
+    the system text. Shortening it changed where questions were sent."""
+    calls, _ = local_model
+    bot = _free_bot()
+    bot.state.history += [Turn("patient", "hello"), Turn("assistant", "Hi!")]
+    bot.chat("something is odd today")
+    assert calls[0]["system"] == router_agent.SYSTEM
+    assert calls[0]["prompt"] == ("Conversation so far:\npatient: hello\nassistant: Hi!\npatient: something is odd today"
+                                  "\n\nLast patient message: something is odd today")
 
 
 def test_triage_wording_and_prompts_are_unchanged():
