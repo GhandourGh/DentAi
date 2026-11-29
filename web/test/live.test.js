@@ -29,9 +29,9 @@ test('stopping the first reply keeps the conversation ID, and Free mode is the d
   assert.deepEqual(bodies.map((b) => b.mode), ['local', 'local']);
 });
 
-test('booking confirmations are shown as plain text', () => {
+test('booking confirmations keep their bold; headings become bold lines', () => {
   const plan = buildPlan('09:00', reply({ agent: 'Booking', reply: '# Appointment Booked\n\n- **Date:** Monday\n- **Time:** 09:00' }), 'local');
-  assert.equal(plan.reply.text, 'Appointment Booked\n\n• Date: Monday\n• Time: 09:00');
+  assert.equal(plan.reply.text, '**Appointment Booked**\n\n• **Date:** Monday\n• **Time:** 09:00');
 });
 
 test('an exact fact has no search score and is not called a cache miss', () => {

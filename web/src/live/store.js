@@ -28,8 +28,9 @@ const TITLE = {
 };
 const label = (text) => ({ en: text, fr: text });
 
-/* The booking templates are Markdown; the chat shows plain text. */
-const plain = (text) => text.replace(/^#+\s+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^- /gm, '• ');
+/* The booking templates are Markdown. The chat keeps **bold** (Prose draws it), turns a heading into a bold line
+   and list dashes into bullets. */
+const plain = (text) => text.replace(/^#+\s+(.+)$/gm, '**$1**').replace(/^- /gm, '• ');
 const newSessionId = () => globalThis.crypto?.randomUUID?.() ?? `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 function methodOf(trace, agent) {

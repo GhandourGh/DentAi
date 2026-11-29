@@ -8,21 +8,22 @@ The calendar is a local demo; a real clinic would plug in its scheduling softwar
 import json
 import re
 
-from dentai import i18n, templates
+from dentai import guardrails, i18n, templates
 from dentai.agents import schedule
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 from dentai.rag.retriever import retrieve
 from dentai.tools import calendar
 
-REQUIRED = ["patient_name", "treatment", "date", "time"]
+REQUIRED = ["patient_name", "treatment", "date", "time", "phone"]  # phone last: the SMS reminder needs it
 QUESTIONS = {  # English versions; question() gives the conversation's language
     "patient_name": i18n.t("ask_name"),
     "treatment": i18n.t("ask_treatment"),
     "date": i18n.t("ask_date"),
     "time": i18n.t("ask_time"),
+    "phone": i18n.t("ask_phone"),
 }
-QKEY = {"patient_name": "ask_name", "treatment": "ask_treatment", "date": "ask_date", "time": "ask_time"}
+QKEY = {"patient_name": "ask_name", "treatment": "ask_treatment", "date": "ask_date", "time": "ask_time", "phone": "ask_phone"}
 
 
 def question(field: str, lang: str = "en") -> str:
@@ -86,6 +87,12 @@ def _price_for(treatment: str) -> str:
 
 
 REF = re.compile(r"\bDA-\d{4}\b", re.IGNORECASE)
+
+
+def valid_phone(text: str) -> str | None:
+    """The phone number in the text (10 to 15 digits, as typed), or None."""
+    m = guardrails.PHONE.search(text or "")
+    return m.group(0).strip() if m and 10 <= len(re.sub(r"\D", "", m.group(0))) <= 15 else None
 
 
 LISTED = 4      # up to this many times are written out; with more, the reply gives the number and the buttons show them
@@ -230,6 +237,8 @@ def parse_pending(message: str, state: ConversationState) -> tuple[str, str] | N
     """
     field = state.booking.get("_awaiting")
     t = message.strip()
+    if field == "phone" and not state.booking_done and (ph := valid_phone(t)):
+        return "phone", ph
     if not field or state.booking_done or len(t.split()) > 5 or "?" in t:
         return None
     if field == "time" and re.search(r"\d", t) and schedule.parse_time(t):
@@ -278,6 +287,8 @@ def direct_fields(message: str, state: ConversationState) -> dict | None:
             return {"time": text}
     if awaiting == "patient_name" and is_full_name(text):
         return {"patient_name": _looks_like_name(text)}
+    if awaiting == "phone" and valid_phone(text) and not re.search(r"[a-zA-Zà-ÿ]{3,}", text):
+        return {"phone": valid_phone(text)}
     if ASKS_TO_BOOK.search(text) and only_safe_words(text):
         low = text.lower()
         treatments = {v for k, v in TREATMENT_WORDS.items() if k in low}
@@ -369,6 +380,7 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
             found = json.loads(_mock_extract(message))
         found = _grounded(found, message)
     before = {k: b.get(k) for k in REQUIRED}
+    before["_awaiting_was"] = b.get("_awaiting")
     for k, v in found.items():
         if v and k in REQUIRED + ["phone"]:
             b[k] = str(v)
@@ -390,6 +402,10 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         name = _looks_like_name(message)
         if name and len(name) >= len(b.get("patient_name") or ""):  # "Marc Dubois" beats the LLM's "Marc"
             b["patient_name"] = name
+    if b.get("phone"):
+        b["phone"] = valid_phone(b["phone"]) or ""
+    if not b.get("phone") and state.phone:
+        b["phone"] = state.phone          # already given earlier in the chat (e.g. for a call back)
     if b.get("phone"):
         state.phone = b["phone"]
     if b.get("patient_name"):
@@ -452,6 +468,8 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
             ack.append(i18n.t("noted_treatment", lang, treatment=i18n.treatment(b["treatment"], lang)))
         if missing[0] == "time" and d:
             return _offer_times(ack, d, state, model)
+        if missing[0] == "phone" and before.get("_awaiting_was") == "phone" and re.search(r"\d", message):
+            q = i18n.t("bad_phone", lang)
         return _ask(" ".join(ack + [q]), state, model)
 
     ref = calendar.book_slot(d, t, b["patient_name"], b["treatment"], b.get("phone", ""))
@@ -462,6 +480,7 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         "booking_confirmation_fr" if lang == "fr" else "booking_confirmation",
         patient_name=b["patient_name"], treatment=i18n.treatment(b["treatment"], lang),
         date=i18n.day(d, lang) + f" {d.year}", time=b["time"], price=_price_for(b["treatment"]), reference=ref,
+        phone=b["phone"],
     )
     if b.get("_replaces"):  # rescheduling: the old appointment is released only now that the new one exists
         calendar.cancel_booking(b["_replaces"])

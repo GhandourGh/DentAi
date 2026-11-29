@@ -174,6 +174,8 @@ def sure_intent(message: str, state: ConversationState) -> str | None:
         return None
     if state.booking.get("_awaiting") == "patient_name" and not state.booking_done and is_full_name(text):
         return "booking"   # "Lina Haddad", but not "it stings badly"
+    if state.booking.get("_awaiting") == "phone" and not state.booking_done and re.fullmatch(r"[\d\s+().-]{9,}", text):
+        return "booking"   # the mobile number we just asked for
     if CANCEL_EXACT.fullmatch(text.strip(" .!?")):
         return "booking"   # the booking agent still looks the reference up before cancelling
     if not only_safe_words(text):

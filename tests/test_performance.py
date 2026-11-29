@@ -49,8 +49,10 @@ def test_whole_booking_with_buttons_needs_no_model(no_llm):
     assert out["choices"]["field"] == "time"
     slot = out["choices"]["options"][-1]["value"]
     out = bot.chat(slot)
+    assert "mobile number" in out["reply"] and out["agents"] == ["Router", "Booking"]
+    out = bot.chat("+33 6 12 34 56 78")
     saved = calendar.find_booking(bot.state.booking["reference"])
-    assert "Appointment Booked" in out["reply"] and (saved["time"], saved["patient"]) == (slot, "Sam Lee")
+    assert "appointment is booked" in out["reply"] and (saved["time"], saved["patient"]) == (slot, "Sam Lee")
 
 
 def test_direct_values_still_pass_every_calendar_check(no_llm):

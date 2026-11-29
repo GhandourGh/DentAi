@@ -38,7 +38,9 @@ def test_booking_flow_fills_template():
     bot.chat("I want to book a cleaning next Monday")
     bot.chat("My name is Sam Lee")
     out = bot.chat(f"at {free}")
-    assert "Appointment Booked" in out["reply"] and "Sam Lee" in out["reply"]
+    assert "mobile number" in out["reply"] and not bot.state.booking_done   # the SMS reminder needs a number
+    out = bot.chat("06 12 34 56 78")
+    assert "appointment is booked" in out["reply"] and "Sam Lee" in out["reply"] and "**06 12 34 56 78**" in out["reply"]
     ref = bot.state.booking["reference"]
     assert not calendar.is_free(d, schedule.time.fromisoformat(free))       # slot really taken now
     out = Receptionist().chat(f"Please cancel my appointment {ref}")
@@ -211,11 +213,12 @@ def test_bare_hour_answer_books_the_slot():
     from dentai.agents import schedule
     from dentai.tools import calendar
     bot, out, d = _start_booking_until_time("next Thursday")
+    bot.state.phone = "06 12 34 56 78"
     assert out["choices"]["field"] == "time"
     assert [o["value"] for o in out["choices"]["options"]] == calendar.check_availability(d, limit=100)
     full_hour = next(s for s in calendar.check_availability(d, limit=100) if s.endswith(":00"))
     out = bot.chat(str(int(full_hour[:2])))                            # "11", not "11:00"
-    assert out["agent"] == "Booking" and "Appointment Booked" in out["reply"], out["reply"]
+    assert out["agent"] == "Booking" and "appointment is booked" in out["reply"], out["reply"]
     assert not calendar.is_free(d, schedule.time.fromisoformat(full_hour))
 
 
@@ -430,6 +433,7 @@ def test_move_keeps_old_booking_until_rebooked_and_remembers_reference():
     slot = calendar.check_availability(d)[0]
     ref = calendar.book_slot(d, schedule.time.fromisoformat(slot), "Sam Lee", "cleaning")
     bot = Receptionist()
+    bot.state.phone = "06 12 34 56 78"
     out = bot.chat("I need to move my appointment")
     assert "reference" in out["reply"]
     out = bot.chat(f"it's {ref}")
@@ -437,7 +441,7 @@ def test_move_keeps_old_booking_until_rebooked_and_remembers_reference():
     assert out["choices"]["field"] == "date"
     out = bot.chat(out["choices"]["options"][1]["value"])
     out = bot.chat(out["choices"]["options"][0]["value"])
-    assert "Appointment Booked" in out["reply"] and ref in out["reply"]  # "Your old appointment (ref) has been cancelled."
+    assert "appointment is booked" in out["reply"] and ref in out["reply"]  # "Your old appointment (ref) has been cancelled."
     assert calendar.find_booking(ref) is None
 
 
@@ -484,6 +488,7 @@ def test_closed_day_question_waits_for_a_day_not_a_name():
 def test_name_after_booking_updates_it_instead_of_rebooking():
     from dentai.tools import calendar
     bot = Receptionist()
+    bot.state.phone = "06 12 34 56 78"
     bot.chat("Hi, I'm Sara Ali, can I book a cleaning next Friday at 3pm?")
     ref = bot.state.booking["reference"]
     out = bot.chat("My name is Eva Klein")
@@ -745,3 +750,29 @@ def test_running_late_gets_the_fixed_policy_reply():
         assert not is_running_late(msg, ConversationState()), msg
     assert not is_running_late("I'm running late", ConversationState(urgency="urgent"))
     assert Receptionist().chat("I'll be late, my face is swollen")["agent"] == "Triage"
+
+
+def test_booking_asks_for_a_mobile_number_before_promising_an_sms():
+    bot, out, d = _start_booking_until_time("next Thursday")
+    out = bot.chat(out["choices"]["options"][0]["value"])
+    assert "mobile number" in out["reply"] and not bot.state.booking_done and out["choices"] is None
+    out = bot.chat("12 34")                                            # not a phone number
+    assert "doesn't look like a phone number" in out["reply"] and not bot.state.booking_done
+    out = bot.chat("06 11 22 33 44")
+    assert bot.state.booking_done and "text a reminder to **06 11 22 33 44**" in out["reply"]
+    assert bot.state.phone == "06 11 22 33 44"
+
+
+def test_phone_given_earlier_is_not_asked_again():
+    bot = Receptionist()
+    out = bot.chat("Hi, I'm Sara Ali, can I book a cleaning next Friday at 3pm? My number is 06 12 34 56 78")
+    assert "mobile number" not in out["reply"]
+    assert bot.state.booking_done and "06 12 34 56 78" in out["reply"]
+
+
+def test_a_mobile_number_reply_is_routed_to_booking_by_rules():
+    from dentai.agents import router_agent
+    bot = Receptionist()
+    bot.state.booking.update(patient_name="Marie Curie", treatment="cleaning", _awaiting="phone", _started="yes")
+    assert router_agent.sure_intent("06 12 34 56 78", bot.state) == "booking"
+    assert router_agent.sure_intent("+33 6 12 34 56 78", bot.state) == "booking"

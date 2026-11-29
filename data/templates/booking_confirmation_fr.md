@@ -1,19 +1,16 @@
-# Rendez-vous confirmé
+# Votre rendez-vous est confirmé
 
-Bonjour {patient_name},
+Merci, {patient_name}. Voici les détails :
 
-Merci d'avoir contacté le cabinet DentAi. Votre rendez-vous est confirmé :
-
+- **Quand :** **{date} à {time}**
 - **Soin :** {treatment}
-- **Date :** {date}
-- **Heure :** {time}
 - **Prix estimé :** {price}
-- **Référence :** {reference}
+- **Référence :** **{reference}** (gardez-la pour annuler ou déplacer)
 
-Vous recevrez un SMS de rappel 48 heures avant.
-Pensez à apporter votre carte Vitale et votre carte de mutuelle.
+**Avant votre visite**
+- Nous enverrons un SMS de rappel au **{phone}** 48 heures avant.
+- Apportez votre **carte Vitale** et votre **carte de mutuelle**.
 
-Pour annuler ou déplacer votre rendez-vous, prévenez-nous au moins 24 heures avant
-(sinon des frais de 20 € pour rendez-vous manqué s'appliquent).
+**Besoin d'annuler ou de déplacer ?** Prévenez-nous au moins **24 heures avant**, sinon des **frais de 20 €** pour rendez-vous manqué s'appliquent.
 
 Cabinet dentaire DentAi · 12 Rue des Sourires, 75011 Paris · +33 1 23 45 67 89

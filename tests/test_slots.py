@@ -32,6 +32,7 @@ def set_free(d, free):
 
 def ask(lang, *messages):
     bot = Receptionist()
+    bot.state.phone = "06 12 34 56 78"   # these tests are about times; the phone step has its own tests
     for m in [*START[lang], *messages]:
         out = bot.chat(m)
     return bot, out, [o["value"] for o in (out["choices"] or {"options": []})["options"]]
