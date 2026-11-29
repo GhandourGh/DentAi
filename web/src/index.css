@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-porcelain: #fcfbf9;
+  --color-linen: #f5f3ef;
+  --color-sand: #ece8e1;
+  --color-line: #e3dfd8;
+  --color-strong: #c9c4ba;
+  --color-edge: #8d95a0;
+
+  --color-navy: #10233b;
+  --color-navy-soft: #1c3858;
+  --color-slate: #465364;
+  --color-quiet: #5f6978;
+  --color-mist: #e8edf2;
+
+  --color-teal: #0a6b66;
+  --color-teal-tint: #e2efed;
+  --color-signal: #1a9d90;
+  --color-local: #1d5fa8;
+  --color-delivery: #9aa1ab;
+
+  /* Reserved for emergencies and warnings. */
+  --color-red: #a8281f;
+  --color-red-tint: #fbf0ee;
+  --color-amber: #855000;
+  --color-amber-tint: #fbf3e3;
+
+  --shadow-drawer: 0 12px 40px rgb(16 35 59 / 0.16);
+  --shadow-dialog: 0 24px 64px rgb(16 35 59 / 0.24);
+  --animate-breathe: breathe 1.4s ease-in-out infinite;
+
+  @keyframes breathe {
+    50% { opacity: 0.35; }
+  }
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-porcelain font-sans text-sm text-navy antialiased; }
+  button:not(:disabled) { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-teal); outline-offset: 2px; }
+  ::placeholder { color: #68717e; opacity: 1; }
+}
+
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Comfortable touch targets on phones and tablets. */
+@media (pointer: coarse) {
+  .touch { min-height: 44px; min-width: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 0s !important;
+  }
+}

@@ -575,6 +575,30 @@ def test_api_uses_free_mode_unless_gemini_is_asked_for(monkeypatch):
     api.SESSIONS.clear()
 
 
+def test_api_for_the_react_app(monkeypatch):
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+    import api.main as api
+    api.SESSIONS.clear()
+    client = TestClient(api.app)          # not used as a context manager, so the start-up warm-up does not run
+
+    def say(message, **extra):
+        return client.post("/chat", json={"message": message, **extra}).json()
+    first = say("I want to book a filling", mode="local")
+    sid = first["session_id"]
+    assert sid in api.SESSIONS            # the conversation's ID, not the log ID in the reply
+    second = say("Marc Dubois", session_id=sid, mode="local")
+    assert second["agent"] == "Booking" and second["choices"]["field"] == "date" and second["session_id"] == sid
+    fact = say("What are your opening hours?", mode="local")
+    assert fact["sources"][0]["text"] and {"calls", "elapsed_ms", "llm_error", "mock", "agents"} <= set(fact)
+    assert say("Hello", mode="cloud")["mode"] == "gemini"
+    assert say("Hello", mode="cloud", free_mode=True)["mode"] == "free"     # if they disagree, nothing is paid for
+    assert say("Hello", mode="local", free_mode=False)["mode"] == "free"
+    assert client.get(f"/summary/{sid}").json()["mode"] == "free"
+    assert client.delete(f"/session/{sid}").json() == {"ok": True} and sid not in api.SESSIONS
+    api.SESSIONS.clear()
+
+
 def test_total_and_connection_time_limits(monkeypatch):
     from dentai import config
     from dentai.llm import providers

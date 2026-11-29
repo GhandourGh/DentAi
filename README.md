@@ -149,6 +149,16 @@ python -m dentai.rag.ingest   # builds the local vector store
 streamlit run app/streamlit_app.py
 ```
 
+**New web interface (React + Tailwind).** The same agents, in the redesigned chat with a "Behind the scenes"
+inspector. Run the API and the web app in two terminals; the Streamlit app above keeps working as a backup.
+
+```bash
+uvicorn api.main:app --reload            # terminal 1
+cd web && npm install && npm run dev     # terminal 2, then open http://localhost:5173
+```
+
+See [web/README.md](web/README.md).
+
 The app starts in **Free mode** (sidebar switch): everything runs on the local Ollama model set in `LOCAL_MODEL`, or on
 offline rules if Ollama is not available, and no Gemini call is made. Turn it off to use paid Gemini with routing.
 See `reports/performance-optimization.md` for the latest speed work (a partial benchmark: 3 old/new pairs). Exact clinic
