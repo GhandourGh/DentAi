@@ -81,16 +81,17 @@ def answer_fact(message: str, state: ConversationState) -> dict | None:
 
 
 def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: bool = False,
-           feedback: str = "") -> dict:
-    """feedback: the Evaluator's issue with the previous draft; the retry fixes that, it is not a blind re-roll."""
+           feedback: str = "", prior: dict | None = None) -> dict:
+    """feedback: the Evaluator's issue with the previous draft; the retry fixes that, it is not a blind re-roll.
+    prior: that draft's result. Its documents are reused, so a retry neither rewrites the query nor searches again."""
     free = llm.local_only
     original, message = message, with_topic(message, state)
     top_k = config.FREE_TOP_K if free else config.TOP_K
     wants_rewrite = config.QUERY_REWRITE and not config.MOCK and (not free or needs_rewrite(message, state.lang))
-    query = rewrite(message, llm) if wants_rewrite else message
+    query = prior["search"] if prior else rewrite(message, llm) if wants_rewrite else message
     # search with both the original and the rewritten query, keep the best unique chunks
-    hits = retrieve(query, top_k)
-    if query != message:
+    hits = prior["sources"] if prior else retrieve(query, top_k)
+    if query != message and not prior:
         # Interleave the rewritten and original results, so a bad rewrite cannot push out the chunk the
         # original wording found (seen live: French question whose rewrite missed the price row).
         orig = retrieve(message, top_k)
@@ -119,11 +120,11 @@ def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: boo
     prompt += "\n\n" + LANG_RULE[state.lang]  # last line of the prompt: small models follow it best
     if feedback:
         prompt += f"\n\nA reviewer found a problem in your previous answer: {feedback}\nFix only that."
-    llm.emit("status", i18n.STATUS["writing"][state.lang])
+    llm.emit("status", "writing")
     res = llm.complete("Info", "info", prompt, mock=lambda: _mock_answer(message, hits), system=SYSTEM, escalate=escalate)
     reply = clean_reply(res.text)
     return {"reply": reply, "sources": hits, "context": context, "model": res.model,
-            "query": original if query == original else query,
+            "query": original if query == original else query, "search": query,
             "citations": cite(reply, hits)}
 
 

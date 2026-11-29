@@ -56,7 +56,10 @@ def follow_job(area) -> None:
         if job["text"]:
             area.markdown(job["text"] + " ▌")
         else:
-            area.markdown(f"*{job['status'] or '…'}* ({time.time() - job['started']:.0f}s)")
+            waited = time.time() - job["started"]
+            slow = (" Still working: other apps may also be using this computer or its local model."
+                    if waited > 20 and bot.llm.local_only else "")
+            area.markdown(f"*{job['status'] or '…'}* ({waited:.0f}s){slow}")
     if kind == "done":
         out = value
         meta = f"Agent: {out['agent']}" + (f" · intent: {out.get('intent')}" if out.get("intent") else "")

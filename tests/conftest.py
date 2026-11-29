@@ -13,6 +13,7 @@ def private_logs_and_caches(tmp_path, monkeypatch):
     """Tests must not write fake calls or answers into the app's own log and caches."""
     from dentai.llm import cache, costs, semantic_cache
     monkeypatch.setattr(costs, "LOG_FILE", tmp_path / "calls.jsonl")
+    monkeypatch.setattr(costs, "REQUESTS_FILE", tmp_path / "requests.jsonl")
     monkeypatch.setattr(cache, "_DB", tmp_path / "cache.db")
     semantic_cache.flush()
     semantic_cache._col.cache_clear()

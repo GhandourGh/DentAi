@@ -119,6 +119,8 @@ STATUS = {
     "correcting": {"en": "Correcting the answer…", "fr": "Je corrige la réponse…"},
     "booking": {"en": "Checking the calendar…", "fr": "Je consulte l'agenda…"},
     "triage": {"en": "Preparing your reply…", "fr": "Je prépare votre réponse…"},
+    "busy": {"en": "The local model is answering another message. Yours is next in line…",
+             "fr": "Le modèle local répond à un autre message. Le vôtre est le suivant…"},
     "chat": {"en": "Writing a reply…", "fr": "J'écris une réponse…"},
 }
 ERROR = {"en": "Sorry, something went wrong. Please try again, or call us on +33 1 23 45 67 89. "

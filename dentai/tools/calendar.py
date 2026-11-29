@@ -8,6 +8,7 @@ The calendar is pre-filled with fake bookings (about 40% of slots) so the demo s
 import hashlib
 import random
 import sqlite3
+from contextlib import closing, contextmanager
 from datetime import date, datetime, time, timedelta
 
 from dentai import config
@@ -19,12 +20,18 @@ DAYS_AHEAD = 21
 BUSY_RATE = 0.4
 
 
+@contextmanager
 def _conn():
-    c = sqlite3.connect(DB)
+    """Commit on success, roll back on error and always close (sqlite3's own `with` does not close)."""
+    with closing(sqlite3.connect(DB, timeout=10)) as c, c:
+        _create(c)
+        yield c
+
+
+def _create(c) -> None:
     c.execute("""CREATE TABLE IF NOT EXISTS slots (
         day TEXT, start TEXT, status TEXT, reference TEXT, patient TEXT, phone TEXT, treatment TEXT,
         PRIMARY KEY (day, start))""")
-    return c
 
 
 def _day_slots(d: date) -> list[str]:

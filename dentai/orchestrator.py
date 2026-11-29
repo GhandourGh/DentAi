@@ -6,12 +6,14 @@
     print(out["reply"]); print(bot.summary())
 """
 import re
+import time
+import uuid
 from typing import Callable
 
 from dentai import guardrails, i18n
 from dentai.agents import booking_agent, chat_agent, evaluator_agent, info_agent, router_agent, summary_agent, triage_agent
 from dentai.agents.state import ConversationState, Turn
-from dentai.llm import semantic_cache
+from dentai.llm import costs, providers, semantic_cache
 from dentai.llm.router import LLMRouter
 
 # "Can I speak to a human?" is a handoff request; "Am I talking to a real person?" is a question (Info answers it).
@@ -47,14 +49,37 @@ class Receptionist:
     def chat(self, message: str, on_event: Callable[[str, str], None] | None = None) -> dict:
         """Answer one message. on_event("status", text) reports progress; on_event("text", reply so far) streams
         small talk only. Info, Booking and Triage replies are returned complete, after their checks."""
-        self.llm.on_event = on_event
+        t0, first = time.perf_counter(), []
+        self.llm.request_id = uuid.uuid4().hex[:12]
+        calls_before = len(self.llm.session_log)
+
+        def relay(kind: str, value: str) -> None:
+            if kind == "status" and value in i18n.STATUS:
+                value = i18n.STATUS[value][self.state.lang]
+            if kind == "text" and not first:
+                first.append(time.perf_counter() - t0)
+            if on_event:
+                on_event(kind, value)
+
+        self.llm.on_event = relay if on_event else None
         try:
-            return self._chat(message)
+            with providers.block_gemini(self.llm.local_only):     # Free mode: refused at the API call itself too
+                out = self._chat(message)
         finally:
             self.llm.on_event = None
+        total = time.perf_counter() - t0
+        calls = self.llm.session_log[calls_before:]
+        out.update(session_id=self.llm.session_id, request_id=self.llm.request_id)
+        costs.log_request({
+            "session_id": self.llm.session_id, "request_id": self.llm.request_id, "mode": self.llm.scope.split(":")[0],
+            "agent": out["agent"], "agents": out["agents"], "intent": out.get("intent"),
+            "llm_calls": sum(c.tier in ("local", "cheap", "strong") and not c.cached for c in calls),
+            "queue_s": round(sum(c.queue_s for c in calls), 3),
+            "first_text_s": round(first[0] if first else total, 3), "total_s": round(total, 3)})
+        return out
 
     def _status(self, key: str) -> None:
-        self.llm.emit("status", i18n.STATUS[key][self.state.lang])
+        self.llm.emit("status", key)
 
     def _chat(self, message: str) -> dict:
         s = self.state
@@ -184,14 +209,17 @@ class Receptionist:
                     verdict = evaluator_agent.evaluate(reply, res["context"], self.llm)
                     passed = verdict["passed"]
                     trace.append(f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
-                    if not verdict["passed"]:
-                        # Second try with the strong model, told exactly what the Evaluator found wrong
+                    if not verdict["passed"] and res["model"] == "mock":
+                        reply, citations = info_agent.idk(s.lang), []     # offline rules would only repeat themselves
+                    elif not verdict["passed"]:
+                        # One second try, told exactly what the Evaluator found wrong: strong model in Gemini mode, the
+                        # same local model in Free mode. It reuses the first search (no new rewrite or retrieval).
                         self._status("correcting")
                         feedback = verdict.get("issue") or verdict.get("reason", "")
-                        res = info_agent.answer(message, s, self.llm, escalate=True, feedback=feedback)
+                        res = info_agent.answer(message, s, self.llm, escalate=True, feedback=feedback, prior=res)
                         verdict = evaluator_agent.evaluate(res["reply"], res["context"], self.llm)
                         passed = verdict["passed"]
-                        trace.append(f"Retried with strong model + reviewer feedback ('{feedback[:80]}'). "
+                        trace.append(f"Retried once with {res['model']} + reviewer feedback ('{feedback[:80]}'). "
                                      f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
                         reply = res["reply"] if verdict["passed"] else info_agent.idk(s.lang)
                         citations = res.get("citations", []) if verdict["passed"] else []
@@ -221,7 +249,9 @@ class Receptionist:
                 "choices": choices, "citations": citations, "agents": agents}
 
     def summary(self) -> str:
-        return summary_agent.summarize(self.state, self.llm)
+        self.llm.request_id = uuid.uuid4().hex[:12]
+        with providers.block_gemini(self.llm.local_only):
+            return summary_agent.summarize(self.state, self.llm)
 
     def total_cost(self) -> float:
         return round(sum(r.cost_usd for r in self.llm.session_log), 6)

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from dentai import config, i18n
 from dentai.agents.state import ConversationState
 
-HOURS_DOC, INFO_DOC, PRICE_DOC = "02_opening_hours.md", "01_clinic_info.md", "03_price_list.md"
+HOURS_DOC, INFO_DOC, PRICE_DOC, FAQ_DOC = "02_opening_hours.md", "01_clinic_info.md", "03_price_list.md", "07_faq.md"
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
@@ -196,6 +196,20 @@ def _price(key: str, lang: str, price: bool, cover: bool) -> Fact | None:
     return Fact(f"price:{key}", " ".join(parts), ((PRICE_DOC, f"{text}\n{note.group(0)}"),))
 
 
+# ---------- Implants: not offered, so any price for them would be invented ----------
+
+IMPLANTS = r"\*\*Do you do implants\?\*\*\nNo, (we do not place implants\. We refer patients to a partner implant clinic\.)"
+
+
+def _implants(lang: str) -> Fact | None:
+    m = _line(FAQ_DOC, IMPLANTS)      # reworded in the FAQ: let RAG answer
+    if not m:
+        return None
+    reply = ("Nous ne posons pas d'implants. Nous orientons nos patients vers une clinique partenaire spécialisée." if lang == "fr"
+             else m[1][0].upper() + m[1][1:])
+    return Fact("implants", reply, ((FAQ_DOC, m.group(0)),))
+
+
 # ---------- Recognising the question (the whole message must match) ----------
 
 _T = "(?P<t>" + "|".join(sorted(map(re.escape, NAMES), key=len, reverse=True)) + ")"
@@ -217,6 +231,9 @@ PATTERNS = [(kind, lang, re.compile(p)) for kind, lang, p in [
     ("price", "en", rf"(?:how much (?:is|are|for)|what(?:'s| is) the (?:price|cost) of|(?:price|cost) of) (?:an? |the )?{_T}(?P<cover>,? and {_COVER_EN})?"),
     ("price", "en", rf"how much (?:does|do) (?:an? |the )?{_T} cost(?P<cover>,? and {_COVER_EN})?"),
     ("price", "fr", rf"(?:combien co[uû]te|quel est le prix d'|prix d')\s?(?:une? |les |des )?{_T}(?P<cover>,? et {_COVER_FR})?"),
+    ("implants", "en", r"(?:do you (?:do|offer|place)|how much (?:is|are)|how much do|(?:price|cost) of) (?:an? )?(?:dental )?implants?(?: cost)?"),
+    ("implants", "fr", r"(?:faites-vous|posez-vous|vous faites|vous posez) des implants(?: dentaires)?|"
+                       r"combien co[uû]te(?:nt)? (?:un|les|des) implants?(?: dentaires?)?"),
     ("cover", "en", rf"(?:is|are) (?:an? |the )?{_T} covered(?: by (?:insurance|social security))?"),
     ("cover_follow_up", "en", rf"(?:and )?{_COVER_EN}"),
     ("cover_follow_up", "fr", rf"(?:et )?{_COVER_FR}"),
@@ -251,6 +268,8 @@ def find(message: str, state: ConversationState) -> Fact | None:
         if day and lang == "fr":
             day = DAYS[i18n.DAY_FR.index(day)]
         return _hours(lang, day.capitalize() if day else None)
+    if kind == "implants":
+        return _implants(lang)
     if kind in ("address", "phone", "email"):
         return _contact(kind, lang)
     if kind in ("price", "cover"):

@@ -371,7 +371,7 @@ def test_cover_follow_up_uses_the_previous_price_question_only(no_llm):
 
 @pytest.mark.parametrize("message", [
     "how much is a crown for my son", "are you open? it won't stop", "how much is it to put a tooth back in",
-    "how much is a cleaning and a filling", "how much are braces", "how much is an implant", "combien coûte un implant ?",
+    "how much is a cleaning and a filling", "how much are braces", "how much is an implant and a crown", "my implant fell out, how much is an implant",
     "are you open today", "are you open on Monday 25 December", "are you open late", "why is a crown so expensive",
     "my lip is numb", "what's your phone number, my lip is numb", "my mouth feels numb, what number do I call",
     "how much is a crown, my tooth broke", "where are you", "is my insurance ok", "wat does it cost to get my teef cleand",
@@ -494,3 +494,196 @@ def test_modes_have_different_scopes(monkeypatch):
     monkeypatch.setattr(config, "MOCK", False)
     free, paid = LLMRouter(local_only=True), LLMRouter()
     assert free.scope.startswith("free:") and paid.scope.startswith("gemini:")
+
+
+# ---------- Phase 4: reliability ----------
+
+def test_free_mode_blocks_gemini_at_the_api_call_itself(monkeypatch):
+    """Even if a bug in an agent called Gemini directly, Free mode refuses before any client is created."""
+    from dentai.agents import summary_agent
+    from dentai.llm import providers
+    monkeypatch.setattr(providers, "_gemini_client", None)
+
+    def rogue(message, state, llm, **k):
+        return {"reply": providers.call_gemini("gemini-x", "hi")[0], "model": "x"}
+    monkeypatch.setattr(chat_agent, "reply", rogue)
+    monkeypatch.setattr(summary_agent, "summarize", lambda state, llm: providers.call_gemini("gemini-x", "hi")[0])
+    bot = _free_bot()
+    for action in (lambda: bot.chat("hello"), bot.summary):
+        with pytest.raises(providers.GeminiBlocked):
+            action()
+    assert providers._gemini_client is None and providers._gemini_blocked.get() is False   # block ends with the request
+
+
+def test_free_mode_never_reaches_gemini_when_ollama_fails(monkeypatch):
+    from dentai import config
+    from dentai.llm import providers, router
+    monkeypatch.setattr(config, "MOCK", False)
+    monkeypatch.setattr(providers, "ollama_available", lambda *a: True)
+    paid, local = [], []
+    monkeypatch.setattr(providers, "call_gemini", lambda *a, **k: paid.append(a) or ("paid", 1, 1))
+
+    def stuck(*a, **k):
+        local.append(a)
+        raise TimeoutError("the local model took too long")
+    monkeypatch.setattr(providers, "call_ollama", stuck)
+    router._UNAVAILABLE.clear()
+    out = _free_bot().chat("Do you offer parking for bikes and scooters?")
+    assert out["reply"] and paid == []
+    assert len(local) == 1                # the stuck model is skipped for a moment, not waited for at every step
+    router._UNAVAILABLE.clear()
+
+
+def test_api_uses_free_mode_unless_gemini_is_asked_for(monkeypatch):
+    pytest.importorskip("httpx")        # needed by FastAPI's test client only
+    from fastapi.testclient import TestClient
+    import api.main as api
+    modes, real = [], Receptionist.chat
+
+    def chat(self, message, on_event=None):
+        modes.append(self.llm.local_only)
+        return real(self, message, on_event)
+    monkeypatch.setattr(Receptionist, "chat", chat)
+    api.SESSIONS.clear()
+    client = TestClient(api.app)
+    first = client.post("/chat", json={"message": "Hello"}).json()
+    again = client.post("/chat", json={"message": "thanks", "session_id": first["session_id"]}).json()
+    paid = client.post("/chat", json={"message": "Hello", "free_mode": False}).json()
+    assert modes == [True, True, False] and (first["mode"], paid["mode"]) == ("free", "gemini")
+    assert again["session_id"] == first["session_id"] and first["request_id"] != again["request_id"]
+    assert client.get("/health").json()["default_mode"] == "free"
+    assert client.get("/summary/" + first["session_id"]).json()["mode"] == "free"
+    assert client.get("/summary/unknown").status_code == 404
+    api.SESSIONS[first["session_id"]].used -= api.SESSION_IDLE_S + 1
+    client.post("/chat", json={"message": "Hello"})
+    assert first["session_id"] not in api.SESSIONS                # idle sessions are removed
+    api.SESSIONS.clear()
+
+
+def test_total_and_connection_time_limits(monkeypatch):
+    from dentai import config
+    from dentai.llm import providers
+    sent = {}
+
+    def post(url, json=None, timeout=None, **k):
+        sent["timeout"] = timeout
+        return _FakeOllama([{"response": "a"}] * 5)
+    monkeypatch.setattr(providers.requests, "post", post)
+    monkeypatch.setattr(config, "OLLAMA_TOTAL_TIMEOUT", -1)
+    with pytest.raises(TimeoutError):
+        providers.call_ollama("m", "p")
+    assert sent["timeout"] == (config.OLLAMA_CONNECT_TIMEOUT, config.OLLAMA_SILENCE_TIMEOUT)
+    assert not providers._slot.locked()                           # the next patient is not blocked
+
+
+def test_second_request_is_told_to_wait_then_answered(monkeypatch):
+    import threading
+    from dentai.llm import providers
+    _fake_post(monkeypatch, [{"response": "Hi."}, {"done": True, "done_reason": "stop", "eval_count": 1}], [])
+    told, result = threading.Event(), []
+    with providers._ollama_turn():
+        t = threading.Thread(target=lambda: result.append((providers.call_ollama("m", "p", on_wait=told.set)[0],
+                                                           providers.last_ollama_stats()["queue_s"])))
+        t.start()
+        assert told.wait(5) and result == [] and providers._waiting == 1
+        t.join(0.2)
+    t.join(5)
+    assert result[0][0] == "Hi." and result[0][1] >= 0.15 and providers._waiting == 0
+
+
+def test_a_request_that_waits_too_long_falls_back_without_marking_the_model_down(monkeypatch):
+    from dentai import config
+    from dentai.llm import providers, router
+    monkeypatch.setattr(config, "MOCK", False)
+    monkeypatch.setattr(config, "OLLAMA_QUEUE_TIMEOUT", 0.05)
+    monkeypatch.setattr(providers, "ollama_available", lambda *a: True)
+    router._UNAVAILABLE.clear()
+    events = []
+    with providers._ollama_turn():
+        bot = _free_bot()
+        out = bot.chat("Can you tell me a joke?", on_event=lambda *e: events.append(e))
+    assert out["reply"] and ("status", "The local model is answering another message. Yours is next in line…") in events
+    assert router._UNAVAILABLE == {} and providers._waiting == 0
+
+
+def test_warm_up_gives_way_to_a_waiting_patient(local_model, monkeypatch):
+    from dentai.llm import providers
+    calls, _ = local_model
+    monkeypatch.setattr(providers, "warm_up_ollama", lambda m: None)
+    monkeypatch.setattr(providers, "_waiting", 1)
+    providers.prime_ollama("m")
+    assert calls == []
+
+
+def test_one_retry_reuses_the_search_and_never_loops(local_model, monkeypatch):
+    from dentai import config
+    from dentai.agents import info_agent
+    calls, replies = local_model
+    monkeypatch.setattr(config, "QUERY_REWRITE", True)
+    searches, real = [], info_agent.retrieve
+    monkeypatch.setattr(info_agent, "retrieve", lambda *a: searches.append(a) or real(*a))
+    replies[:] = ['{"intent": "info", "confidence": 0.9}', "bike parking", "It costs 999 €.", "There is paid street parking."]
+    out = _free_bot().chat("Do you offer parking for bikes and scooters?")
+    assert out["reply"] == "There is paid street parking." and len(calls) == 4      # router, rewrite, draft, one retry
+    assert len(searches) == 2                                                       # rewritten + original, once
+    assert "999" in calls[-1]["prompt"] and calls[-1]["prompt"].startswith(calls[-2]["prompt"])   # start can be reused
+    assert any("Retried once with" in t for t in out["trace"])
+
+
+def test_ids_and_timings_are_logged_without_any_message_text(local_model):
+    import json
+    from dentai.llm import costs
+    bot = _free_bot()
+    a = bot.chat("Can you tell me a joke about Zanzibar?", on_event=lambda *e: None)
+    b = bot.chat("Hello")
+    assert a["session_id"] == b["session_id"] and a["request_id"] != b["request_id"]
+    calls = [json.loads(x) for x in costs.LOG_FILE.read_text().splitlines()]
+    requests = [json.loads(x) for x in costs.REQUESTS_FILE.read_text().splitlines()]
+    assert {c["request_id"] for c in calls} == {a["request_id"]} and {c["mode"] for c in calls} == {"free"}
+    assert [(r["request_id"], r["llm_calls"], r["agents"]) for r in requests] == [
+        (a["request_id"], 2, ["Router", "Chat"]), (b["request_id"], 0, ["Router", "Chat"])]
+    assert 0 <= requests[0]["first_text_s"] <= requests[0]["total_s"]     # the fake model answers in under 1 ms
+    text = costs.LOG_FILE.read_text() + costs.REQUESTS_FILE.read_text()
+    assert "Zanzibar" not in text and "short reply" not in text
+
+
+def test_gemini_retries_are_short(monkeypatch):
+    """No real client: checks the waiting time only."""
+    from types import SimpleNamespace as NS
+    from dentai.llm import providers
+    waits, tries = [], []
+
+    class Busy(Exception):
+        code = 503
+
+    def generate(**k):
+        tries.append(1)
+        raise Busy("overloaded")
+    monkeypatch.setattr(providers, "_gemini_client", NS(models=NS(generate_content=generate)))
+    monkeypatch.setattr(providers.time, "sleep", waits.append)
+    with pytest.raises(Busy):
+        providers.call_gemini("m", "p")
+    assert len(tries) == 3 and sum(waits) == 4
+
+
+def test_calendar_connections_are_closed_and_errors_roll_back():
+    import sqlite3
+    with calendar._conn() as c:
+        pass
+    with pytest.raises(sqlite3.ProgrammingError):
+        c.execute("SELECT 1")
+    with pytest.raises(ZeroDivisionError):
+        with calendar._conn() as c:
+            c.execute("INSERT INTO slots (day, start) VALUES ('2030-01-01', '09:00')")
+            1 / 0
+    with calendar._conn() as c:
+        assert c.execute("SELECT count(*) FROM slots WHERE day='2030-01-01'").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("message, reply", [
+    ("Do you do implants?", "We do not place implants. We refer patients to a partner implant clinic."),
+    ("combien coûte un implant ?", "Nous ne posons pas d'implants. Nous orientons nos patients vers une clinique partenaire spécialisée."),
+])
+def test_implants_use_the_faq_statement_not_an_invented_price(no_llm, message, reply):
+    out = Receptionist().chat(message)
+    assert out["reply"] == reply and out["citations"] == ["FAQ"] and "Evaluator" in out["agents"]

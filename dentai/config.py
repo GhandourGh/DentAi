@@ -29,6 +29,14 @@ FREE_MODEL = os.getenv("FREE_MODEL", "").strip() or LOCAL_MODEL
 FREE_TOP_K = int(os.getenv("FREE_TOP_K", "4"))
 OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")  # keep the model in memory between messages
 
+# Local model time limits (seconds). Connect: is Ollama there? Silence: longest wait without any data (it must cover
+# reading a long prompt on a busy Mac). Total: longest whole call. Queue: longest wait for DentAi's own turn.
+OLLAMA_CONNECT_TIMEOUT = 3
+OLLAMA_SILENCE_TIMEOUT = 60
+OLLAMA_TOTAL_TIMEOUT = 90
+OLLAMA_QUEUE_TIMEOUT = 60
+GEMINI_TIMEOUT = 45
+
 # Saved answers are dropped after this long. They also stop matching as soon as a clinic document, the prompt,
 # the mode (Free/Gemini) or the model changes.
 CACHE_TTL_S = int(os.getenv("CACHE_TTL_HOURS", "24")) * 3600
