@@ -5,8 +5,9 @@ from dentai.agents.booking_agent import find_treatment
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 from dentai import config, i18n
+from dentai.rag import facts
 from dentai.rag.query_rewrite import rewrite
-from dentai.rag.retriever import format_context, needs_rewrite, retrieve
+from dentai.rag.retriever import SOURCE_TITLES, format_context, needs_rewrite, retrieve
 
 IDK = ("I'm not certain about that one, and I don't want to give you the wrong information. "
        "Shall I ask the team to call you back?")
@@ -66,6 +67,17 @@ def with_topic(message: str, state: ConversationState) -> str:
         earlier = earlier[:-1]
     topic = next((x for x in map(find_treatment, reversed(earlier[-2:])) if x), None)   # only recent questions
     return f"{message} ({topic})" if topic else message
+
+
+def answer_fact(message: str, state: ConversationState) -> dict | None:
+    """An exact clinic fact read from the documents (no model, no search), in the same format as answer(); or None."""
+    fact = facts.find(message, state)
+    if not fact:
+        return None
+    sources = [{"text": text, "source": name, "title": SOURCE_TITLES[name], "heading": fact.kind,
+                "distance": None, "bm25": None} for name, text in fact.sources]
+    return {"reply": fact.reply, "sources": sources, "context": format_context(sources), "model": "rules",
+            "query": message, "citations": [s["title"] for s in sources], "kind": fact.kind}
 
 
 def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: bool = False,

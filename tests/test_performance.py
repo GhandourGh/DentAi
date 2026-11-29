@@ -328,3 +328,169 @@ def test_app_shows_the_message_and_then_the_reply():
     day = next(b for b in at.button if b.key and b.key.startswith("pick-"))
     day.click().run()
     assert at.session_state["messages"][-1]["choices"]["field"] == "time" and not at.exception
+
+
+# ---------- Phase 3: exact facts, shared embedding model, safer caches ----------
+
+HOURS = ("Our opening hours are: Monday, Tuesday and Thursday 09:00–19:00; Wednesday and Saturday 09:00–13:00; "
+         "Friday 09:00–18:00. We're closed on Sunday and on French public holidays. "
+         "From Monday to Friday, there are no appointments between 13:00 and 14:00.")
+
+
+@pytest.mark.parametrize("message, reply, source", [
+    ("What are your opening hours?", HOURS, "Opening hours"),
+    ("Are you open on Sunday?", "No, we're closed on Sundays.", "Opening hours"),
+    ("are you open on Wednesday", "Yes, on Wednesdays we're open 09:00–13:00, except on French public holidays.", "Opening hours"),
+    ("vous êtes ouverts le samedi ?", "Oui, le samedi, nous sommes ouverts de 09:00 à 13:00, sauf les jours fériés.", "Opening hours"),
+    ("Where are you located?", "We're at 12 Rue des Sourires, 75011 Paris. The nearest metro is Parmentier (line 3).", "About us"),
+    ("What's your phone number?", "You can call us on +33 1 23 45 67 89.", "About us"),
+    ("What is your email address?", "You can email us at hello@dentai-clinic.example.", "About us"),
+    ("How much is a teeth cleaning?", "A cleaning (scale and polish) costs 60 €.", "Price list"),
+    ("How much is a root canal and is it covered?",
+     "A root canal costs 250 € for a front tooth or 450 € for a molar. Social security reimburses 70% of the official base "
+     "rate, which is not the same as 70% of our price. Your mutuelle may cover the rest.", "Price list"),
+    ("combien coûte un détartrage ?", "Un détartrage coûte 60 €.", "Price list"),
+    ("how much do clear aligners cost", "Clear aligner treatment costs from 3 500 €.", "Price list"),
+    ("is whitening covered?", "Social security doesn't reimburse it.", "Price list"),
+])
+def test_exact_facts_need_no_model_and_are_checked(no_llm, message, reply, source):
+    out = Receptionist().chat(message)
+    assert out["reply"] == reply and out["citations"] == [source]
+    assert out["agents"] == ["Router", "Info", "Evaluator"]
+
+
+def test_cover_follow_up_uses_the_previous_price_question_only(no_llm):
+    bot = Receptionist()
+    bot.chat("How much is a crown?")
+    out = bot.chat("and is it covered?")
+    assert "partly reimbursed" in out["reply"] and out["citations"] == ["Price list"]
+    from dentai.rag import facts
+    state = ConversationState(history=[Turn("patient", "do you have parking?"), Turn("patient", "and is it covered?")])
+    assert facts.find("and is it covered?", state) is None
+
+
+@pytest.mark.parametrize("message", [
+    "how much is a crown for my son", "are you open? it won't stop", "how much is it to put a tooth back in",
+    "how much is a cleaning and a filling", "how much are braces", "how much is an implant", "combien coûte un implant ?",
+    "are you open today", "are you open on Monday 25 December", "are you open late", "why is a crown so expensive",
+    "my lip is numb", "what's your phone number, my lip is numb", "my mouth feels numb, what number do I call",
+    "how much is a crown, my tooth broke", "where are you", "is my insurance ok", "wat does it cost to get my teef cleand",
+])
+def test_unclear_or_medical_questions_are_not_answered_as_facts(message):
+    from dentai.rag import facts
+    if message == "where are you":                       # a complete address question: allowed
+        assert facts.find(message, ConversationState()).kind == "address"
+    else:
+        assert facts.find(message, ConversationState()) is None, message
+    assert facts.find("What are your opening hours?", ConversationState(urgency="urgent")) is None
+
+
+def test_facts_follow_the_documents_and_give_up_when_they_change(tmp_path, monkeypatch):
+    """The documents are the only source: a new price is used at once; a missing row or odd value means RAG."""
+    import shutil
+    from dentai import config
+    from dentai.rag import facts
+    shutil.copytree(config.CORPUS_DIR, tmp_path / "corpus")
+    monkeypatch.setattr(config, "CORPUS_DIR", tmp_path / "corpus")
+    monkeypatch.setattr(facts, "_docs", {})
+    doc = tmp_path / "corpus" / facts.PRICE_DOC
+    original, before = doc.read_text(encoding="utf-8"), facts.corpus_version()
+
+    def ask(text, question="how much is a crown?"):
+        doc.write_text(text, encoding="utf-8")
+        facts._docs.clear()
+        return facts.find(question, ConversationState())
+    assert "850 €" in ask(original.replace("| Ceramic crown | 800 €", "| Ceramic crown | 850 €")).reply
+    assert facts.corpus_version() != before
+    assert ask(original.replace("| Ceramic crown |", "| Porcelain crown |")) is None
+    assert ask(original.replace("| 800 € |", "| ask us |")) is None
+    assert ask(original.replace("Partly reimbursed by", "Sometimes reimbursed by"), "is a crown covered?") is None
+    hours = tmp_path / "corpus" / facts.HOURS_DOC
+    hours.write_text(hours.read_text(encoding="utf-8").replace("| Sunday | Closed |", ""), encoding="utf-8")
+    facts._docs.clear()
+    assert facts.find("What are your opening hours?", ConversationState()) is None
+
+
+def test_every_fact_passes_the_evaluator_and_matches_the_booking_hours():
+    from dentai.agents import evaluator_agent, info_agent
+    from dentai.rag import facts
+    questions = ["what are your opening hours", "quels sont vos horaires", "where are you located", "quelle est votre adresse",
+                 "what is your phone number"] + [f"how much is a {n} and is it covered" for n in facts.NAMES]
+    questions += [f"combien coûte un {n} et est-ce remboursé" for n in facts.NAMES]
+    questions += [f"are you open on {d}" for d in facts.DAYS]
+    for q in questions:
+        out = info_agent.answer_fact(q, ConversationState())
+        assert out and evaluator_agent.check_fact(out["reply"], out["context"])["passed"], q
+    for i, hours in enumerate(facts.hours_table().values()):
+        assert (schedule.HOURS[i] is None) == (hours == "Closed")
+        assert hours == "Closed" or tuple(hours.split("–")) == schedule.HOURS[i]
+    assert tuple(facts._line(facts.HOURS_DOC, facts.LUNCH).groups()) == schedule.LUNCH
+
+
+def test_a_fact_that_fails_its_check_is_never_shown(monkeypatch):
+    from dentai.agents import info_agent
+    from dentai.rag import facts
+    real = info_agent.answer_fact
+    monkeypatch.setattr(info_agent, "answer_fact",
+                        lambda m, s: {**real(m, s), "reply": "A crown costs 123 €."})
+    out = Receptionist().chat("How much is a crown?")
+    assert "123" not in out["reply"] and facts.find("How much is a crown?", ConversationState())
+
+
+def test_embedding_model_is_loaded_once_and_vectors_are_unchanged(monkeypatch):
+    from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
+    from dentai.rag import embedding, retriever
+    text = "How much is a crown?"
+    assert embedding.embed(text) == pytest.approx([float(x) for x in DefaultEmbeddingFunction()([text])[0]], abs=1e-6)
+    made, real = [], embedding.ONNXMiniLM_L6_V2
+
+    def build():
+        made.append(1)
+        return real()
+    monkeypatch.setattr(embedding, "ONNXMiniLM_L6_V2", build)
+    embedding._model.cache_clear()
+    embedding.embed.cache_clear()
+    for q in ("parking", "late policy", "x-ray price", "parking"):
+        retriever.retrieve(q)
+    assert len(made) == 1
+
+
+def test_saved_answers_are_separate_per_mode_version_and_expire(monkeypatch):
+    import time
+    from dentai import config
+    from dentai.llm import semantic_cache as sc
+    sc.store("Do you treat dental anxiety?", "Yes.", "free:qwen")
+    assert sc.lookup("Do you treat dental anxiety?", "free:qwen")["answer"] == "Yes."
+    assert sc.lookup("Do you treat dental anxiety?", "gemini:x") is None
+    sc.store("Do you treat dental anxiety?", "Yes, we do.", "free:qwen")
+    assert sc._col().count() == 1                                    # stable id: replaced, not duplicated
+    with monkeypatch.context() as m:
+        m.setattr(sc, "version", lambda: "new-documents")
+        assert sc.lookup("Do you treat dental anxiety?", "free:qwen") is None
+    with monkeypatch.context() as m:
+        m.setattr(time, "time", lambda now=time.time(): now + config.CACHE_TTL_S + 60)
+        assert sc.lookup("Do you treat dental anxiety?", "free:qwen") is None
+        sc.store("Is there a lift?", "Yes.", "free:qwen")
+    assert [m["answer"] for m in sc._col().get()["metadatas"]] == ["Yes."]   # the expired answer was deleted
+    sc.store_later("Do you speak Arabic?", "Yes.", "free:qwen")
+    sc.flush()
+    assert sc.lookup("Do you speak Arabic?", "free:qwen")
+    sc.clear()
+    assert sc._col().count() == 0
+
+
+def test_exact_prompt_cache_is_separate_per_mode_and_expires(monkeypatch):
+    import time
+    from dentai import config
+    from dentai.llm import cache
+    cache.put("m", "prompt", "answer", "free:qwen")
+    assert cache.get("m", "prompt", "free:qwen") == "answer" and cache.get("m", "prompt", "gemini:x") is None
+    monkeypatch.setattr(time, "time", lambda now=time.time(): now + config.CACHE_TTL_S + 60)
+    assert cache.get("m", "prompt", "free:qwen") is None
+
+
+def test_modes_have_different_scopes(monkeypatch):
+    from dentai import config
+    monkeypatch.setattr(config, "MOCK", False)
+    free, paid = LLMRouter(local_only=True), LLMRouter()
+    assert free.scope.startswith("free:") and paid.scope.startswith("gemini:")

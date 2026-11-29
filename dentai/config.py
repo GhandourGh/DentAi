@@ -29,6 +29,10 @@ FREE_MODEL = os.getenv("FREE_MODEL", "").strip() or LOCAL_MODEL
 FREE_TOP_K = int(os.getenv("FREE_TOP_K", "4"))
 OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")  # keep the model in memory between messages
 
+# Saved answers are dropped after this long. They also stop matching as soon as a clinic document, the prompt,
+# the mode (Free/Gemini) or the model changes.
+CACHE_TTL_S = int(os.getenv("CACHE_TTL_HOURS", "24")) * 3600
+
 # Longest reply per task for the local model, in tokens: about 2-3 times the longest seen in the latency audit,
 # so it only stops runaway answers. Not applied to Gemini, whose limit would also count hidden thinking tokens.
 MAX_TOKENS = {"intent": 40, "rewrite": 40, "booking": 120, "chat": 120, "info": 220, "evaluate": 120,

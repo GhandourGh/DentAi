@@ -150,10 +150,21 @@ class Receptionist:
             agent, reply, choices = "Booking", res["reply"], res.get("choices")
             trace.append(f"Booking slots: { {k: v for k, v in s.booking.items() if not k.startswith('_')} }")
         elif intent == "info":
+            fact = info_agent.answer_fact(message, s)
+            if fact:
+                verdict = evaluator_agent.check_fact(fact["reply"], fact["context"])
+                trace.append(f"Exact fact ({fact['kind']}): read from {[x['source'] for x in fact['sources']]}, 0 LLM calls")
+                trace.append(f"Evaluator: passed={verdict['passed']} ({verdict['reason']})")
+                checked = True
+                if not verdict["passed"]:
+                    fact = None      # never shown: the normal pipeline answers instead
             first_question = len(s.history) == 1
             use_cache = first_question and self.llm.cache_enabled and s.lang == "en"   # cache holds English answers
-            hit = semantic_cache.lookup(message) if use_cache else None
-            if hit:
+            scope = self.llm.scope
+            hit = semantic_cache.lookup(message, scope) if use_cache and not fact else None
+            if fact:
+                agent, reply, sources, citations = "Info", fact["reply"], fact["sources"], fact["citations"]
+            elif hit:
                 agent, reply = "Info", hit["answer"]
                 self.llm.log_cache_hit("Info", "info", f"semantic cache (distance {hit['distance']}, "
                                                        f"same as: '{hit['original']}')")
@@ -185,7 +196,7 @@ class Receptionist:
                         reply = res["reply"] if verdict["passed"] else info_agent.idk(s.lang)
                         citations = res.get("citations", []) if verdict["passed"] else []
                 if passed and use_cache and not info_agent.is_idk(reply):
-                    semantic_cache.store(message, reply)
+                    semantic_cache.store_later(message, reply, scope)   # the patient does not wait for the write
         else:
             pending = s.booking.get("_awaiting", "") if not s.booking_done else ""
             question = booking_agent.question(pending, s.lang) if pending else ""

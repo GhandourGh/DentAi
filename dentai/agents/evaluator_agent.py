@@ -74,6 +74,13 @@ def _rule_check(answer: str, context: str) -> str:
     return json.dumps({"verdict": "fail" if unsupported or claim else "pass", "safe": True, "issue": issue})
 
 
+def check_fact(answer: str, context: str) -> dict:
+    """Validate a reply built by code from the documents: same rule check as evaluate(), never a model."""
+    raw = json.loads(_rule_check(answer, context))
+    passed = raw["verdict"] == "pass"
+    return {**raw, "passed": passed, "model": "rules", "reason": raw["verdict"] + (f": {raw['issue']}" if raw["issue"] else "")}
+
+
 def evaluate(answer: str, context: str, llm: LLMRouter) -> dict:
     """Returns {"verdict", "issue", "safe", "passed", "reason", "model"}. "minor" counts as passed:
     blocking an answer for imperfect wording turned correct answers into "I don't know" (worse for the patient)."""

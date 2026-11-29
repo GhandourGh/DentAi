@@ -13,6 +13,7 @@ from functools import lru_cache
 import chromadb
 
 from dentai import config
+from dentai.rag.embedding import embed
 
 SOURCE_TITLES = {
     "01_clinic_info.md": "About us", "02_opening_hours.md": "Opening hours", "03_price_list.md": "Price list",
@@ -81,7 +82,7 @@ def retrieve(query: str, k: int = config.TOP_K, mode: str | None = None) -> list
     """Top-k chunks: [{text, source, title, heading, distance, bm25}]. Irrelevant ones are dropped."""
     mode = mode or config.RETRIEVAL_MODE
     col = _collection()
-    res = col.query(query_texts=[query], n_results=min(10, col.count()))
+    res = col.query(query_embeddings=[list(embed(query))], n_results=min(10, col.count()))
     vec = {i: (doc, meta, dist) for i, doc, meta, dist in
            zip(res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0])}
     vec_rank = list(vec)

@@ -6,6 +6,7 @@ from dentai.agents import schedule
 from dentai.agents.booking_agent import CANCEL_EXACT, find_treatment, is_full_name, parse_pending
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
+from dentai.rag import facts
 
 INTENTS = ["info", "booking", "emergency", "other"]
 _ST = (r"(?:hi|hey|hello|hello there|good (?:morning|afternoon|evening|night)|bonjour|bonsoir|salut|thanks?|thank you|"
@@ -174,6 +175,8 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     if state.booking.get("reference") and re.search(r"(?i)\bmy name is\b|\bje m'appelle\b", message):
         return {"intent": "booking", "by": "booking context rule", "model": "-"}
 
+    if facts.find(message, state):
+        return {"intent": "info", "by": "exact-fact rule", "model": "-"}
     sure = sure_intent(message, state)
     if sure:
         return {"intent": sure, "by": "clear-case rule", "model": "-"}

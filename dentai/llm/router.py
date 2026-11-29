@@ -61,6 +61,13 @@ class LLMRouter:
     # on_event("status", text) / on_event("text", reply so far): set by the orchestrator for the current message
     on_event: Callable[[str, str], None] | None = field(default=None, repr=False)
 
+    @property
+    def scope(self) -> str:
+        """Mode and models. Saved answers are only reused in the same scope: never a Free-mode answer in Gemini mode."""
+        if config.MOCK:
+            return "mock"
+        return f"free:{config.FREE_MODEL}" if self.local_only else f"gemini:{config.CHEAP_MODEL}+{config.STRONG_MODEL}:{self.strategy}"
+
     def emit(self, kind: str, value: str) -> None:
         if self.on_event:
             self.on_event(kind, value)
@@ -104,7 +111,7 @@ class LLMRouter:
         full_prompt = f"{system}\n---\n{prompt}"
 
         if use_cache and tier != "mock":
-            hit = cache.get(model, full_prompt)
+            hit = cache.get(model, full_prompt, self.scope)
             if hit is not None:
                 return self._record(agent, task, model, tier, full_prompt, hit, True, 0.0, reason + " (cache hit)")
 
@@ -140,7 +147,7 @@ class LLMRouter:
                 print(f"[DentAi] {self.last_error}")  # visible in the terminal running streamlit
                 continue
             if use_cache and t != "mock":
-                cache.put(model, full_prompt, guardrails.mask_pii(text))
+                cache.put(model, full_prompt, guardrails.mask_pii(text), self.scope)
             note = reason if t == tier else f"{reason} -> fell back to {t} ({str(last_err)[:120]})"
             rec = self._record(agent, task, model, t, full_prompt, text, False, time.time() - t0, note, tin, tout)
             return rec

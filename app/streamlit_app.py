@@ -199,7 +199,9 @@ with info_col:
         if last.get("sources"):
             with st.expander(f"Retrieved documents ({len(last['sources'])})"):
                 for h in last["sources"]:
-                    st.markdown(f"**{h['title']}** (`{h['source']}`) · vector distance {h['distance']} · BM25 {h['bm25']}")
+                    how = ("exact record" if h["distance"] is None and h["bm25"] is None
+                           else f"vector distance {h['distance']} · BM25 {h['bm25']}")
+                    st.markdown(f"**{h['title']}** (`{h['source']}`) · {how}")
                     st.text(h["text"][:400])
     else:
         st.caption("Send a message to see routing, retrieval and evaluation here.")
