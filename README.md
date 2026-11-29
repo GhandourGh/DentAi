@@ -151,20 +151,22 @@ streamlit run app/streamlit_app.py
 
 The app starts in **Free mode** (sidebar switch): everything runs on the local Ollama model set in `LOCAL_MODEL`, or on
 offline rules if Ollama is not available, and no Gemini call is made. Turn it off to use paid Gemini with routing.
-It makes fewer model calls: rules route a new question or booking request only when every word is on a safe list, or a
+See `reports/performance-optimization.md` for the latest speed work (a partial benchmark: 3 old/new pairs). Exact clinic
+facts, booking clicks, clear cancellations and plain greetings need no model call. The figures below are from an earlier
+version. It makes fewer model calls: rules route a new question or booking request only when every word is on a safe list, or a
 capitalised full name when the booking agent has asked for one; everything else still goes to the model. Query
 rewriting runs only for French or words the documents do not use. The model stays loaded for 30 minutes.
 On an M1 with 16 GB, `qwen2.5:7b` went from a median of 11.9 s to 8.8 s on 15 practice chats (one run each, so
 treat it as a rough figure). `llama3.2` was faster (4.6 s) but told urgent, non-life-threatening patients to call 15/112
 and sent a payment question to booking, so 7b stays the default. To change the model, set `FREE_MODEL` in `.env`.
 Reproduce with `python scripts/free_mode_bench.py --model MODEL` (local only, about 2-4 minutes).
-Free mode applies to the Streamlit app only: `scripts/demo.py`, `eval/run_eval.py`, `scripts/check_key.py` and the
-API still use Gemini when a key is set.
+The API also defaults to Free mode (send `"free_mode": false` to use Gemini). `scripts/demo.py`, `eval/run_eval.py` and
+`scripts/check_key.py` still use Gemini when a key is set.
 
 Without a key the app runs in mock mode (rules only, no LLM) so the pipeline can be tested offline.
 
 ```bash
-pytest -q                                  # 63 offline tests
+pytest -q                                  # 154 offline tests
 python scripts/demo.py                     # 4 demo scenarios with costs
 python eval/run_eval.py                    # see eval/README.md
 uvicorn api.main:app --reload              # REST API: /health, /chat, /summary/{id}
