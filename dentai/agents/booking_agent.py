@@ -94,6 +94,13 @@ def _alternatives(d, around=None, lang: str = "en", pref: str = "") -> str:
         if pref:
             p = {"morning": "matin", "afternoon": "après-midi", "evening": "soir"}.get(pref, pref) if lang == "fr" else pref
             return i18n.t("free_times_pref", lang, pref=p, day=i18n.day(d, lang), slots=i18n.join(same_day, lang))
+        every = calendar.check_availability(d, limit=100)
+        if len(every) > len(same_day):
+            # The UI shows a button for EVERY free time, so the text must not suggest only 4 exist
+            return i18n.t("free_times_many", lang, day=i18n.day(d, lang), n=len(every), first=every[0],
+                          last=every[-1], slots=i18n.join(same_day, lang),
+                          which=("Les plus proches" if around else "Les premiers") if lang == "fr"
+                          else ("closest" if around else "earliest"))
         return i18n.t("free_times", lang, day=i18n.day(d, lang), slots=i18n.join(same_day, lang))
     days = calendar.next_free_days(d)
     opts = "; ".join(f"{i18n.day(x, lang)} : {i18n.join(sl, lang)}" for x, sl in days)

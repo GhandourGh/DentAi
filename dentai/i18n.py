@@ -50,6 +50,8 @@ TEXT = {
     "noted_time": {"en": "Noted, {time}.", "fr": "C'est noté pour {time}."},
     "free_times": {"en": "On {day} I have {slots} free. Which one suits you?",
                    "fr": "Le {day}, j'ai {slots} de libre. Lequel vous convient ?"},
+    "free_times_many": {"en": "On {day} I have {n} free times, from {first} to {last}. The {which} are {slots}, or pick any time below.",
+                        "fr": "Le {day}, j'ai {n} créneaux libres, de {first} à {last}. {which} : {slots}, ou choisissez un horaire ci-dessous."},
     "free_times_pref": {"en": "In the {pref} on {day} I have {slots}. Which one suits you?",
                         "fr": "Le {day} {pref}, j'ai {slots}. Lequel vous convient ?"},
     "day_full": {"en": "{day} is fully booked, I'm afraid. The next free slots are {opts}. Would one of those work?",

@@ -745,3 +745,16 @@ def test_running_late_gets_the_fixed_policy_reply():
         assert not is_running_late(msg, ConversationState()), msg
     assert not is_running_late("I'm running late", ConversationState(urgency="urgent"))
     assert Receptionist().chat("I'll be late, my face is swollen")["agent"] == "Triage"
+
+
+def test_time_question_text_matches_the_time_buttons():
+    """Seen in the React UI: the text said "I have 10:00, 11:00, 11:30 or 12:00 free" above 11 buttons."""
+    from datetime import date, timedelta
+    from dentai.agents import booking_agent
+    from dentai.tools import calendar
+    d = date.today() + timedelta(days=1)
+    while not booking_agent.schedule.HOURS[d.weekday()] or len(calendar.check_availability(d, limit=100)) <= 4:
+        d += timedelta(days=1)
+    every = calendar.check_availability(d, limit=100)
+    text = booking_agent._alternatives(d)
+    assert str(len(every)) in text and every[0] in text and every[-1] in text
