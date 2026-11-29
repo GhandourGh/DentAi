@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { UI } from '../src/lib/i18n.js';
 import { buildPlan, createStore } from '../src/live/store.js';
 
 const reply = (over = {}) => ({ reply: 'Hello.', agent: 'Chat', agents: ['Router', 'Chat'], intent: 'other', trace: [], calls: [], sources: [], citations: [], choices: null, elapsed_ms: 2, ...over });
@@ -40,4 +41,9 @@ test('an exact fact has no search score and is not called a cache miss', () => {
   assert.equal(plan.retrieval[0].score, null);
   assert.equal(plan.cache.status, 'bypass');
   assert.deepEqual(plan.steps.map((s) => s.agent), ['router', 'info', 'evaluator']);
+});
+
+test('the urgent card gives the same closed-clinic advice as the triage script', () => {
+  assert.equal(UI.en.urgentSteps[2], 'If the clinic is closed, call SOS Dentaire on 01 43 37 51 00.');
+  assert.equal(UI.fr.urgentSteps[2], 'Si le cabinet est fermé, appelez SOS Dentaire au 01 43 37 51 00.');
 });
