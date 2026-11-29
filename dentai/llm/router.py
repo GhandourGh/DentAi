@@ -58,6 +58,12 @@ class LLMRouter:
     strategy: str = "routed"
     cache_enabled: bool = True
     local_only: bool = False      # free mode: Ollama or offline rules only, never a paid Gemini call
+    # on_event("status", text) / on_event("text", reply so far): set by the orchestrator for the current message
+    on_event: Callable[[str, str], None] | None = field(default=None, repr=False)
+
+    def emit(self, kind: str, value: str) -> None:
+        if self.on_event:
+            self.on_event(kind, value)
 
     def choose(self, task: str, escalate: bool = False) -> tuple[str, str, str]:
         """Return (tier, model_name, reason)."""
@@ -90,7 +96,9 @@ class LLMRouter:
         use_cache: bool = True,
         temperature: float = 0.2,
         allow_local: bool = True,
+        stream: bool = False,
     ) -> LLMResult:
+        """stream=True shows the local model's text as it is written, BEFORE any check: conversational replies only."""
         tier, model, reason = self.choose(task, escalate)
         use_cache = use_cache and self.cache_enabled
         full_prompt = f"{system}\n---\n{prompt}"
@@ -117,7 +125,9 @@ class LLMRouter:
                     model = config.FREE_MODEL if self.local_only else config.LOCAL_MODEL
                     if not allow_local or not providers.ollama_available(model):
                         continue
-                    text, tin, tout = providers.call_ollama(model, prompt, system, json_mode, temperature)
+                    text, tin, tout = providers.call_ollama(
+                        model, prompt, system, json_mode, temperature, max_tokens=config.MAX_TOKENS.get(task),
+                        on_text=(lambda text: self.emit("text", text)) if stream and self.on_event else None)
                 else:
                     model = config.STRONG_MODEL if t == "strong" else config.CHEAP_MODEL
                     if _is_down(model):

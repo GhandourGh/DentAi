@@ -29,6 +29,11 @@ FREE_MODEL = os.getenv("FREE_MODEL", "").strip() or LOCAL_MODEL
 FREE_TOP_K = int(os.getenv("FREE_TOP_K", "4"))
 OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")  # keep the model in memory between messages
 
+# Longest reply per task for the local model, in tokens: about 2-3 times the longest seen in the latency audit,
+# so it only stops runaway answers. Not applied to Gemini, whose limit would also count hidden thinking tokens.
+MAX_TOKENS = {"intent": 40, "rewrite": 40, "booking": 120, "chat": 120, "info": 220, "evaluate": 120,
+              "triage": 400, "summary": 300}
+
 # Mock mode = no API calls at all. Turned on automatically when there is no key.
 MOCK = os.getenv("DENTAI_MOCK", "0") == "1" or not GOOGLE_API_KEY
 

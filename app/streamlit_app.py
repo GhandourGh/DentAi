@@ -1,5 +1,8 @@
 """DentAi chat UI.   Run:  streamlit run app/streamlit_app.py"""
+import queue
 import sys
+import threading
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -7,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from dentai import config  # noqa: E402
+from dentai import config, i18n  # noqa: E402
 from dentai.llm import cache, semantic_cache  # noqa: E402
 from dentai.orchestrator import GREETING, Receptionist  # noqa: E402
 
@@ -17,6 +20,53 @@ if "bot" not in st.session_state:
     st.session_state.bot = Receptionist()
     st.session_state.messages = [{"role": "assistant", "content": GREETING, "meta": None}]
 bot: Receptionist = st.session_state.bot
+busy = "job" in st.session_state   # a reply is being prepared: controls that would change the conversation wait
+
+
+def start_job(prompt: str) -> None:
+    """Show the patient's message now and answer it in a worker thread. The thread only fills a queue; this
+    script reads it, so Streamlit can redraw (or rerun) without losing or repeating the reply."""
+    events: queue.Queue = queue.Queue()
+
+    def work(bot: Receptionist) -> None:
+        try:
+            events.put(("done", bot.chat(prompt, on_event=lambda kind, value: events.put((kind, value)))))
+        except Exception as e:  # noqa: BLE001 - the patient must always get a reply
+            print(f"[DentAi] {type(e).__name__}: {str(e)[:200]}")
+            events.put(("error", i18n.ERROR[bot.state.lang]))
+
+    st.session_state.messages.append({"role": "user", "content": prompt, "meta": None})
+    st.session_state.job = {"events": events, "started": time.time(), "status": "", "text": ""}
+    threading.Thread(target=work, args=(bot,), daemon=True).start()
+    st.rerun()
+
+
+def follow_job(area) -> None:
+    """Show progress, then streamed text, until the reply is ready."""
+    job = st.session_state.job
+    while True:
+        try:
+            kind, value = job["events"].get(timeout=0.2)
+        except queue.Empty:
+            kind, value = "", None
+        if kind in ("status", "text"):
+            job[kind] = value
+        elif kind in ("done", "error"):
+            break
+        if job["text"]:
+            area.markdown(job["text"] + " ▌")
+        else:
+            area.markdown(f"*{job['status'] or '…'}* ({time.time() - job['started']:.0f}s)")
+    if kind == "done":
+        out = value
+        meta = f"Agent: {out['agent']}" + (f" · intent: {out.get('intent')}" if out.get("intent") else "")
+        reply = {"role": "assistant", "content": out["reply"], "meta": meta, "trace": out["trace"],
+                 "sources": out.get("sources", []), "choices": out.get("choices"), "citations": out.get("citations")}
+    else:
+        reply = {"role": "assistant", "content": value, "meta": None}
+    st.session_state.messages.append(reply)
+    del st.session_state.job
+    st.rerun()
 
 # One-click demo messages, grouped by what each one shows (order = suggested demo order)
 DEMO_MESSAGES = {
@@ -44,11 +94,9 @@ DEMO_MESSAGES = {
 
 @st.cache_resource(show_spinner=False)
 def warm_up_once(model: str) -> bool:
-    """Load the local model in the background when the app starts, so the first reply is not slower."""
-    import threading
-
-    from dentai.llm.providers import warm_up_ollama
-    threading.Thread(target=warm_up_ollama, args=(model,), daemon=True).start()
+    """Load the local model and its fixed prompt starts in the background when the app starts."""
+    from dentai.llm.providers import prime_ollama
+    threading.Thread(target=prime_ollama, args=(model,), daemon=True).start()
     return True
 
 
@@ -57,10 +105,11 @@ with st.sidebar:
     st.title("🦷 DentAi")
     st.caption("AI receptionist · DentAi Dental Clinic")
     # ON by default so practice chats never spend credit; LLMRouter enforces it (see local_only).
-    free_mode = st.toggle("Free mode (local model, $0)", value=True, key="free_mode",
+    free_mode = st.toggle("Free mode (local model, $0)", value=True, key="free_mode", disabled=busy,
                           help="ON: everything runs on Ollama on this computer, no Gemini calls. Slower. "
                                "OFF: uses paid Gemini with routing, for the real demo.")
-    bot.llm.local_only = free_mode
+    if not busy:      # never switch mode in the middle of a reply
+        bot.llm.local_only = free_mode
     from dentai.llm.providers import ollama_available
     local_model = config.FREE_MODEL if free_mode else config.LOCAL_MODEL
     local_up = ollama_available(local_model)
@@ -85,13 +134,13 @@ with st.sidebar:
     c2.metric("Cache hits", sum(r.cached for r in log))
     st.metric("Estimated cost (paid tier)", f"${bot.total_cost():.5f}",
               help="Estimated from tokens at Gemini's paid prices. Local and offline answers cost $0.")
-    if st.button("📝 End conversation & show staff summary", use_container_width=True):
+    if st.button("📝 End conversation & show staff summary", use_container_width=True, disabled=busy):
         st.session_state.summary = bot.summary()
-    if st.button("🔄 New conversation", use_container_width=True):
+    if st.button("🔄 New conversation", use_container_width=True, disabled=busy):
         for k in ["bot", "messages", "summary"]:
             st.session_state.pop(k, None)
         st.rerun()
-    if st.button("🧹 Clear cache", use_container_width=True):
+    if st.button("🧹 Clear cache", use_container_width=True, disabled=busy):
         cache.clear()
         semantic_cache.clear()
     st.divider()
@@ -100,7 +149,7 @@ with st.sidebar:
     for group, msgs in DEMO_MESSAGES.items():
         with st.expander(group, expanded=group.startswith("❓")):
             for i, msg in enumerate(msgs):
-                if st.button(msg, key=f"demo-{group}-{i}", use_container_width=True):
+                if st.button(msg, key=f"demo-{group}-{i}", use_container_width=True, disabled=busy):
                     st.session_state.queued = msg
     st.divider()
     st.caption("You are talking to an AI. You can ask for a human at any time.")
@@ -132,17 +181,14 @@ with chat_col:
                               use_container_width=True):
                     picked = opt["value"]
 
-    typed = st.chat_input("Type your message…")
+    reply_area = None
+    if busy:
+        with st.chat_message("assistant", avatar="🦷"):
+            reply_area = st.empty()
+    typed = st.chat_input("Type your message…", disabled=busy)
     prompt = picked or typed or st.session_state.pop("queued", None)
-    if prompt:
-        st.session_state.messages.append({"role": "user", "content": prompt, "meta": None})
-        with st.spinner("Thinking…"):
-            out = bot.chat(prompt)
-        meta = f"Agent: {out['agent']}" + (f" · intent: {out.get('intent')}" if out.get("intent") else "")
-        st.session_state.messages.append({"role": "assistant", "content": out["reply"], "meta": meta,
-                                          "trace": out["trace"], "sources": out.get("sources", []),
-                                          "choices": out.get("choices"), "citations": out.get("citations")})
-        st.rerun()
+    if prompt and not busy:
+        start_job(prompt)
 
 with info_col:
     last = next((m for m in reversed(st.session_state.messages) if m.get("trace")), None)
@@ -169,3 +215,7 @@ with info_col:
     if st.session_state.get("summary"):
         st.subheader("📋 Staff summary")
         st.markdown(st.session_state.summary)
+
+# Last, so the whole page (with the patient's message) is already visible while the reply is prepared
+if busy and reply_area is not None:
+    follow_job(reply_area)

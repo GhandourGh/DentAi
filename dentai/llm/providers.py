@@ -1,5 +1,8 @@
 """The actual model calls: Gemini (cloud), Ollama (local Llama) and Mock (offline)."""
+import json
+import re
 import time
+from typing import Callable
 
 import requests
 
@@ -42,15 +45,57 @@ def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = Fal
 
 
 def call_ollama(model: str, prompt: str, system: str = "", json_mode: bool = False,
-                temperature: float = 0.2) -> tuple[str, int, int]:
-    body = {"model": model, "prompt": prompt, "system": system, "stream": False, "keep_alive": config.OLLAMA_KEEP_ALIVE,
-            "options": {"temperature": temperature}}
+                temperature: float = 0.2, max_tokens: int | None = None,
+                on_text: Callable[[str], None] | None = None) -> tuple[str, int, int]:
+    """on_text(text so far) is called for every new piece of text: only pass it when unchecked text may be shown."""
+    body = {"model": model, "prompt": prompt, "system": system, "stream": True, "keep_alive": config.OLLAMA_KEEP_ALIVE,
+            "options": {"temperature": temperature, **({"num_predict": max_tokens} if max_tokens else {})}}
     if json_mode:
         body["format"] = "json"
-    r = requests.post(f"{config.OLLAMA_URL}/api/generate", json=body, timeout=120)
-    r.raise_for_status()
-    data = r.json()
-    return data["response"].strip(), data.get("prompt_eval_count", 0), data.get("eval_count", 0)
+    text, end = "", None
+    with requests.post(f"{config.OLLAMA_URL}/api/generate", json=body, timeout=120, stream=True) as r:
+        r.raise_for_status()
+        for line in r.iter_lines(chunk_size=1):    # larger chunks would hold tokens back
+            if not line:
+                continue
+            data = json.loads(line)
+            if data.get("error"):
+                raise RuntimeError(f"Ollama: {data['error']}")
+            if data.get("response"):
+                text += data["response"]
+                if on_text:
+                    on_text(text)
+            if data.get("done"):
+                end = data
+    if end is None:
+        raise RuntimeError("Ollama closed the connection before the answer was complete")
+    if end.get("done_reason") == "length" and not json_mode:
+        text = _whole_sentences(text)
+    return text.strip(), end.get("prompt_eval_count", 0), end.get("eval_count", 0)
+
+
+def _whole_sentences(text: str) -> str:
+    """Drop an unfinished last sentence when the token limit cut the reply (keeps the text if there is no full one)."""
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s|$)", text)]
+    return text[:ends[-1]] if ends else text
+
+
+def prime_ollama(model: str) -> None:
+    """Load the model, then let it read the fixed start of the long prompts. Ollama can reuse an unchanged start, so
+    the first real message only has to read what is new. Nothing generated here is used or shown."""
+    from dentai.agents import chat_agent, info_agent, router_agent, triage_agent
+    from dentai import templates
+    warm_up_ollama(model)
+    for system, start in (
+        (triage_agent.SYSTEM, f"Triage script:\n{templates.load('triage_script')}\n\nDecided urgency level: "),
+        (info_agent.SYSTEM, info_agent.LOCAL_PROMPT_START),
+        (router_agent.SYSTEM, "Last patient message: "),
+        (chat_agent.SYSTEM, "Patient's last message: "),
+    ):
+        try:
+            call_ollama(model, start, system, max_tokens=1)
+        except (requests.RequestException, RuntimeError, ValueError):
+            return  # only a speed-up: real calls have their own fallbacks
 
 
 def warm_up_ollama(model: str) -> None:

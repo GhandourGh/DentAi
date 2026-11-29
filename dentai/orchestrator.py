@@ -6,6 +6,7 @@
     print(out["reply"]); print(bot.summary())
 """
 import re
+from typing import Callable
 
 from dentai import guardrails, i18n
 from dentai.agents import booking_agent, chat_agent, evaluator_agent, info_agent, router_agent, summary_agent, triage_agent
@@ -43,7 +44,19 @@ class Receptionist:
         self.state = ConversationState()
         self.llm = LLMRouter()
 
-    def chat(self, message: str) -> dict:
+    def chat(self, message: str, on_event: Callable[[str, str], None] | None = None) -> dict:
+        """Answer one message. on_event("status", text) reports progress; on_event("text", reply so far) streams
+        small talk only. Info, Booking and Triage replies are returned complete, after their checks."""
+        self.llm.on_event = on_event
+        try:
+            return self._chat(message)
+        finally:
+            self.llm.on_event = None
+
+    def _status(self, key: str) -> None:
+        self.llm.emit("status", i18n.STATUS[key][self.state.lang])
+
+    def _chat(self, message: str) -> dict:
         s = self.state
         last_reply = next((t.text for t in reversed(s.history) if t.role == "assistant"), "")
         s.history.append(Turn("patient", message))
@@ -109,6 +122,7 @@ class Receptionist:
             return {**out, "citations": ["Cancellation policy"]}
 
         agents.append("Router")
+        self._status("routing")
         r = router_agent.route(message, s, self.llm)
         intent = r["intent"]
         s.intents.append(intent)
@@ -121,14 +135,17 @@ class Receptionist:
         if in_emergency and not small_talk and no_new_symptom and intent in ("info", "other", "emergency"):
             # Follow-up question during an emergency ("what do I do with the tooth?"): answer from the triage
             # script only, never from the general documents or the model's own medical knowledge.
+            self._status("triage")
             res = triage_agent.follow_up(message, s, self.llm)
             agent, reply = "Triage", res["reply"]
             trace.append("Emergency follow-up: answered from the triage script only")
         elif intent == "emergency":
+            self._status("triage")
             res = triage_agent.handle(message, s, self.llm)
             agent, reply = "Triage", res["reply"]
             trace.append(f"Triage level: {res['level']}, human handoff: {res['handoff']}")
         elif intent == "booking":
+            self._status("booking")
             res = booking_agent.handle(message, s, self.llm)
             agent, reply, choices = "Booking", res["reply"], res.get("choices")
             trace.append(f"Booking slots: { {k: v for k, v in s.booking.items() if not k.startswith('_')} }")
@@ -142,6 +159,7 @@ class Receptionist:
                                                        f"same as: '{hit['original']}')")
                 trace.append(f"Semantic cache hit: '{hit['original']}' (distance {hit['distance']}), 0 LLM calls")
             else:
+                self._status("searching")
                 res = info_agent.answer(message, s, self.llm)
                 agent, reply, sources = "Info", res["reply"], res["sources"]
                 citations = res.get("citations", [])
@@ -151,11 +169,13 @@ class Receptionist:
                 passed = False
                 if res["context"]:
                     checked = True
+                    self._status("checking")
                     verdict = evaluator_agent.evaluate(reply, res["context"], self.llm)
                     passed = verdict["passed"]
                     trace.append(f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
                     if not verdict["passed"]:
                         # Second try with the strong model, told exactly what the Evaluator found wrong
+                        self._status("correcting")
                         feedback = verdict.get("issue") or verdict.get("reason", "")
                         res = info_agent.answer(message, s, self.llm, escalate=True, feedback=feedback)
                         verdict = evaluator_agent.evaluate(res["reply"], res["context"], self.llm)
@@ -169,7 +189,9 @@ class Receptionist:
         else:
             pending = s.booking.get("_awaiting", "") if not s.booking_done else ""
             question = booking_agent.question(pending, s.lang) if pending else ""
-            res = chat_agent.reply(message, s, self.llm, pending_question=question)
+            self._status("chat")
+            res = chat_agent.reply(message, s, self.llm, pending_question=question,
+                                   stream=router_agent.may_stream(message, s))
             agent, reply = "Chat", res["reply"]
             choices = booking_agent.choices_for(s) if pending else None
             trace.append(f"Chat agent ({res['model']})" + (f", booking still waiting for: {pending}" if pending else ""))

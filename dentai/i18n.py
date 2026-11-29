@@ -110,6 +110,22 @@ SMALL_TALK_REPLIES = {
                        "fr": ["Votre rendez-vous n'est pas encore réservé, mais vous pouvez revenir quand vous voulez. Bonne journée !"]},
 }
 
+# What the app shows while DentAi works (never advice or facts)
+STATUS = {
+    "routing": {"en": "Reading your message…", "fr": "Je lis votre message…"},
+    "searching": {"en": "Searching the clinic's documents…", "fr": "Je cherche dans les documents du cabinet…"},
+    "writing": {"en": "Writing the answer…", "fr": "Je rédige la réponse…"},
+    "checking": {"en": "Checking the answer against the documents…", "fr": "Je vérifie la réponse dans les documents…"},
+    "correcting": {"en": "Correcting the answer…", "fr": "Je corrige la réponse…"},
+    "booking": {"en": "Checking the calendar…", "fr": "Je consulte l'agenda…"},
+    "triage": {"en": "Preparing your reply…", "fr": "Je prépare votre réponse…"},
+    "chat": {"en": "Writing a reply…", "fr": "J'écris une réponse…"},
+}
+ERROR = {"en": "Sorry, something went wrong. Please try again, or call us on +33 1 23 45 67 89. "
+               "In a life-threatening emergency, call 15 or 112.",
+         "fr": "Désolé, une erreur est survenue. Réessayez ou appelez-nous au +33 1 23 45 67 89. "
+               "En cas d'urgence vitale, appelez le 15 ou le 112."}
+
 TREATMENT_FR = {"check-up": "contrôle", "cleaning": "détartrage", "filling": "soin de carie", "root canal": "dévitalisation",
                 "extraction": "extraction", "whitening": "blanchiment", "crown": "couronne", "aligners": "aligneurs",
                 "consultation": "consultation"}

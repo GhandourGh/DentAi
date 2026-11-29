@@ -93,16 +93,21 @@ def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: boo
         return {"reply": idk(state.lang), "sources": [], "context": "", "model": "-"}
     # Pin the basic clinic card (address, team, access, languages) to every answer's context: small models
     # invented an address ("14 Rue Oberkampf") when the retriever happened to return only the parking line.
-    if not any(h["source"] == CLINIC_CARD["source"] for h in hits):
-        # Free mode puts the card first: Ollama can reuse an unchanged start of the prompt instead of re-reading it
-        hits = [CLINIC_CARD] + hits if free else hits + [CLINIC_CARD]
+    if free:
+        # Always first, so the start of the prompt never changes and Ollama can reuse it. The card is the whole
+        # document, so chunks of the same document would only repeat it.
+        hits = [CLINIC_CARD] + [h for h in hits if h["source"] != CLINIC_CARD["source"]]
+    elif not any(h["source"] == CLINIC_CARD["source"] for h in hits):
+        hits = hits + [CLINIC_CARD]
     context = format_context(hits)
-    recent = state.transcript(3 if free else 4)
-    prompt = f"Clinic documents:\n{context}\n\nConversation:\n{recent}\n\nPatient question: {message}"
+    recent = state.earlier(original, 2 if free else 3)
+    prompt = (f"Clinic documents:\n{context}\n\n" + (f"Conversation:\n{recent}\n\n" if recent else "")
+              + f"Patient question: {message}")
     # "message" may carry the topic, e.g. "and is it covered? (crown)"; the trace compares with the original text
     prompt += "\n\n" + LANG_RULE[state.lang]  # last line of the prompt: small models follow it best
     if feedback:
         prompt += f"\n\nA reviewer found a problem in your previous answer: {feedback}\nFix only that."
+    llm.emit("status", i18n.STATUS["writing"][state.lang])
     res = llm.complete("Info", "info", prompt, mock=lambda: _mock_answer(message, hits), system=SYSTEM, escalate=escalate)
     reply = clean_reply(res.text)
     return {"reply": reply, "sources": hits, "context": context, "model": res.model,
@@ -114,6 +119,7 @@ LANG_RULE = i18n.LANG_RULE
 CLINIC_CARD = {"source": "01_clinic_info.md", "title": "About us", "distance": 0.0, "bm25": 0.0,
                "text": re.sub(r"<!--.*?-->", "", (config.CORPUS_DIR / "01_clinic_info.md").read_text(encoding="utf-8"),
                               flags=re.S).strip()}
+LOCAL_PROMPT_START = f"Clinic documents:\n{format_context([CLINIC_CARD])}\n\n"   # same start as in answer(), Free mode
 
 
 def language(message: str) -> str:

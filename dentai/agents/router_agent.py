@@ -149,6 +149,20 @@ def sure_intent(message: str, state: ConversationState) -> str | None:
     return None
 
 
+CLINIC_TOPIC = re.compile(
+    r"\b(?:pric|cost|fee|pay|insur|cover|reimburs|open|clos|hour|address|phone|e-?mail|appointment|book|cancel|resched|"
+    r"dentist|doctor|dr\b|clinic|treat|tooth|teeth|dent|implant|botox|brace|x-?ray|medic|pill|drug|antibio|"
+    r"prix|tarif|co[uû]t|rembours|horaire|ouvert|ferm|rendez|rdv|annul|cabinet|docteur|soin)", re.IGNORECASE)
+
+
+def may_stream(message: str, state: ConversationState) -> bool:
+    """Small talk may be shown while it is written only if nothing in the message suggests symptoms, urgency or a
+    clinic fact (treatments, prices, hours, numbers): those replies wait until they are complete."""
+    return not (MAYBE_MEDICAL.search(message) or RED_FLAGS.search(message) or CLINIC_TOPIC.search(message)
+                or find_treatment(message) or re.search(r"\d", message) or state.handoff
+                or state.urgency in ("urgent", "life-threatening"))
+
+
 def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     rule = keyword_intent(message, state)
     if rule == "emergency":
@@ -164,7 +178,8 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     if sure:
         return {"intent": sure, "by": "clear-case rule", "model": "-"}
 
-    prompt = f"Conversation so far:\n{state.transcript(6)}\n\nLast patient message: {message}"
+    earlier = state.earlier(message, 5)
+    prompt = (f"Conversation so far:\n{earlier}\n\n" if earlier else "") + f"Last patient message: {message}"
     res = llm.complete("Router", "intent", prompt, mock=lambda: json.dumps({"intent": rule, "confidence": 0.6}),
                        system=SYSTEM, json_mode=True)
     try:

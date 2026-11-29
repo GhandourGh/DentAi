@@ -22,5 +22,13 @@ class ConversationState:
     events: list[str] = field(default_factory=list)   # things the code did, for the staff summary
     lang: str = "en"                             # conversation language, "en" or "fr" (see dentai/i18n.py)
 
+    def earlier(self, message: str, last: int, limit: int = 400) -> str:
+        """The turns BEFORE `message` (which prompts add separately, so it is not sent twice). Long turns, such as a
+        booking confirmation, are shortened so the prompt cannot grow without limit."""
+        turns = self.history
+        if turns and turns[-1].role == "patient" and turns[-1].text == message:
+            turns = turns[:-1]
+        return "\n".join(f"{t.role}: {t.text if len(t.text) <= limit else t.text[:limit] + '…'}" for t in turns[-last:])
+
     def transcript(self, last: int = 12) -> str:
         return "\n".join(f"{t.role}: {t.text}" for t in self.history[-last:])

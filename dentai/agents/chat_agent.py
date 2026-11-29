@@ -15,8 +15,7 @@ from dentai.llm.router import LLMRouter
 SYSTEM = (
     "You are DentAi, the AI receptionist of DentAi Dental Clinic in Paris. The patient wrote something that is "
     "not a question about the clinic (a greeting, a compliment, a joke, small talk or an off-topic question). "
-    "Reply like a warm, professional receptionist: 1 or 2 short sentences, in the same language as the "
-    "patient's last message (English unless that message is clearly in another language). "
+    "Reply like a warm, professional receptionist: 1 or 2 short sentences. "
     "React naturally to what they actually said (do not ignore it), then steer back to the clinic: "
     "you can answer questions about prices, treatments, opening hours and insurance, book or cancel appointments, "
     "and help with dental emergencies. "
@@ -66,7 +65,7 @@ def simple_reply(message: str, state: ConversationState, pending_question: str =
     return f"{text} {pending_question}" if pending_question and kind != "bye_unfinished" else text
 
 
-def reply(message: str, state: ConversationState, llm: LLMRouter, pending_question: str = "") -> dict:
+def reply(message: str, state: ConversationState, llm: LLMRouter, pending_question: str = "", stream: bool = False) -> dict:
     simple = simple_reply(message, state, pending_question)
     if simple:
         return {"reply": simple, "model": "rules"}
@@ -76,12 +75,14 @@ def reply(message: str, state: ConversationState, llm: LLMRouter, pending_questi
                  f"ask this again in your own words: \"{pending_question}\". If they are saying goodbye instead, "
                  "do not ask it: tell them kindly the appointment is not booked yet and they can come back anytime.")
     extra += "\n" + i18n.LANG_RULE[state.lang]
-    prompt = f"Conversation so far:\n{state.transcript(6)}\n\nPatient's last message: {message}{extra}"
+    earlier = state.earlier(message, 5)
+    prompt = (f"Conversation so far:\n{earlier}\n\n" if earlier else "") + f"Patient's last message: {message}{extra}"
 
     def mock():
         text = random.choice(FALLBACKS)
         return f"{text} {pending_question}".strip() if pending_question else text
 
-    res = llm.complete("Chat", "chat", prompt, mock=mock, system=SYSTEM, use_cache=False, temperature=0.8)
+    res = llm.complete("Chat", "chat", prompt, mock=mock, system=SYSTEM, use_cache=False, temperature=0.8,
+                       stream=stream)
     text = res.text.strip() or mock()
     return {"reply": text, "model": res.model}
