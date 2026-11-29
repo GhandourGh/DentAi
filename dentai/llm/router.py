@@ -115,7 +115,7 @@ class LLMRouter:
 
         if use_cache and tier != "mock":
             hit = cache.get(model, full_prompt, self.scope)
-            if hit is not None:
+            if hit is not None and guardrails.can_be_saved(hit):
                 return self._record(agent, task, model, tier, full_prompt, hit, True, 0.0, reason + " (cache hit)")
 
         # Fallback chain: chosen tier -> the other Gemini model -> local Ollama -> offline rules
@@ -155,8 +155,8 @@ class LLMRouter:
                 self.last_error = guardrails.mask_pii(f"{model}: {type(e).__name__}: {str(e)[:300]}")
                 print(f"[DentAi] {self.last_error}")  # visible in the terminal running streamlit
                 continue
-            if use_cache and t != "mock":
-                cache.put(model, full_prompt, guardrails.mask_pii(text), self.scope)
+            if use_cache and t != "mock" and guardrails.can_be_saved(text):
+                cache.put(model, full_prompt, text, self.scope)
             note = reason if t == tier else f"{reason} -> fell back to {t} ({str(last_err)[:120]})"
             rec = self._record(agent, task, model, t, full_prompt, text, False, time.time() - t0, note, tin, tout, stats)
             return rec

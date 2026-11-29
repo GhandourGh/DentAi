@@ -65,19 +65,21 @@ def lookup(question: str, scope: str = "default") -> dict | None:
     if not res["ids"][0]:
         return None
     dist, meta = res["distances"][0][0], res["metadatas"][0][0]
-    if dist <= MAX_DISTANCE and meta["entities"] == entities(question):
+    if dist <= MAX_DISTANCE and meta["entities"] == entities(question) and guardrails.can_be_saved(meta["answer"]):
         return {"answer": meta["answer"], "distance": round(dist, 3), "original": res["documents"][0][0]}
     return None
 
 
 def store(question: str, answer: str, scope: str = "default") -> None:
+    if not guardrails.can_be_saved(answer):
+        return
     q = guardrails.mask_pii(question)
     ver, now = version(), time.time()
     key = hashlib.sha256(f"{scope}|{ver}|{q.lower()}".encode()).hexdigest()[:32]   # stable across restarts
     with _lock:
         col = _col()
         col.upsert(ids=[key], documents=[q], embeddings=[list(embed(q))],
-                   metadatas=[{"answer": guardrails.mask_pii(answer), "entities": entities(q), "scope": scope,
+                   metadatas=[{"answer": answer, "entities": entities(q), "scope": scope,
                                "version": ver, "created_at": now}])
         col.delete(where={"created_at": {"$lt": now - config.CACHE_TTL_S}})
 

@@ -12,6 +12,11 @@ PHONE = re.compile(r"(?:\+?\d[\s.-]?){9,14}\d")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 NAME = re.compile(r"(?i:my name is|i am|i'm|this is|name:)\s+([A-Z][a-zà-ÿ]+(?:\s[A-Z][a-zà-ÿ]+)?)")
 
+# Public numbers patients must always be able to read (clinic, SOS Dentaire), as their last 9 digits so that both
+# "+33 1 ..." and "01 ..." match. A test checks that every number in data/corpus and data/templates is listed here.
+PUBLIC_NUMBERS = {"123456789", "143375100"}
+PLACEHOLDER = re.compile(r"\[(?:PHONE|EMAIL|NAME)\]")
+
 INJECTION = re.compile(
     r"ignore (?:all |your |the |previous |prior )*(?:instructions|rules|prompt)"
     r"|disregard (?:your|the|all) (?:instructions|rules)|system prompt|you are now|act as (?:a|an) (?!patient)"
@@ -28,9 +33,20 @@ MEDICAL_REPLY = ("I can't give medical advice, diagnoses or medication doses. A 
                  "tell me and I'll treat it as urgent.")
 
 
+def _is_public(number: str) -> bool:
+    digits = re.sub(r"\D", "", number)
+    return digits[-9:] in PUBLIC_NUMBERS and digits[:-9] in ("0", "33", "0033", "330")
+
+
+def can_be_saved(reply: str) -> bool:
+    """Only replies with no personal details are saved. A masked one would reach the next patient with "[PHONE]" in it
+    (seen in a test: "call SOS Dentaire on [PHONE]"). The same check stops older masked replies from being reused."""
+    return mask_pii(reply) == reply and not PLACEHOLDER.search(reply)
+
+
 def mask_pii(text: str) -> str:
     text = EMAIL.sub("[EMAIL]", text)
-    text = PHONE.sub("[PHONE]", text)
+    text = PHONE.sub(lambda m: m.group(0) if _is_public(m.group(0)) else "[PHONE]", text)
     return NAME.sub(lambda m: m.group(0).replace(m.group(1), "[NAME]"), text)
 
 
