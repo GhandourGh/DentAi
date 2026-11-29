@@ -2,7 +2,7 @@
 import json
 import re
 
-from dentai.agents import schedule
+from dentai.agents import schedule, triage_agent
 from dentai.agents.booking_agent import CANCEL_EXACT, find_treatment, is_full_name, parse_pending
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
@@ -75,6 +75,24 @@ SYSTEM = (
 MOUTH = re.compile(r"\b(?:tooth|teeth|gum|gums|jaw|mouth|lip|lips|face|cheek|tongue|filling|crown|dent|joue|bouche)\b", re.I)
 PROBLEM = re.compile(r"\b(?:fell|fall|hit|crash|punched|kicked|gone|missing|lost|chipped|cracked|split|hurts?|hurting"
                      r"|pain|ache|aching|throbbing|killing me|can'?t (?:eat|sleep|open)|loose|wobbly|numb)\b", re.I)
+
+
+# While a booking waits for an answer, "my face hurts since Monday" also looks like "Monday". A symptom comes first,
+# and code decides it: in that context a model could call it a booking too.
+SYMPTOM = re.compile(
+    r"\b(?:hurts?|hurting|pain(?:s|ful)?|ache|aches|aching|toothache|sore|throbb?(?:s|ing)?|numb|killing me"
+    r"|can'?t (?:eat|sleep|chew|open)|douleurs?|j'ai (?:(?:tr[èe]s|trop|tellement|si) )?mal(?! (?:compris|entendu|lu|not[ée]|vu))"
+    r"|me fait (?:(?:tr[èe]s|trop|tellement|si) )?mal)\b", re.IGNORECASE)
+NO_SYMPTOM = re.compile(
+    r"\b(?:no|without|not|isn'?t|doesn'?t|don'?t|pas de|sans)\s+(?:(?:any|more|really|have any)\s+)?(?:pain(?:ful)?|hurt|ache|sore|numb|douleurs?)\b"
+    r"(?!\s+(?:less|relief|killers?))", re.IGNORECASE)
+
+
+def symptom_during_booking(message: str, state: ConversationState) -> bool:
+    if not state.booking or state.booking_done:
+        return False
+    text = NO_SYMPTOM.sub(" ", message.replace("’", "'"))      # "no pain, Monday is fine" is a booking answer
+    return bool(SYMPTOM.search(text) or triage_agent.classify(text) != "non-urgent" or (MOUTH.search(text) and PROBLEM.search(text)))
 
 
 def keyword_intent(text: str, state: ConversationState) -> str:
@@ -194,6 +212,8 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     rule = keyword_intent(message, state)
     if rule == "emergency":
         return {"intent": "emergency", "by": "safety rule", "model": "-"}
+    if symptom_during_booking(message, state):
+        return {"intent": "emergency", "by": "safety rule (symptom during a booking)", "model": "-"}
     # A short direct answer to the booking question we just asked ("11", "tomorrow", "Friday"): no LLM needed
     if parse_pending(message, state):
         return {"intent": "booking", "by": "booking context rule", "model": "-"}

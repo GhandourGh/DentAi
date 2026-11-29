@@ -115,3 +115,52 @@ def test_missed_emergencies_go_to_triage_as_urgent(message):
 @pytest.mark.parametrize("message", NOT_NEW_FLAGS)
 def test_mild_or_unrelated_messages_are_not_new_red_flags(message):
     assert not router_agent.RED_FLAGS.search(message)
+
+
+# ---------- 3. A symptom comes before a booking answer ----------
+
+def _waiting_for(field):
+    bot = Receptionist()
+    bot.chat("I want to book a filling")
+    if field != "patient_name":
+        bot.chat("Marc Dubois")
+    if field == "time":
+        bot.chat(next_open_day())
+    assert bot.state.booking["_awaiting"] == field
+    return bot
+
+
+def next_open_day():
+    from dentai.agents import schedule
+    from dentai.tools import calendar
+    days = (schedule.date.today() + schedule.timedelta(days=n) for n in range(1, 15))
+    return next(d for d in days if schedule.HOURS[d.weekday()] and calendar.check_availability(d)).isoformat()
+
+
+@pytest.mark.parametrize("field, message", [
+    ("date", "my face hurts since Monday"), ("date", "it hurts since Monday"), ("date", "Monday, my tooth hurts"),
+    ("date", "j'ai mal depuis lundi"), ("date", "ma dent me fait mal depuis lundi"), ("date", "lost a tooth on Friday"),
+    ("date", "plus de douleur depuis lundi"), ("date", "not because pain since Monday"),
+    ("date", "painkillers don't help since Monday"), ("date", "no pain relief since Monday"),
+    ("time", "pain since 11"), ("time", "I can't sleep since 3"), ("patient_name", "my jaw is numb"),
+])
+def test_a_symptom_is_triaged_before_the_booking_answer(field, message):
+    bot = _waiting_for(field)
+    before = dict(bot.state.booking)
+    out = bot.chat(message)
+    assert out["agent"] == "Triage" and bot.state.urgency == "urgent"
+    assert bot.state.booking == before                  # nothing was filled in or booked; the booking can continue
+
+
+@pytest.mark.parametrize("field, message", [
+    ("date", "Monday"), ("date", "no pain, Monday is fine"), ("date", "pas de douleur, lundi"), ("date", "Monday, it doesn't hurt"), ("date", "tomorrow"),
+    ("time", "11"), ("time", "in the morning"), ("date", "j'ai mal compris, lundi"),
+])
+def test_plain_booking_answers_still_book(field, message):
+    bot = _waiting_for(field)
+    assert bot.chat(message)["agent"] == "Booking" and bot.state.urgency in ("", "none", None)
+
+
+def test_a_mild_symptom_during_booking_is_not_called_urgent():
+    bot = _waiting_for("date")
+    assert bot.chat("it hurts a bit since Monday")["agent"] == "Triage" and bot.state.urgency == "non-urgent"
