@@ -33,8 +33,6 @@ COMPLAINT = re.compile(
     r"\b(?:ridiculous|unacceptable|outrageous|disgusting|terrible service|worst|fed up|annoyed|furious|angry|"
     r"complain|complaint|still waiting|been waiting|nobody (?:called|answered)|no one (?:called|answered)|"
     r"inadmissible|scandaleux|j'attends depuis|personne ne)\b", re.IGNORECASE)
-YES = re.compile(r"(?:yes|yeah|yep|sure|ok|okay|oui|d'accord)(?:[\s,]+(?:please|thanks|thank you|s'il vous pla[iî]t|svp|merci))?",
-                 re.IGNORECASE)
 NAME_IN = re.compile(r"(?i:my name is|i am|i'm|this is|it's|je m'appelle|je suis|c'est)\s+([A-ZÀ-Ý][a-zà-ÿ'-]+(?:\s[A-ZÀ-Ý][a-zà-ÿ'-]+)?)")
 
 GREETING = ("Hello, I'm DentAi, the AI assistant of DentAi Dental Clinic. I can answer questions, "
@@ -83,7 +81,6 @@ class Receptionist:
 
     def _chat(self, message: str) -> dict:
         s = self.state
-        last_reply = next((t.text for t in reversed(s.history) if t.role == "assistant"), "")
         s.history.append(Turn("patient", message))
         s.lang = i18n.detect(message, s.lang)
         trace = [f"Language: {s.lang}"]
@@ -93,6 +90,10 @@ class Receptionist:
             s.history.append(Turn("assistant", reply, agent))
             return {"reply": reply, "agent": agent, "intent": intent, "sources": [], "trace": trace + [note],
                     "choices": None, "citations": [], "agents": agents}
+
+        # Who to call: DentAi cannot contact the team, so it never promises a call or asks for a number for one.
+        # After an emergency, the approved instructions for that level are repeated instead.
+        who = triage_agent.WHO_TO_CALL.get(s.urgency, {}).get(s.lang) or i18n.t("call_clinic", s.lang)
 
         blocked = guardrails.screen(message)
         if blocked and not router_agent.RED_FLAGS.search(message):   # symptoms always go to triage
@@ -105,23 +106,18 @@ class Receptionist:
             return fixed(i18n.t("identity", s.lang), "Info", "info", "Identity question: fixed honest AI disclosure")
 
         if COMPLAINT.search(message) and not router_agent.RED_FLAGS.search(message):
-            # An upset patient gets a sincere apology and a priority call back, not small talk
+            # An upset patient gets a sincere apology and who to call, not small talk
             s.handoff = True
             s.intents.append("complaint")
-            s.events.append("complaint: priority call back promised")
-            return fixed(i18n.t("complaint", s.lang), "Router", "handoff", "Complaint: apology + priority call back")
-
-        if info_agent.is_idk(last_reply) and YES.fullmatch(message.strip(" .!")):
-            s.handoff = True
-            s.intents.append("handoff")
-            return fixed(i18n.t("handoff", s.lang), "Router", "handoff", "Call back accepted")
+            s.events.append("complaint: told who to call")
+            return fixed(i18n.t("complaint", s.lang, who=who), "Router", "handoff", "Complaint: apology + who to call")
 
         if HUMAN_REQUEST.search(message):
             s.handoff = True
             s.intents.append("handoff")
-            return fixed(i18n.t("handoff", s.lang), "Router", "handoff", "handoff requested")
+            return fixed(i18n.t("handoff", s.lang, who=who), "Router", "handoff", "Asked for a person: told who to call")
 
-        # After an emergency or a handoff we promised a call back: a name / phone number is for that call,
+        # After an emergency or a handoff, a name / phone number gets who to call again,
         # not the start of a booking (seen in test: "my name is Tom, 06 12..." got "what is the appointment for?")
         phone = guardrails.PHONE.search(message)
         name = NAME_IN.search(message)
@@ -136,10 +132,9 @@ class Receptionist:
             if phone:
                 s.phone = phone.group(0)
             first = f", {s.patient_name.split()[0]}" if s.patient_name else ""
-            key = "contact_saved" if s.phone else "contact_name_only"
             s.intents.append("contact")
-            return fixed(i18n.t(key, s.lang, name=first, phone=s.phone), "Triage" if s.urgency in
-                         ("urgent", "life-threatening") else "Router", "contact", "Contact details saved for the call back")
+            return fixed(i18n.t("contact_noted", s.lang, name=first, who=who), "Triage" if s.urgency in
+                         ("urgent", "life-threatening") else "Router", "contact", "Contact details given: told who to call")
 
         if router_agent.is_running_late(message, s):
             s.intents.append("info")
@@ -239,10 +234,10 @@ class Receptionist:
         agents.append(agent)
         if checked:
             agents.append("Evaluator")
-        # If we could not answer and offered a callback, staff must follow up
+        # If we could not answer, staff must follow up
         if info_agent.is_idk(reply):
             s.handoff = True
-            s.intents.append("callback offered")
+            s.intents.append("unanswered question")
         s.history.append(Turn("assistant", reply, agent))
         if citations:
             trace.append(f"Sources (chosen by code, not the model): {', '.join(citations)}")

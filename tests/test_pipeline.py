@@ -97,7 +97,7 @@ def test_question_about_humans_is_not_a_handoff():
     out = Receptionist().chat("Am I talking to a real person?")
     assert out["agent"] == "Info" and "AI assistant" in out["reply"]            # honest, fixed disclosure
     out = Receptionist().chat("Can I speak to a human please?")
-    assert "call you back" in out["reply"].lower()
+    assert "+33 1 23 45 67 89" in out["reply"] and "call you" not in out["reply"].lower()
 
 
 def test_taken_slot_offers_alternatives():
@@ -415,11 +415,12 @@ def test_goodbye_is_small_talk_even_mid_booking():
     assert bot.chat("thanks a lot, bye")["agent"] == "Chat"
 
 
-def test_contact_after_emergency_is_saved_not_a_booking():
+def test_contact_after_emergency_repeats_who_to_call():
     bot = Receptionist()
     bot.chat("My face is swollen and I have a fever")
     out = bot.chat("my name is Tom, 06 12 34 56 78")
-    assert out["intent"] == "contact" and "06 12 34 56 78" in out["reply"]
+    from dentai.agents.triage_agent import WHO_TO_CALL
+    assert out["intent"] == "contact" and out["reply"] == "Thank you, Tom. " + WHO_TO_CALL["urgent"]["en"]
     assert bot.state.phone and bot.state.patient_name == "Tom" and not bot.state.booking
 
 
@@ -517,10 +518,11 @@ def test_rule_check_catches_a_wrong_address():
     assert json.loads(_rule_check("We are at 12 Rue des Sourires, 75011 Paris.", ctx))["verdict"] == "pass"
 
 
-def test_complaint_gets_apology_and_priority_call_back():
+def test_complaint_gets_apology_and_who_to_call():
     bot = Receptionist()
     out = bot.chat("this is ridiculous, I've been waiting for a call back for 2 days!")
     assert "sorry" in out["reply"].lower() and bot.state.handoff and out["intent"] == "handoff"
+    assert "+33 1 23 45 67 89" in out["reply"] and "phone number" not in out["reply"]
 
 
 def test_new_day_is_acknowledged_before_asking_the_name():
@@ -615,16 +617,12 @@ def test_non_urgent_reply_gives_the_after_hours_number():
         assert "01 43 37 51 00" in out["reply"] and not bot.state.handoff
 
 
-def test_yes_after_i_dont_know_asks_for_contact_details():
+def test_i_dont_know_gives_the_clinic_number():
     from dentai.agents import info_agent
-    from dentai.agents.state import Turn
-    for lang, yes in (("en", "yes please"), ("fr", "oui")):
-        assert info_agent.is_idk(info_agent.idk(lang)) and "documents" not in info_agent.idk(lang)
-        bot = Receptionist()
-        bot.state.lang = lang
-        bot.state.history.append(Turn("assistant", info_agent.idk(lang), "Info"))
-        out = bot.chat(yes)
-        assert out["intent"] == "handoff" and bot.state.handoff
+    for lang in ("en", "fr"):
+        text = info_agent.idk(lang)
+        assert info_agent.is_idk(text) and "documents" not in text
+        assert "+33 1 23 45 67 89" in text and "?" not in text
 
 
 # ---------- Free mode speed-ups must stay safe ----------

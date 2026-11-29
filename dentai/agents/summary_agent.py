@@ -43,7 +43,7 @@ def summarize(state: ConversationState, llm: LLMRouter) -> str:
                "cancelled" if state.booking_done else
                f"NOT completed (still missing: {b.get('_awaiting')})" if b.get("_started") else "none requested")
     facts = (f"VERIFIED FACTS\nPatient name: {state.patient_name or 'unknown'}\nPhone: {state.phone or 'not given'}\n"
-             f"Urgency: {state.urgency}\nCall back promised: {'yes' if state.handoff else 'no'}\nBooking: {booking}\n"
+             f"Urgency: {state.urgency}\nHuman follow-up needed: {'yes' if state.handoff else 'no'} (DentAi cannot contact staff and promised no call back)\nBooking: {booking}\n"
              f"Other actions: {'; '.join(state.events) or 'none'}")
     res = llm.complete("Summary", "summary", f"{facts}\n\nConversation:\n{state.transcript(30)}", mock=mock,
                        system=SYSTEM, json_mode=True, use_cache=False)
@@ -56,7 +56,7 @@ def summarize(state: ConversationState, llm: LLMRouter) -> str:
         phone = f" on {state.phone}" if state.phone else ""
         parts["next_steps"] = (steps + f" Call the patient back{phone}.").strip()
     if state.booking_done and state.booking.get("reference") and re.search(r"(?i)\bno (further )?action", parts.get("next_steps", "")):
-        parts["next_steps"] = "Check the booking in the calendar; the reminder is sent 48 h before."
+        parts["next_steps"] = "Check the booking in the calendar."
     if state.booking_done and b.get("reference") and b.get("time") and b["reference"] not in parts.get("actions", ""):
         parts["actions"] = (f"{parts.get('actions', '')} Booked {b['reference']}: {b.get('treatment')} on "
                             f"{b.get('date_obj')} at {b.get('time')}.").strip()

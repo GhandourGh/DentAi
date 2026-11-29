@@ -16,6 +16,22 @@ MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
           "janv", "fév", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"]
 
 
+def public_holidays(year: int) -> set[date]:
+    """The 11 French public holidays (metropolitan France). Easter: Anonymous Gregorian algorithm."""
+    a, b, c = year % 19, year // 100, year % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * k) // 451
+    n = h + k - 7 * m + 114
+    easter = date(year, n // 31, n % 31 + 1)
+    fixed = {date(year, mo, d) for mo, d in ((1, 1), (5, 1), (5, 8), (7, 14), (8, 15), (11, 1), (11, 11), (12, 25))}
+    return fixed | {easter + timedelta(days=x) for x in (1, 39, 50)}     # Easter Monday, Ascension, Whit Monday
+
+
+def is_open_day(d: date) -> bool:
+    return HOURS[d.weekday()] is not None and d not in public_holidays(d.year)
+
+
 def parse_date(text: str, today: date | None = None) -> date | None:
     today = today or date.today()
     t = text.lower().strip()
@@ -89,6 +105,8 @@ def check_slot(d: date, t: time | None, lang: str = "en") -> str | None:
     day = i18n.DAY_FR[d.weekday()] if lang == "fr" else d.strftime("%A")
     if hours is None:
         return i18n.t("closed_day", lang, day=day)
+    if not is_open_day(d):
+        return i18n.t("closed_holiday", lang, day=i18n.day(d, lang))
     if t is None:
         return None
     open_, close = (time.fromisoformat(x) for x in hours)

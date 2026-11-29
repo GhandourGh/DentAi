@@ -23,7 +23,7 @@ const INTENT_LABEL = {
 };
 const TITLE = {
   info: L('Clinic question', 'Question sur le cabinet'), booking: L('Booking request', 'Demande de rendez-vous'),
-  emergency: L('Emergency', 'Urgence'), handoff: L('Call back request', 'Demande de rappel'), other: L('Conversation', 'Conversation'),
+  emergency: L('Emergency', 'Urgence'), handoff: L('Asked for a person', 'Demande à parler à une personne'), other: L('Conversation', 'Conversation'),
   contact: L('Contact details', 'Coordonnées'), Guardrail: L('Blocked request', 'Demande bloquée'), summary: L('Staff summary', 'Synthèse équipe'),
 };
 const label = (text) => ({ en: text, fr: text });
