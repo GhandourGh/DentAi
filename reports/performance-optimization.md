@@ -1,5 +1,9 @@
 # DentAi performance optimization: before and after
 
+**Update, 29 November 2026:** this report describes the version it measured. Since then the owner approved, and we added,
+fixed emergency replies (option A, so the first emergency reply no longer waits for a model), rules for the missed
+emergencies, and a symptom check before booking answers. The times below were not measured again. See `tests/test_safety.py`.
+
 **PARTIAL BENCHMARK.** The plan was at least 5 runs of each test. The owner stopped the final benchmark early, so this
 comparison uses **3 complete old/new pairs, warm and cold**. With 3 runs, "median" is the middle run and "max" the
 slowest one. These are rough figures, not reliable averages or percentiles; differences under 10% are shown as
