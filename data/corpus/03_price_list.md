@@ -18,7 +18,7 @@ may cover the rest.
 | Root canal (molar, dévitalisation) | 450 € | 70% of the official base rate |
 | Simple extraction (tooth removal, extraction dentaire) | 90 € | 70% of the official base rate |
 | Wisdom tooth extraction | 180 € | 70% of the official base rate |
-| Ceramic crown | 800 € | Partly; a "100% Santé" crown can be fully reimbursed with a responsible mutuelle |
+| Ceramic crown | 800 € | Partly reimbursed by social security; a "100% Santé" crown can be fully reimbursed with a responsible mutuelle |
 | Professional teeth whitening (in clinic, blanchiment) | 400 € | None |
 | Home whitening kit | 250 € | None |
 | Clear aligners (full treatment) | from 3 500 € | None for adults |

@@ -1,6 +1,7 @@
 """Info agent: answers questions using ONLY the clinic documents (RAG)."""
 import re
 
+from dentai.agents.booking_agent import find_treatment
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 from dentai import config, i18n
@@ -52,10 +53,26 @@ def _mock_answer(question: str, hits: list[dict]) -> str:
     return "From our clinic documents: " + " ".join(scored[:3]) + f" [{hits[0]['title']}]"
 
 
+FOLLOW_UP = re.compile(r"^\W*(?:and|what about|how about|et)\b|\b(?:it|that|this|them|ça|cela|c'est)\b", re.IGNORECASE)
+
+
+def with_topic(message: str, state: ConversationState) -> str:
+    """Search text for a short follow-up: 'and is it covered?' after a crown question -> '... (crown)'.
+    Alone, it did not find the crown row, and the model said crowns are not covered."""
+    if len(message.split()) > 8 or not FOLLOW_UP.search(message) or find_treatment(message):
+        return message
+    earlier = [t.text for t in state.history if t.role == "patient"]
+    if earlier and earlier[-1] == message:
+        earlier = earlier[:-1]
+    topic = next((x for x in map(find_treatment, reversed(earlier[-2:])) if x), None)   # only recent questions
+    return f"{message} ({topic})" if topic else message
+
+
 def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: bool = False,
            feedback: str = "") -> dict:
     """feedback: the Evaluator's issue with the previous draft; the retry fixes that, it is not a blind re-roll."""
     free = llm.local_only
+    original, message = message, with_topic(message, state)
     top_k = config.FREE_TOP_K if free else config.TOP_K
     wants_rewrite = config.QUERY_REWRITE and not config.MOCK and (not free or needs_rewrite(message, state.lang))
     query = rewrite(message, llm) if wants_rewrite else message
@@ -82,12 +99,14 @@ def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: boo
     context = format_context(hits)
     recent = state.transcript(3 if free else 4)
     prompt = f"Clinic documents:\n{context}\n\nConversation:\n{recent}\n\nPatient question: {message}"
+    # "message" may carry the topic, e.g. "and is it covered? (crown)"; the trace compares with the original text
     prompt += "\n\n" + LANG_RULE[state.lang]  # last line of the prompt: small models follow it best
     if feedback:
         prompt += f"\n\nA reviewer found a problem in your previous answer: {feedback}\nFix only that."
     res = llm.complete("Info", "info", prompt, mock=lambda: _mock_answer(message, hits), system=SYSTEM, escalate=escalate)
     reply = clean_reply(res.text)
-    return {"reply": reply, "sources": hits, "context": context, "model": res.model, "query": query,
+    return {"reply": reply, "sources": hits, "context": context, "model": res.model,
+            "query": original if query == original else query,
             "citations": cite(reply, hits)}
 
 
@@ -102,10 +121,26 @@ def language(message: str) -> str:
     return i18n.detect(message)
 
 
+def drop_percent_of_price(text: str) -> str:
+    """Remove a conclusion such as ', so you'd pay 30% of the price' and keep the correct facts before it.
+    Any other wording of that claim is left for the Evaluator to reject."""
+    from dentai.agents.evaluator_agent import percent_of_price
+    claim = percent_of_price(text)
+    if not claim:
+        return text
+    sentence = max(text.rfind(p, 0, claim.start()) for p in (". ", "! ", "? ", "\n")) + 1
+    joins = list(re.finditer(r",?\s+(?:so|meaning|which means|donc|ce qui signifie)\b", text[sentence:claim.start()], re.I))
+    if not joins:
+        return text
+    end = re.search(r"[.!?](?=\s|$)|$", text[claim.end():])
+    return text[:sentence + joins[-1].start()] + text[claim.end() + end.start():]
+
+
 def clean_reply(text: str) -> str:
     """Remove inline [Document] tags and stray 'Sources:' lines: sources are shown separately, by code."""
     text = re.sub(r"\s*\[[^\]]{2,60}\]", "", text)
     text = re.sub(r"(?im)^\s*sources?\s*:.*$", "", text)
+    text = drop_percent_of_price(text)
     return re.sub(r"[ \t]+([.,;!?])", r"\1", text).strip()
 
 

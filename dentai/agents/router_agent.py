@@ -109,6 +109,18 @@ prendre rendez-vous détartrage detartrage contrôle controle couronne dévitali
 lundi mardi mercredi jeudi vendredi samedi dimanche demain""".split())
 
 
+LATE = re.compile(
+    r"\b\d+\s*(?:min(?:ute)?s?|mn)\s+late\b|\b(?:be|am|i'm|running|arrive|arriving|come|coming)\s+(?:\S+\s+){0,3}late\b"
+    r"|\b(?:en|de)\s+retard\b", re.IGNORECASE)
+
+
+def is_running_late(message: str, state: ConversationState) -> bool:
+    """A plain "I'm running late" (no symptom, booking request or emergency): gets the fixed late-policy reply.
+    Written by the model, it became "I'll hold your spot", then "we can usually fit you in"; neither is our policy."""
+    return bool(LATE.search(message) and not MAYBE_MEDICAL.search(message) and not RED_FLAGS.search(message)
+                and not BOOKING.search(message) and state.urgency not in ("urgent", "life-threatening"))
+
+
 def _only_safe_words(text: str) -> bool:
     text = re.sub(r"\bcovers? it\b", "cover", text, flags=re.I)   # the only safe use of "it"
     return all(w in SAFE_WORDS for w in re.findall(r"[a-zà-ÿ0-9]+(?:['’-][a-zà-ÿ0-9]+)*", text.lower().replace("’", "'")))

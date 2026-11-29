@@ -690,3 +690,58 @@ def test_free_mode_skips_the_router_and_rewrite_calls(monkeypatch):
     bot.llm.local_only, bot.llm.cache_enabled = True, False
     out = bot.chat("How much is a teeth cleaning, and does insurance cover it?")
     assert out["agent"] == "Info" and "60" in out["reply"] and used == ["small"]   # one AI call, with FREE_MODEL
+
+
+# ---------- Wrong answers found in Free mode ----------
+
+def test_percent_of_our_price_is_removed_or_rejected():
+    import json
+    from dentai.agents.evaluator_agent import _rule_check
+    from dentai.agents.info_agent import clean_reply
+    ctx = "Scale and polish | 60 € | 70% of the official base rate. Your mutuelle covers the remaining 30%. 70% of our price"
+    said = ("A cleaning costs 60 €. Social security reimburses 70% of the official base rate, so you'd pay 30% of the "
+            "price. Your mutuelle may cover the rest.")
+    assert clean_reply(said) == ("A cleaning costs 60 €. Social security reimburses 70% of the official base rate. "
+                                 "Your mutuelle may cover the rest.")
+    for bad in ("You pay 30% of the price.", "Vous payez 30 % du prix.", "Social security pays 70% of our price."):
+        verdict = json.loads(_rule_check(bad, ctx))
+        assert verdict["verdict"] == "fail" and "base rate" in verdict["issue"], bad
+    for good in ("It reimburses 70% of the official base rate, which is not the same as 70% of our price.",
+                 "La sécurité sociale rembourse 70% du tarif officiel, qui est différent de 70% de notre prix."):
+        assert clean_reply(good) == good and json.loads(_rule_check(good, ctx))["verdict"] == "pass", good
+
+
+def test_follow_up_question_keeps_its_topic_and_finds_the_crown_row():
+    from dentai.agents.info_agent import with_topic
+    from dentai.agents.state import ConversationState, Turn
+    from dentai.rag.retriever import retrieve
+
+    def after(*patient):
+        return ConversationState(history=[Turn("patient", m) for m in patient])
+
+    q = "and is it covered?"
+    search = with_topic(q, after("how much is a crown?", q))
+    assert search == "and is it covered? (crown)"
+    assert any("Ceramic crown" in h["text"] for h in retrieve(search, 4))
+    assert with_topic("what about a root canal?", after("how much is a crown?")) == "what about a root canal?"
+    assert with_topic("are you open on Sunday?", after("how much is a crown?")) == "are you open on Sunday?"
+    assert with_topic(q, after(q)) == q
+    assert with_topic(q, after("how much is a crown?", "do you have parking?", "can I pay by card?", q)) == q
+
+
+def test_running_late_gets_the_fixed_policy_reply():
+    from dentai import config
+    from dentai.agents.router_agent import is_running_late
+    from dentai.agents.state import ConversationState
+    policy = (config.CORPUS_DIR / "05_cancellation_policy.md").read_text(encoding="utf-8")
+    assert "15 minutes late" in policy                       # the fixed reply copies this rule: change both together
+    for msg, words in [("i might be 10 min late is that ok", "15 minutes late"), ("I'm running late", "15 minutes late"),
+                       ("je vais être en retard de 10 minutes", "15 minutes de retard")]:
+        bot = Receptionist()
+        out = bot.chat(msg)
+        assert out["agent"] == "Info" and words in out["reply"] and out["citations"] == ["Cancellation policy"], msg
+        assert bot.llm.session_log == []                     # no model call, so nothing can be invented
+    for msg in ["I'll be late, my face is swollen", "I'm running late, my jaw feels weird", "I'm running late, can I book tomorrow?"]:
+        assert not is_running_late(msg, ConversationState()), msg
+    assert not is_running_late("I'm running late", ConversationState(urgency="urgent"))
+    assert Receptionist().chat("I'll be late, my face is swollen")["agent"] == "Triage"

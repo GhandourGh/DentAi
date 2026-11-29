@@ -46,6 +46,17 @@ def _facts(text: str) -> set[str]:
     return out
 
 
+PERCENT_OF_PRICE = re.compile(
+    r"\d+(?:[.,]\d+)?\s*%\s*(?:of|du|de|sur)\s+(?:(?:the|our|your|this|that|its|total|full|le|notre|votre|ce)\s+)*"
+    r"(?:price|cost|bill|fee|prix|co[uû]t|tarif total|montant)\b", re.IGNORECASE)
+NOT_THE_SAME = re.compile(r"(?:\bnot\b|n't|different|\bpas\b|diff[ée]rent)[^.!?]{0,40}$", re.IGNORECASE)
+
+
+def percent_of_price(text: str) -> re.Match | None:
+    """First claim like '30% of the price'. '70% of the base rate is not the same as 70% of our price' is fine."""
+    return next((m for m in PERCENT_OF_PRICE.finditer(text) if not NOT_THE_SAME.search(text[:m.start()])), None)
+
+
 def _rule_check(answer: str, context: str) -> str:
     """Deterministic check used offline AND whenever no strong cloud model is available: every price,
     percentage and time in the answer must appear, with the same unit, in the retrieved documents.
@@ -56,7 +67,11 @@ def _rule_check(answer: str, context: str) -> str:
         right = [m.group(0) for m in ADDRESS.finditer(context)]
         if right:
             issue += f". The documents give the address: {right[0]}"
-    return json.dumps({"verdict": "fail" if unsupported else "pass", "safe": True, "issue": issue})
+    claim = percent_of_price(answer)
+    if claim:  # the number may be in the documents, but it is a share of the official base rate, not of our price
+        issue = (issue + ". " if issue else "") + (f"'{claim.group(0)}' is wrong: the percentages apply to the official "
+                                                  "base rate, not to our price. Remove that claim")
+    return json.dumps({"verdict": "fail" if unsupported or claim else "pass", "safe": True, "issue": issue})
 
 
 def evaluate(answer: str, context: str, llm: LLMRouter) -> dict:

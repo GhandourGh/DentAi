@@ -102,6 +102,11 @@ class Receptionist:
             return fixed(i18n.t(key, s.lang, name=first, phone=s.phone), "Triage" if s.urgency in
                          ("urgent", "life-threatening") else "Router", "contact", "Contact details saved for the call back")
 
+        if router_agent.is_running_late(message, s):
+            s.intents.append("info")
+            out = fixed(i18n.t("late", s.lang), "Info", "info", "Running late: fixed reply from the late policy")
+            return {**out, "citations": ["Cancellation policy"]}
+
         r = router_agent.route(message, s, self.llm)
         intent = r["intent"]
         s.intents.append(intent)

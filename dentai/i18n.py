@@ -43,6 +43,8 @@ TEXT = {
     "thanks_name": {"en": "Thank you, {name}.", "fr": "Merci, {name}."},
     "noted_treatment": {"en": "A {treatment}, noted.", "fr": "C'est noté pour : {treatment}."},
     "noted_day": {"en": "{day}, noted.", "fr": "C'est noté pour le {day}."},
+    "late": {"en": "Thank you for letting me know. If you're more than 15 minutes late, we may need to move your appointment to another time. I can't confirm it from here, so please call us on +33 1 23 45 67 89.",
+             "fr": "Merci de me prévenir. Si vous avez plus de 15 minutes de retard, nous devrons peut-être déplacer votre rendez-vous. Je ne peux pas vous le confirmer ici, appelez-nous au +33 1 23 45 67 89."},
     "complaint": {"en": "I'm really sorry about that, it shouldn't happen. I've flagged it to the team so that someone calls you back as a priority. Could you leave your name and phone number?",
                   "fr": "Je suis vraiment désolé, cela n'aurait pas dû arriver. J'ai signalé votre demande à l'équipe pour qu'on vous rappelle en priorité. Pouvez-vous me laisser votre nom et votre numéro de téléphone ?"},
     "noted_time": {"en": "Noted, {time}.", "fr": "C'est noté pour {time}."},
