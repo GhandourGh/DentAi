@@ -327,7 +327,7 @@ def test_triage_wording_and_prompts_are_unchanged():
     text = repr((t.SYSTEM, t.FOLLOW_UP, sorted(t.FIXED_MESSAGES.items()), t.NON_URGENT_FR, t.LEVEL1.pattern, t.LEVEL2.pattern,
                  t.MILD.pattern, templates.load("triage_script"), router_agent.RED_FLAGS.pattern, router_agent.SYSTEM))
     assert config.TEMPLATES_DIR.exists()
-    assert hashlib.sha256(text.encode()).hexdigest()[:16] == "4709d8833820fc55"
+    assert hashlib.sha256(text.encode()).hexdigest()[:16] == "9cb9f042d1780c88"   # 29 Nov 2026: owner approved the missed-emergency rules
 
 
 def test_app_shows_the_message_and_then_the_reply():

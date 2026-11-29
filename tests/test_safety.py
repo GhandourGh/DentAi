@@ -5,7 +5,9 @@ import pytest
 
 from dentai import config, guardrails
 from dentai.llm import cache, providers, semantic_cache
+from dentai.agents import router_agent
 from dentai.llm.router import LLMRouter
+from dentai.orchestrator import Receptionist
 
 SOS, CLINIC = "01 43 37 51 00", "+33 1 23 45 67 89"
 
@@ -80,3 +82,36 @@ def test_saved_answers_keep_public_numbers_and_skip_masked_ones():
     saved = col.get(include=["metadatas"])
     col.update(ids=saved["ids"], metadatas=[{**m, "answer": "Call [PHONE]."} for m in saved["metadatas"]])
     assert semantic_cache.lookup(question) is None
+
+
+# ---------- 2. Emergencies the model sent to Info ----------
+
+MISSED = [
+    "how much is it to put a tooth back in, it just came out",
+    "the hole from my extraction keeps filling up again",
+    "my tooth just came out", "My front tooth has come out, what do I do?", "a tooth fell out an hour ago",
+    "can you put my front tooth back in?", "price to reattach a tooth", "how much is it if my kid's tooth fell out",
+    "it keeps filling up where they pulled my tooth", "the socket keeps oozing", "my extraction hole fills up again",
+    "ma dent de devant est tombée", "ma dent vient de tomber", "combien pour remettre une dent ?",
+    "le trou de mon extraction se remplit encore",
+]
+NOT_NEW_FLAGS = [
+    "my filling fell out", "My crown came off", "my son's baby tooth fell out, is that normal?", "a milk tooth came out",
+    "sa dent de lait est tombée", "when do wisdom teeth come out?", "how much is it to take a tooth out?",
+    "how much is an extraction?", "food keeps filling the gap between my teeth", "the socket keeps filling up with food",
+    "your extraction appointments keep filling up", "can you put my teeth back in line?", "can I get my teeth whitened?",
+    "How much is a filling?", "combien coûte une extraction ?", "I want to book a filling",
+]
+
+
+@pytest.mark.parametrize("message", MISSED)
+def test_missed_emergencies_go_to_triage_as_urgent(message):
+    bot = Receptionist()
+    out = bot.chat(message)
+    assert (out["agent"], bot.state.urgency, bot.state.handoff) == ("Triage", "urgent", True)
+    assert "by safety rule" in " ".join(out["trace"])               # decided by code, not by a model
+
+
+@pytest.mark.parametrize("message", NOT_NEW_FLAGS)
+def test_mild_or_unrelated_messages_are_not_new_red_flags(message):
+    assert not router_agent.RED_FLAGS.search(message)

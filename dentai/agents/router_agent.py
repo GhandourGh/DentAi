@@ -20,11 +20,28 @@ SMALL_TALK = re.compile(_ST + r"(?:[\s,!.]+(?:" + _ST + r"))*", re.IGNORECASE)
 # Word boundaries matter: "campus" must not match "pus", "blood test" is not bleeding.
 # Words like "urgent" or "emergency" alone are NOT here: "an urgent appointment for a cleaning"
 # or "emergency fees?" are not emergencies. The LLM router handles those.
+# Two kinds of emergency the model sent to Info in our tests. A lost filling, a baby tooth, food stuck in the gap and
+# straightening teeth are left out on purpose: the normal routing handles them.
+_KEEPS = r"(?:keeps?\s+(?:on\s+)?(?:filling|oozing|leaking)|fills?\s+(?:back\s+)?up\s+again)(?!\s+(?:up\s+)?(?:again\s+)?with\s+food)"
+_TAKEN_OUT = r"(?:extraction|socket|pulled|removed|taken\s+out|took\s+out)"
+_NEAR = r"\b(?:(?!\b(?:slots?|appointments?)\b)[^.!?]){0,60}\b"
+TOOTH_CAME_OUT = (
+    r"(?<!baby )(?<!milk )(?:tooth|teeth)\s+(?:that\s+)?(?:(?:just|got|has|have|had|completely)\s+)*"
+    r"(?:(?:came|fell|fallen|popped|knocked)|(?<=has )come|(?<=have )come|(?<=just )come)\s+(?:right\s+|straight\s+)?out"
+    r"|(?:put|push|stick|pop|place)\s+(?:a|my|the|his|her|their)\s+(?!(?:false|fake|baby|milk)\b)(?:\w+\s+)?(?:tooth|teeth)\s+"
+    r"back\s+in(?!\s+(?:line|shape|alignment))"
+    r"|(?:reattach|re-attach|replant|reimplant)\s+(?:a|my|the|his|her|their)\s+(?:\w+\s+)?tooth"
+    r"|dents?(?:\s+de\s+(?!lait)\w+)?\s+(?:qui\s+)?(?:est\s+tomb[ée]e|vient\s+de\s+tomber)"
+    r"|remettre\s+(?:ma|une|la|sa)\s+dent(?!\s+de\s+lait)")
+SOCKET_BLEEDING = (rf"{_TAKEN_OUT}{_NEAR}{_KEEPS}|{_KEEPS}{_NEAR}{_TAKEN_OUT}"
+                   r"|extraction\b[^.!?]{0,60}\bse\s+remplit(?!\s+(?:encore\s+)?de\s+nourriture)")
+
 RED_FLAGS = re.compile(
     r"\b(swollen|swelling|swell|fever|bleed(?:s|ing)?|abscess|pus|knocked[- ]out|broken (?:tooth|teeth|jaw)"
     r"|can'?t breathe|cannot breathe|difficulty (?:breathing|swallowing)|severe pain|unbearable|excruciating"
     r"|trauma|accident|gonfl[ée]e?|saigne|fi[èe]vre|infection|infected|throat|closing up"
-    r"|can'?t (?:open|close) my (?:mouth|jaw)|(?:pain|ache)\b[^.!?]*\b(?:so bad|worst|can'?t sleep|haven'?t slept))\b",
+    r"|can'?t (?:open|close) my (?:mouth|jaw)|(?:pain|ache)\b[^.!?]*\b(?:so bad|worst|can'?t sleep|haven'?t slept)"
+    rf"|{TOOTH_CAME_OUT}|{SOCKET_BLEEDING})\b",
     re.IGNORECASE,
 )
 BOOKING = re.compile(
