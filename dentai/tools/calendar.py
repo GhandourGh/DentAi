@@ -75,6 +75,10 @@ def check_availability(d: date, around: time | None = None, limit: int = 4) -> l
     return sorted(free[:limit])
 
 
+def has_passed(d: date, t: time) -> bool:
+    return datetime.combine(d, t) <= datetime.now()
+
+
 def is_free(d: date, t: time) -> bool:
     with _conn() as c:
         _ensure_day(c, d)
@@ -96,6 +100,8 @@ def next_free_days(start: date, n: int = 2) -> list[tuple[date, list[str]]]:
 
 def book_slot(d: date, t: time, patient: str, treatment: str, phone: str = "") -> str | None:
     """Book a free slot. Returns the booking reference, or None if the slot is not free."""
+    if has_passed(d, t):
+        return None
     ref = f"DA-{random.randint(1000, 9999)}"
     with _conn() as c:
         _ensure_day(c, d)

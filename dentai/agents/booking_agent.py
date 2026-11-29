@@ -88,16 +88,43 @@ def _price_for(treatment: str) -> str:
 REF = re.compile(r"\bDA-\d{4}\b", re.IGNORECASE)
 
 
-def _alternatives(d, around=None, lang: str = "en", pref: str = "") -> str:
-    same_day = calendar.check_availability(d, around)
-    if same_day:
-        if pref:
-            p = {"morning": "matin", "afternoon": "après-midi", "evening": "soir"}.get(pref, pref) if lang == "fr" else pref
-            return i18n.t("free_times_pref", lang, pref=p, day=i18n.day(d, lang), slots=i18n.join(same_day, lang))
-        return i18n.t("free_times", lang, day=i18n.day(d, lang), slots=i18n.join(same_day, lang))
-    days = calendar.next_free_days(d)
-    opts = "; ".join(f"{i18n.day(x, lang)} : {i18n.join(sl, lang)}" for x, sl in days)
-    return i18n.t("day_full", lang, day=i18n.day(d, lang), opts=opts)
+LISTED = 4      # up to this many times are written out; with more, the reply gives the number and the buttons show them
+PERIODS = {"morning": ("00:00", "12:00"), "afternoon": ("12:00", "17:00"), "evening": ("17:00", "24:00")}
+PERIOD_FR = {"morning": "matin", "afternoon": "après-midi", "evening": "soir"}
+
+
+def _free_times(d, pref: str = "") -> list[str]:
+    """Every free time on day d, or only in one part of the day. The reply AND the buttons both use this list:
+    they used to be separate, so the text named 4 times while 11 were offered."""
+    start, end = PERIODS.get(pref, ("00:00", "24:00"))
+    return [s for s in calendar.check_availability(d, limit=100) if start <= s < end]
+
+
+def _offer_times(intro: list[str], d, state: ConversationState, model: str, around=None) -> dict:
+    """Ask for a time on day d. `around` = the time the patient wanted but cannot have."""
+    lang, b = state.lang, state.booking
+    intro, day = list(intro), i18n.day(d, lang)
+    if around:
+        b.pop("_pref", None)            # they named an exact time, so show the whole day
+    if not _free_times(d):              # nothing that day: ask for another day, with the day buttons
+        for k in ("date", "_date_iso"):
+            b.pop(k, None)
+        opts = "; ".join(f"{i18n.day(x, lang)} : {i18n.join(sl, lang)}" for x, sl in calendar.next_free_days(d))
+        return _ask(" ".join(intro + [i18n.t("day_full", lang, day=day, opts=opts)]), state, model, "date")
+    pref = b.get("_pref", "")
+    period = PERIOD_FR.get(pref, pref) if lang == "fr" else pref
+    if pref and not _free_times(d, pref):
+        intro.append(i18n.t("none_in_period", lang, pref=period, day=day))
+        b.pop("_pref")
+        pref = ""
+    times = _free_times(d, pref)
+    if len(times) <= LISTED:
+        text = i18n.t("free_times_pref" if pref else "free_times", lang, pref=period, day=day, slots=i18n.join(times, lang))
+    elif around:
+        text = i18n.t("closest_times", lang, day=day, slots=", ".join(calendar.check_availability(d, around, 3)))
+    else:
+        text = i18n.t("many_times_pref" if pref else "many_times", lang, pref=period, day=day, n=len(times))
+    return _ask(" ".join(intro + [text]), state, model, "time")
 
 
 # "don't cancel DA-1234", "I do not want to cancel", "n'annulez pas", "ne pas annuler"
@@ -146,7 +173,7 @@ def _cancel(message: str, state: ConversationState, model: str) -> dict:
                 time=info["time"], ref=ref)
     if mode == "move":
         # Start a new booking with what we already know; ask for the new day (with day buttons)
-        for k in ("_mode", "_ref", "date", "time", "_date_iso"):
+        for k in ("_mode", "_ref", "date", "time", "_date_iso", "_pref"):
             b.pop(k, None)
         b.update(treatment=info["treatment"], _started="yes", _replaces=ref)  # old one cancelled after rebooking
         if info.get("patient"):
@@ -280,7 +307,7 @@ def choices_for(state: ConversationState) -> dict | None:
     d = schedule.date.fromisoformat(b["_date_iso"]) if b.get("_date_iso") else None
     if not d:
         return None
-    slots = calendar.check_availability(d, limit=100)
+    slots = _free_times(d, b.get("_pref", ""))
     return {"field": "time", "label": i18n.day(d, state.lang),
             "options": [{"label": s, "value": s} for s in slots]} if slots else None
 
@@ -391,12 +418,11 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         b["_date_iso"] = d.isoformat()
 
     # 2. Time: "morning"/"afternoon" are preferences, not times
-    pref, pref_word = None, ""
     raw_time = (b.get("time") or "").strip().lower()
-    for word, en, at in (("morning", "morning", 10), ("matin", "morning", 10), ("afternoon", "afternoon", 16),
-                         ("après-midi", "afternoon", 16), ("evening", "evening", 17), ("soir", "evening", 17)):
+    for word, en in (("morning", "morning"), ("matin", "morning"), ("afternoon", "afternoon"), ("après-midi", "afternoon"),
+                     ("apres-midi", "afternoon"), ("evening", "evening"), ("soir", "evening")):
         if raw_time == word or (raw_time and word in raw_time and not re.search(r"\d", raw_time)):
-            pref, pref_word = schedule.time(at, 0), en
+            b["_pref"] = en          # kept until a time is chosen, also while we still ask for the day
             b.pop("time")
             break
     t = schedule.parse_time(b["time"]) if b.get("time") else None
@@ -406,29 +432,32 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     # 3. Tools: opening hours + calendar
     if d and t:
         problem = schedule.check_slot(d, t, lang)
+        if not problem and calendar.has_passed(d, t):
+            problem = i18n.t("past_time", lang, time=t.strftime("%H:%M"))
         if problem or not calendar.is_free(d, t):
             b.pop("time")
             why = problem if problem else i18n.t("taken", lang, time=t.strftime("%H:%M"))
-            return _ask(" ".join(ack + [why, _alternatives(d, t, lang)]), state, model, "time")
+            return _offer_times(ack + [why], d, state, model, around=t)
         b["time"] = t.strftime("%H:%M")
+        b.pop("_pref", None)
 
     missing = [k for k in REQUIRED if not b.get(k)]
     if missing:
         q = question(missing[0], lang)
-        if missing[0] == "time" and d:
-            q = _alternatives(d, pref, lang, pref_word)
         if missing[0] != "time" and b.get("time") and b["time"] != before["time"]:
             ack.append(i18n.t("noted_time", lang, time=b["time"]))
         if missing[0] not in ("date", "time") and d and b.get("date") != before["date"]:
             ack.append(i18n.t("noted_day", lang, day=i18n.day(d, lang)))
         if missing[0] == "patient_name" and b.get("treatment") and not before["treatment"]:
             ack.append(i18n.t("noted_treatment", lang, treatment=i18n.treatment(b["treatment"], lang)))
+        if missing[0] == "time" and d:
+            return _offer_times(ack, d, state, model)
         return _ask(" ".join(ack + [q]), state, model)
 
     ref = calendar.book_slot(d, t, b["patient_name"], b["treatment"], b.get("phone", ""))
     if ref is None:  # someone took it in the meantime
         b.pop("time")
-        return _ask(i18n.t("taken", lang, time=t.strftime("%H:%M")) + " " + _alternatives(d, t, lang), state, model, "time")
+        return _offer_times([i18n.t("taken", lang, time=t.strftime("%H:%M"))], d, state, model, around=t)
     confirmation = templates.fill(
         "booking_confirmation_fr" if lang == "fr" else "booking_confirmation",
         patient_name=b["patient_name"], treatment=i18n.treatment(b["treatment"], lang),
