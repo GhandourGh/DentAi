@@ -324,10 +324,10 @@ def test_triage_wording_and_prompts_are_unchanged():
     import hashlib
     from dentai import config, templates
     from dentai.agents import triage_agent as t
-    text = repr((t.FOLLOW_UP, t.EMERGENCY, t.ADULT_TOOTH_TIP, t.NON_URGENT_EN, t.NON_URGENT_FR, t.LEVEL1.pattern, t.LEVEL2.pattern,
+    text = repr((t.FOLLOW_UP, t.WHO_TO_CALL, t.CALL_PROMISE.pattern, t.EMERGENCY, t.ADULT_TOOTH_TIP, t.NON_URGENT_EN, t.NON_URGENT_FR, t.LEVEL1.pattern, t.LEVEL2.pattern,
                  t.MILD.pattern, templates.load("triage_script"), router_agent.RED_FLAGS.pattern, router_agent.SYSTEM))
     assert config.TEMPLATES_DIR.exists()
-    assert hashlib.sha256(text.encode()).hexdigest()[:16] == "117e19b4706d400f"   # 29 Nov 2026: owner approved option A and the missed-emergency rules
+    assert hashlib.sha256(text.encode()).hexdigest()[:16] == "5ef781c1d7f01a16"   # 29 Nov 2026: owner approved option A, the missed-emergency rules, and follow-ups that repeat who to call
 
 
 def test_app_shows_the_message_and_then_the_reply():

@@ -226,3 +226,35 @@ def test_the_offline_follow_up_uses_the_approved_text(monkeypatch):
     bot = Receptionist()
     bot.chat("My face is swollen and I have a fever")
     assert bot.chat("what should I do now?")["reply"] == APPROVED["urgent", "en"]
+
+
+def test_follow_up_never_promises_a_call_back():
+    from dentai.agents.triage_agent import safe_follow_up
+    for text in ["Keep the piece. Our team will call you shortly.", "The dentist will advise you when our team calls.",
+                 "We'll call you back soon.", "Staff are going to call you within the hour."]:
+        out = safe_follow_up(text, "urgent", "en")
+        assert "call you" not in out.lower() and "calls" not in out.lower()
+        assert "+33 1 23 45 67 89" in out and "SOS Dentaire" in out and "112" in out
+    out = safe_follow_up("Notre équipe va vous rappeler.", "urgent", "fr")
+    assert "rappeler" not in out and "SOS Dentaire" in out
+    out = safe_follow_up("Someone will call you.", "life-threatening", "en")
+    assert out.startswith("**Call 15 (SAMU) or 112 now.**")
+
+
+def test_follow_up_always_repeats_who_to_call():
+    from dentai.agents.triage_agent import safe_follow_up
+    out = safe_follow_up("Keep the piece in a clean container.", "urgent", "en")
+    assert out.startswith("Keep the piece") and "+33 1 23 45 67 89" in out and "01 43 37 51 00" in out and "112" in out
+    out = safe_follow_up("Gardez le morceau.", "urgent", "fr")
+    assert "Appelez le cabinet" in out and "SOS Dentaire" in out
+    assert "112" in safe_follow_up("Stay upright.", "life-threatening", "en")
+    assert "+33 1 23 45 67 89" in safe_follow_up("", "urgent", "en")
+
+
+def test_follow_up_in_a_conversation_repeats_who_to_call():
+    out = Receptionist()
+    out.chat("I broke my tooth and it's bleeding")
+    res = out.chat("Can I eat something while I wait?")
+    reply = res["reply"]
+    assert res["agent"] == "Triage"
+    assert "call you" not in reply.lower() and "+33 1 23 45 67 89" in reply and "SOS Dentaire" in reply
