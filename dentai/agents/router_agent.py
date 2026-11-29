@@ -3,8 +3,7 @@ import json
 import re
 
 from dentai.agents import schedule
-from dentai.agents.booking_agent import _looks_like_name as looks_like_name
-from dentai.agents.booking_agent import find_treatment, parse_pending
+from dentai.agents.booking_agent import CANCEL_EXACT, find_treatment, is_full_name, parse_pending
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 
@@ -121,13 +120,13 @@ def is_running_late(message: str, state: ConversationState) -> bool:
                 and not BOOKING.search(message) and state.urgency not in ("urgent", "life-threatening"))
 
 
-def _only_safe_words(text: str) -> bool:
+def only_safe_words(text: str) -> bool:
     text = re.sub(r"\bcovers? it\b", "cover", text, flags=re.I)   # the only safe use of "it"
     return all(w in SAFE_WORDS for w in re.findall(r"[a-zà-ÿ0-9]+(?:['’-][a-zà-ÿ0-9]+)*", text.lower().replace("’", "'")))
 
 
 def sure_intent(message: str, state: ConversationState) -> str | None:
-    """Free mode only: the intent when rules alone are safe, else None (ask the model).
+    """The intent when rules alone are safe (Free and Gemini mode), else None (ask the model).
 
     An allow-list of WORDS, not a block-list of symptoms: our first version blocked about 90 medical hints and
     still sent "are you open? it won't stop" to Info. MAYBE_MEDICAL stays as a second check."""
@@ -136,10 +135,11 @@ def sure_intent(message: str, state: ConversationState) -> str | None:
         return "other"
     if MAYBE_MEDICAL.search(text) or len(text.split()) > 16 or state.urgency in ("urgent", "life-threatening"):
         return None
-    if (state.booking.get("_awaiting") == "patient_name" and not state.booking_done and looks_like_name(text)
-            and len(text.split()) >= 2 and all(w[:1].isupper() for w in text.split())):
+    if state.booking.get("_awaiting") == "patient_name" and not state.booking_done and is_full_name(text):
         return "booking"   # "Lina Haddad", but not "it stings badly"
-    if not _only_safe_words(text):
+    if CANCEL_EXACT.fullmatch(text.strip(" .!?")):
+        return "booking"   # the booking agent still looks the reference up before cancelling
+    if not only_safe_words(text):
         return None
     asks_to_book, plain_info = ASKS_TO_BOOK.search(text), PLAIN_INFO.search(text)
     if asks_to_book and not plain_info:
@@ -160,10 +160,9 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     if state.booking.get("reference") and re.search(r"(?i)\bmy name is\b|\bje m'appelle\b", message):
         return {"intent": "booking", "by": "booking context rule", "model": "-"}
 
-    if llm.local_only:
-        sure = sure_intent(message, state)
-        if sure:
-            return {"intent": sure, "by": "free-mode rule", "model": "-"}
+    sure = sure_intent(message, state)
+    if sure:
+        return {"intent": sure, "by": "clear-case rule", "model": "-"}
 
     prompt = f"Conversation so far:\n{state.transcript(6)}\n\nLast patient message: {message}"
     res = llm.complete("Router", "intent", prompt, mock=lambda: json.dumps({"intent": rule, "confidence": 0.6}),
@@ -181,8 +180,7 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     # Safety net 2: the LLM said "other"/"info" but the message describes a mouth problem
     if intent in ("other",) and MOUTH.search(message) and PROBLEM.search(message):
         intent = "emergency"
-    if SMALL_TALK.fullmatch(message.lower().strip(" !.?")):
-        intent = "other"
+    # (Plain small talk never gets here: sure_intent already returned "other" without a model call.)
     # An unfinished booking + small talk ("hello", "thanks") stays "other": the Chat agent replies and
     # repeats the pending booking question, so the booking is not lost and the patient gets a real answer.
     return {"intent": intent, "by": res.model, "model": res.model, "confidence": confidence}

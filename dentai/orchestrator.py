@@ -49,11 +49,12 @@ class Receptionist:
         s.history.append(Turn("patient", message))
         s.lang = i18n.detect(message, s.lang)
         trace = [f"Language: {s.lang}"]
+        agents: list[str] = []   # the agents that really ran for this message, in order
 
         def fixed(reply: str, agent: str, intent: str, note: str) -> dict:
             s.history.append(Turn("assistant", reply, agent))
             return {"reply": reply, "agent": agent, "intent": intent, "sources": [], "trace": trace + [note],
-                    "choices": None, "citations": []}
+                    "choices": None, "citations": [], "agents": agents}
 
         blocked = guardrails.screen(message)
         if blocked and not router_agent.RED_FLAGS.search(message):   # symptoms always go to triage
@@ -107,11 +108,12 @@ class Receptionist:
             out = fixed(i18n.t("late", s.lang), "Info", "info", "Running late: fixed reply from the late policy")
             return {**out, "citations": ["Cancellation policy"]}
 
+        agents.append("Router")
         r = router_agent.route(message, s, self.llm)
         intent = r["intent"]
         s.intents.append(intent)
         trace.append(f"Router -> {intent} (by {r['by']})")
-        sources, choices, citations = [], None, []
+        sources, choices, citations, checked = [], None, [], False
 
         in_emergency = s.urgency in ("urgent", "life-threatening")
         small_talk = router_agent.SMALL_TALK.fullmatch(message.lower().strip(" !.?"))
@@ -148,6 +150,7 @@ class Receptionist:
                 trace.append(f"RAG: {len(sources)} chunks from {sorted({h['source'] for h in sources})}")
                 passed = False
                 if res["context"]:
+                    checked = True
                     verdict = evaluator_agent.evaluate(reply, res["context"], self.llm)
                     passed = verdict["passed"]
                     trace.append(f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
@@ -171,6 +174,9 @@ class Receptionist:
             choices = booking_agent.choices_for(s) if pending else None
             trace.append(f"Chat agent ({res['model']})" + (f", booking still waiting for: {pending}" if pending else ""))
 
+        agents.append(agent)
+        if checked:
+            agents.append("Evaluator")
         # If we could not answer and offered a callback, staff must follow up
         if info_agent.is_idk(reply):
             s.handoff = True
@@ -179,7 +185,7 @@ class Receptionist:
         if citations:
             trace.append(f"Sources (chosen by code, not the model): {', '.join(citations)}")
         return {"reply": reply, "agent": agent, "intent": intent, "sources": sources, "trace": trace,
-                "choices": choices, "citations": citations}
+                "choices": choices, "citations": citations, "agents": agents}
 
     def summary(self) -> str:
         return summary_agent.summarize(self.state, self.llm)

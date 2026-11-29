@@ -100,6 +100,15 @@ def _alternatives(d, around=None, lang: str = "en", pref: str = "") -> str:
     return i18n.t("day_full", lang, day=i18n.day(d, lang), opts=opts)
 
 
+# "don't cancel DA-1234", "I do not want to cancel", "n'annulez pas", "ne pas annuler"
+NOT_CANCEL = re.compile(r"\b(?:don'?t|do not|did ?n[o']t|didn'?t|never|not)\b[^.?!]{0,30}\bcancel"
+                        r"|\bn['e]\s*annul\w*\s+(?:surtout\s+)?pas\b|\bpas\s+(?:l['e]\s*)?annul", re.I)
+# The only cancellations handled without any model call: the whole message is a cancel request with a reference.
+CANCEL_EXACT = re.compile(
+    r"(?:(?:hi|hello|bonjour)[\s,!]+)?(?:(?:please|can you|could you|i want to|i'd like to|i would like to|i need to|"
+    r"je veux|je voudrais|pouvez-vous)\s+)*(?:cancel|annuler|annulez)\s+(?:(?:my|the|mon|ma|le|la)\s+)?"
+    r"(?:(?:appointment|booking|rendez-vous|rdv|r[ée]servation)\s+)?DA-\d{4}"
+    r"(?:[\s,]+(?:please|thanks|thank you|svp|merci|s'il vous pla[iî]t))?", re.I)
 MOVE = re.compile(r"\b(?:move|reschedule|change|postpone|bring forward|d[ée]placer|changer|reporter|d[ée]caler)\b", re.I)
 CANCEL = re.compile(r"\b(?:cancel|annuler|annulation)\b", re.I)
 
@@ -110,11 +119,18 @@ def _cancel(message: str, state: ConversationState, model: str) -> dict:
     m = REF.search(message)
     if m:
         b["_ref"] = m.group(0).upper()
+    if NOT_CANCEL.search(message):
+        for k in ("_mode", "_ref", "_cancelling"):
+            b.pop(k, None)
+        return {"reply": i18n.t("not_cancelled", lang), "model": model, "done": False}
     if MOVE.search(message):
         b["_mode"] = "move"
     elif CANCEL.search(message):
         b["_mode"] = "cancel"
-    mode = b.get("_mode", "cancel")
+    mode = b.get("_mode")
+    if not mode:  # a reference alone is not a request to cancel: "what time is DA-1234?" used to delete the booking
+        b["_cancelling"] = "yes"
+        return {"reply": i18n.t("which_action", lang, ref=b.get("_ref", "")), "model": model, "done": False}
     if not b.get("_ref"):
         b["_cancelling"] = "yes"
         return {"reply": i18n.t("ask_ref_move" if mode == "move" else "ask_ref_cancel", lang), "model": model, "done": False}
@@ -203,6 +219,47 @@ def parse_pending(message: str, state: ConversationState) -> tuple[str, str] | N
     return None
 
 
+def is_full_name(text: str) -> bool:
+    """'Lina Haddad', but not 'it stings badly': two or more capitalised words that can be a name."""
+    words = text.split()
+    return len(words) >= 2 and all(w[:1].isupper() for w in words) and _looks_like_name(text) is not None
+
+
+_DAY = "(?:" + "|".join(schedule.DAYS + schedule.DAYS_FR) + ")"
+EXACT_DATE = re.compile(rf"(?:on |le )?(?:(?:next )?{_DAY}(?: prochain)?|today|tomorrow|demain|aujourd'hui"
+                        rf"|(?:{_DAY} )?\d{{1,2}} [a-zéû]{{3,9}}|\d{{1,2}}/\d{{1,2}}(?:/\d{{2,4}})?)", re.I)
+EXACT_TIME = re.compile(r"(?:at |à )?\d{1,2}(?:(?::|h)\d{2}|h)?\s?(?:am|pm)?", re.I)
+
+
+def direct_fields(message: str, state: ConversationState) -> dict | None:
+    """Booking fields when code can read the WHOLE message on its own; None = let the model extract them.
+
+    Used for clicked day/time buttons, a bare day or time, a full name, and requests made only of safe words
+    ("I'd like to book a cleaning"). The values still go through the same checks (opening hours, lunch, calendar).
+    Before this, every click cost a 3-4 s model call whose result was thrown away."""
+    from dentai.agents.router_agent import ASKS_TO_BOOK, MAYBE_MEDICAL, only_safe_words
+    text, awaiting = message.strip(), state.booking.get("_awaiting")
+    if state.booking_done or MAYBE_MEDICAL.search(text):
+        return None
+    if awaiting in ("date", "time"):
+        offered = choices_for(state) or {"field": "", "options": []}
+        if offered["field"] == awaiting and text in {o["value"] for o in offered["options"]}:
+            return {awaiting: text}
+        if awaiting == "date" and EXACT_DATE.fullmatch(text) and schedule.parse_date(text):
+            return {"date": text}
+        if awaiting == "time" and EXACT_TIME.fullmatch(text) and schedule.parse_time(text):
+            return {"time": text}
+    if awaiting == "patient_name" and is_full_name(text):
+        return {"patient_name": _looks_like_name(text)}
+    if ASKS_TO_BOOK.search(text) and only_safe_words(text):
+        low = text.lower()
+        treatments = {v for k, v in TREATMENT_WORDS.items() if k in low}
+        days = re.findall(rf"\b(?:{_DAY}|today|tomorrow|demain)\b", low)
+        if len(treatments) <= 1 and len(days) <= 1 and not re.search(r"\b(?:or|ou|and|et)\b", low):
+            return {"treatment": next(iter(treatments), None), "date": text if days else None}
+    return None
+
+
 def choices_for(state: ConversationState) -> dict | None:
     """Clickable options for the field we are waiting for (dates or free times); the UI/API render them."""
     b = state.booking
@@ -270,15 +327,20 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
             or (MOVE.search(message) and re.search(r"rendez|rdv", message, re.I)) or (REF.search(message) and not b.get("_replaces"))):
         return _cancel(message, state, "rules")
 
-    asked = next((t.text for t in reversed(state.history) if t.role == "assistant"), "")
-    prompt = f"Receptionist's last question: {asked[:300]}\nPatient's answer: {message}" if asked else message
-    res = llm.complete("Booking", "booking", prompt, mock=lambda: _mock_extract(message),
-                       system=SYSTEM, json_mode=True, use_cache=False)
-    try:
-        found = json.loads(res.text)
-    except json.JSONDecodeError:
-        found = json.loads(_mock_extract(message))
-    found = _grounded(found, message)
+    direct = direct_fields(message, state)
+    if direct is not None:
+        found, model = direct, "rules"
+    else:
+        asked = next((t.text for t in reversed(state.history) if t.role == "assistant"), "")
+        prompt = f"Receptionist's last question: {asked[:300]}\nPatient's answer: {message}" if asked else message
+        res = llm.complete("Booking", "booking", prompt, mock=lambda: _mock_extract(message),
+                           system=SYSTEM, json_mode=True, use_cache=False)
+        model = res.model
+        try:
+            found = json.loads(res.text)
+        except json.JSONDecodeError:
+            found = json.loads(_mock_extract(message))
+        found = _grounded(found, message)
     before = {k: b.get(k) for k in REQUIRED}
     for k, v in found.items():
         if v and k in REQUIRED + ["phone"]:
@@ -321,11 +383,11 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         if d is None or d < schedule.date.today():
             b.pop("date")
             key = "past_date" if d else "bad_date"
-            return _ask(" ".join(ack + [i18n.t(key, lang)]), state, res.model, "date")
+            return _ask(" ".join(ack + [i18n.t(key, lang)]), state, model, "date")
         closed = schedule.check_slot(d, None, lang)
         if closed:
             b.pop("date")
-            return _ask(" ".join(ack + [closed]), state, res.model, "date")
+            return _ask(" ".join(ack + [closed]), state, model, "date")
         b["_date_iso"] = d.isoformat()
 
     # 2. Time: "morning"/"afternoon" are preferences, not times
@@ -347,7 +409,7 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         if problem or not calendar.is_free(d, t):
             b.pop("time")
             why = problem if problem else i18n.t("taken", lang, time=t.strftime("%H:%M"))
-            return _ask(" ".join(ack + [why, _alternatives(d, t, lang)]), state, res.model, "time")
+            return _ask(" ".join(ack + [why, _alternatives(d, t, lang)]), state, model, "time")
         b["time"] = t.strftime("%H:%M")
 
     missing = [k for k in REQUIRED if not b.get(k)]
@@ -361,12 +423,12 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
             ack.append(i18n.t("noted_day", lang, day=i18n.day(d, lang)))
         if missing[0] == "patient_name" and b.get("treatment") and not before["treatment"]:
             ack.append(i18n.t("noted_treatment", lang, treatment=i18n.treatment(b["treatment"], lang)))
-        return _ask(" ".join(ack + [q]), state, res.model)
+        return _ask(" ".join(ack + [q]), state, model)
 
     ref = calendar.book_slot(d, t, b["patient_name"], b["treatment"], b.get("phone", ""))
     if ref is None:  # someone took it in the meantime
         b.pop("time")
-        return _ask(i18n.t("taken", lang, time=t.strftime("%H:%M")) + " " + _alternatives(d, t, lang), state, res.model, "time")
+        return _ask(i18n.t("taken", lang, time=t.strftime("%H:%M")) + " " + _alternatives(d, t, lang), state, model, "time")
     confirmation = templates.fill(
         "booking_confirmation_fr" if lang == "fr" else "booking_confirmation",
         patient_name=b["patient_name"], treatment=i18n.treatment(b["treatment"], lang),
@@ -378,4 +440,4 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     state.booking_done = True
     b["_awaiting"] = ""
     b["reference"], b["date_obj"] = ref, d.isoformat()
-    return {"reply": confirmation, "model": res.model, "done": True}
+    return {"reply": confirmation, "model": model, "done": True}

@@ -6,6 +6,7 @@ reads as a broken bot. The cheap model gives a short, natural reply; the prompt 
 Guardrails run before this agent (see orchestrator), so jailbreaks and medical-advice requests never reach it.
 """
 import random
+import re
 
 from dentai import i18n
 from dentai.agents.state import ConversationState
@@ -40,7 +41,35 @@ FALLBACKS = [
 ]
 
 
+_HI = r"(?:hi|hey|hello|hi there|hello there|good (?:morning|afternoon|evening)|bonjour|bonsoir|salut)"
+_THX = r"(?:(?:ok|okay|great|perfect|parfait|super)[\s,!]+)?(?:thanks?(?: a lot| so much)?|thank you(?: so much| very much)?|many thanks|merci(?: beaucoup)?)"
+_BYE = r"(?:bye|goodbye|bye bye|see you|good night|have a (?:nice|good|great) day|au revoir|bonne journ[ée]e|à bient[ôo]t)"
+SIMPLE = [("bye", re.compile(rf"(?:(?:ok|okay|{_THX})[\s,!.]+)?{_BYE}(?:[\s,!.]+{_BYE})*", re.I)),
+          ("thanks", re.compile(_THX, re.I)), ("greeting", re.compile(_HI, re.I))]
+
+
+def simple_reply(message: str, state: ConversationState, pending_question: str = "") -> str | None:
+    """Reply to a plain greeting, thank-you or goodbye without a model; None = let the model answer.
+    Not used once a conversation is urgent: those replies are unchanged."""
+    if state.urgency in ("urgent", "life-threatening"):
+        return None
+    text = message.strip(" !.?")
+    kind = next((k for k, pattern in SIMPLE if pattern.fullmatch(text)), None)
+    if not kind:
+        return None
+    if kind == "bye" and pending_question:
+        kind = "bye_unfinished"
+    options = i18n.SMALL_TALK_REPLIES[kind][state.lang]
+    said = [t.text for t in state.history if t.role == "assistant"]
+    unused = [o for o in options if not any(s.startswith(o) for s in said)]
+    text = (unused or options)[0 if unused else len(said) % len(options)]
+    return f"{text} {pending_question}" if pending_question and kind != "bye_unfinished" else text
+
+
 def reply(message: str, state: ConversationState, llm: LLMRouter, pending_question: str = "") -> dict:
+    simple = simple_reply(message, state, pending_question)
+    if simple:
+        return {"reply": simple, "model": "rules"}
     extra = ""
     if pending_question:
         extra = ("\nThe patient is in the middle of booking an appointment. After your short reaction, "
