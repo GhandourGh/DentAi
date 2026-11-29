@@ -141,3 +141,46 @@ def test_a_time_that_has_passed_today_cannot_be_booked(monkeypatch):
     assert calendar.book_slot(monday, time(10, 0), "X Y", "filling") is None
     bot.chat("15:30")
     assert bot.state.booking_done
+
+
+# ---------- The booking confirmation ----------
+
+@pytest.mark.parametrize("lang, treatment", [("en", "filling"), ("fr", "détartrage")])
+def test_the_confirmation_card_matches_the_saved_booking(lang, treatment):
+    d = next(x for x in open_days() if x.weekday() == 0)
+    _, _, times = ask(lang, d.isoformat())
+    bot, out, _ = ask(lang, d.isoformat())
+    assert out["appointment"] is None                     # nothing is shown as booked before it is
+    out = bot.chat(times[0])
+    a, saved = out["appointment"], calendar.find_booking(out["appointment"]["reference"])
+    assert (a["date"], a["time"], a["patient"]) == (saved["date"], saved["time"], saved["patient"])
+    assert (a["treatment"], a["lang"], a["replaces"]) == (treatment, lang, None) and "€" in a["price"]
+    for value in (a["reference"], a["time"], a["price"], a["patient"]):
+        assert value in out["reply"]                      # Streamlit and other text-only clients see the same details
+    assert "SMS" not in out["reply"]                      # no phone number is asked for and no SMS can be sent
+    assert bot.chat("thanks")["appointment"] is None      # later replies do not show the card again
+
+
+def test_moving_a_booking_says_which_one_it_replaces():
+    d = next(x for x in open_days() if x.weekday() == 0)
+    first, second = ask("en", d.isoformat())[2][:2]
+    bot, _, _ = ask("en", d.isoformat())
+    old = bot.chat(first)["appointment"]["reference"]
+    bot = Receptionist()
+    bot.chat(f"I need to move my appointment {old}")
+    bot.chat(d.isoformat())
+    a = bot.chat(second)["appointment"]
+    assert a["replaces"] == old and a["time"] == second
+    assert calendar.find_booking(old) is None and calendar.find_booking(a["reference"])
+
+
+def test_the_free_cancellation_deadline_is_exactly_24_hours_before(monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 29, 20, 18)
+    monkeypatch.setattr(calendar, "datetime", Clock)
+    day = schedule.date
+    assert calendar.free_cancel_until(day(2026, 12, 1), time(15, 30)) == "2026-11-30T15:30"
+    assert calendar.free_cancel_until(day(2026, 11, 30), time(20, 18)) is None      # the deadline is right now
+    assert calendar.free_cancel_until(day(2026, 11, 30), time(9, 0)) is None

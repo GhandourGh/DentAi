@@ -1,5 +1,10 @@
 /* Interface text that differs when the app talks to the real backend (the design's text describes the mock). */
 const EN = {
+  cardPrice: 'Estimated price', cardReference: 'Booking reference', cardCopy: 'Copy', cardKeep: 'You need it to cancel or move.',
+  cardBring: '**Bring** your **Carte Vitale** and **mutuelle card**',
+  cardFreeUntil: '**Cancel or move for free until {date}, {time}.** After that, or if you don’t come, the fee is **20 €**.',
+  cardFeeNow: 'This is **less than 24 hours away**: if you cancel or don’t come, the fee is **20 €**.',
+  cardReady: 'You’re all set, **{name}**!', cardMoved: 'You’re all set, **{name}**! Your old appointment ({ref}) is cancelled.',
   cloudSub: 'Gemini (paid)', switchCloud: 'Switch to Cloud (paid)', usedS: 'Given to the agent',
   stopped: 'You stopped waiting, but DentAi may still have handled this message (for example, a booking). Check before sending it again.',
   demoData: 'Live data from the DentAi API',
@@ -31,6 +36,11 @@ const EN = {
   dialBodyText: 'This is a course demo. In a live service, this button would open a text message to {n}.',
 };
 const FR = {
+  cardPrice: 'Prix estimé', cardReference: 'Référence', cardCopy: 'Copier', cardKeep: 'Nécessaire pour annuler ou déplacer.',
+  cardBring: '**Apportez** votre **carte Vitale** et votre **carte de mutuelle**',
+  cardFreeUntil: '**Annulation ou déplacement gratuits jusqu’au {date}, {time}.** Ensuite, ou en cas d’absence, les frais sont de **20 €**.',
+  cardFeeNow: 'C’est dans **moins de 24 heures** : en cas d’annulation ou d’absence, les frais sont de **20 €**.',
+  cardReady: 'C’est confirmé, **{name}** !', cardMoved: 'C’est confirmé, **{name}** ! Votre ancien rendez-vous ({ref}) est annulé.',
   cloudSub: 'Gemini (payant)', switchCloud: 'Passer au cloud (payant)', usedS: 'Transmis à l’agent',
   stopped: 'Vous avez arrêté d’attendre, mais DentAi a peut-être quand même traité ce message (par exemple, un rendez-vous). Vérifiez avant de le renvoyer.',
   demoData: 'Données réelles de l’API DentAi',

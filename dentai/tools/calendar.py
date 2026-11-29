@@ -79,6 +79,12 @@ def has_passed(d: date, t: time) -> bool:
     return datetime.combine(d, t) <= datetime.now()
 
 
+def free_cancel_until(d: date, t: time) -> str | None:
+    """Last moment to cancel for free (24 h before, data/corpus/05_cancellation_policy.md), or None if it has passed."""
+    limit = datetime.combine(d, t) - timedelta(hours=24)
+    return limit.isoformat(timespec="minutes") if limit > datetime.now() else None
+
+
 def is_free(d: date, t: time) -> bool:
     with _conn() as c:
         _ensure_day(c, d)

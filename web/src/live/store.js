@@ -1,7 +1,7 @@
 /* Real-backend store: same methods and state shape as src/mock/store.js, but every message goes to the
    DentAi FastAPI backend (api/main.py) through the /api proxy in vite.config.js. The components are the
    ones from the design; only the data behind them is real. */
-import { UI, setCurrency } from '../lib/i18n.js';
+import { UI, fill, setCurrency } from '../lib/i18n.js';
 import { AGENTS, CLINIC, KB, L } from './clinic.js';
 import { MODELS, SCENARIOS, profile, usesLlm } from './planner.js';
 import { applyLiveText } from './text.js';
@@ -28,8 +28,10 @@ const TITLE = {
 };
 const label = (text) => ({ en: text, fr: text });
 
-/* The booking templates are Markdown; the chat shows plain text. */
-const plain = (text) => text.replace(/^#+\s+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^- /gm, '• ');
+/* Replies can use simple Markdown. Headings become bold, lists get bullets, and the chat shows **bold**. */
+const readable = (text) => text.replace(/^#+\s+(.+)$/gm, '**$1**').replace(/^- /gm, '• ');
+/* A booking is shown as a card, so its text is only one short line. */
+const bookedText = (a) => fill(UI[a.lang === 'fr' ? 'fr' : 'en'][a.replaces ? 'cardMoved' : 'cardReady'], { name: a.patient, ref: a.replaces });
 const newSessionId = () => globalThis.crypto?.randomUUID?.() ?? `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 function methodOf(trace, agent) {
@@ -121,9 +123,9 @@ function buildPlan(text, data, mode) {
       : { status: passed ? 'passed' : 'abstained', note: label(evalLine), checks: [{ label: label('Answer supported by the retrieved sources'), ok: passed }] },
     retrieval,
     reply: {
-      text: plain(data.reply),
+      text: data.appointment ? bookedText(data.appointment) : readable(data.reply),
       sources: citedIds,
-      block: level === 'life-threatening' ? { type: 'triage', level: 'red' } : level === 'urgent' ? { type: 'triage', level: 'urgent' } : null,
+      block: data.appointment ? { type: 'booking', appointment: data.appointment } : level === 'life-threatening' ? { type: 'triage', level: 'red' } : level === 'urgent' ? { type: 'triage', level: 'urgent' } : null,
       quick: data.choices?.options?.length ? data.choices.options.map((o) => ({ label: label(o.label), text: o.value })) : null,
     },
     error: data.llm_error ? label(`A model call failed, so a fallback answered: ${data.llm_error}`) : null,

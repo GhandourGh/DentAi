@@ -66,7 +66,7 @@ export function Conversation({ inspecting, onInspect, onDial, onPrivacy }) {
         )}
       </div>
 
-      <p className="sr-only" role="status">{last?.role === 'assistant' && last.status === 'done' ? tr(last.text, lang).replace(/\s*\[\d+\]/g, '') : ''}</p>
+      <p className="sr-only" role="status">{last?.role === 'assistant' && last.status === 'done' ? tr(last.text, lang).replace(/\s*\[\d+\]|\*\*/g, '') : ''}</p>
 
       <div className="relative shrink-0 pb-3">
         {away && count > 0 && (
