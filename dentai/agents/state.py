@@ -19,6 +19,8 @@ class ConversationState:
     urgency: str = "none"                        # none / non-urgent / urgent / life-threatening
     handoff: bool = False
     intents: list[str] = field(default_factory=list)
+    events: list[str] = field(default_factory=list)   # things the code did, for the staff summary
+    lang: str = "en"                             # conversation language, "en" or "fr" (see dentai/i18n.py)
 
     def transcript(self, last: int = 12) -> str:
         return "\n".join(f"{t.role}: {t.text}" for t in self.history[-last:])

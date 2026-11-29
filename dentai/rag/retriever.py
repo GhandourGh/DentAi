@@ -56,10 +56,24 @@ def _bm25(query: str, k1: float = 1.5, b: float = 0.75) -> list[tuple[str, float
     return sorted(scores, key=lambda x: -x[1])
 
 
+COMMON = set("""have does much many want need would could should like know tell about please thanks hello there
+your this that they them with from what when where which take takes make come some into also just will here more
+than then been being offer offers cost costs""".split())
+
+
+def needs_rewrite(message: str, lang: str = "en") -> bool:
+    """Free mode: is a model call to rewrite the query worth it? Yes for French (English-only embeddings) and
+    for words of 4+ letters that the documents never use (typos, slang, synonyms)."""
+    vocabulary = _bm25_index()[2]
+    return lang != "en" or any(len(w) >= 4 and w not in vocabulary and w not in COMMON for w in _tokens(message))
+
+
 def _rare_matches(query: str) -> set[str]:
-    """Ids of chunks that contain a query word (5+ letters) appearing in exactly one chunk."""
+    """Ids of chunks that contain a query word (5+ letters) appearing in at most two chunks.
+    Two, not one: chunks overlap by one line, so a word on a chunk boundary is stored twice
+    ("détartrage" stopped being 'rare' when the price-list rows got longer and moved a boundary)."""
     data, docs, df, _ = _bm25_index()
-    words = {w for w in _tokens(query) if len(w) >= 5 and df.get(w) == 1}
+    words = {w for w in _tokens(query) if len(w) >= 5 and 1 <= df.get(w, 0) <= 2}
     return {data["ids"][i] for i, d in enumerate(docs) if words & set(d)}
 
 

@@ -7,6 +7,7 @@ Guardrails run before this agent (see orchestrator), so jailbreaks and medical-a
 """
 import random
 
+from dentai import i18n
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 
@@ -19,9 +20,14 @@ SYSTEM = (
     "you can answer questions about prices, treatments, opening hours and insurance, book or cancel appointments, "
     "and help with dental emergencies. "
     "Rules: never give medical advice or a diagnosis; never state prices, hours or other clinic facts; "
+    "never promise, hold, confirm or change an appointment; "
     "do not answer off-topic questions in detail (politely say it is outside what you can help with); "
     "if the patient flirts, stay kind and professional and remind them you are an AI assistant; "
-    "do not start every reply with 'Hello'. Plain text only, no lists."
+    "do not start every reply with 'Hello'. Plain text only, no lists. "
+    "If the patient is saying goodbye or thanks at the end, just say a warm goodbye; do not ask another question. "
+    "Do not push for a booking unless the patient showed interest in one. "
+    "If the patient is upset or complaining, apologise sincerely in one sentence (do not make excuses for the clinic) "
+    "and offer to have a member of the team call them back."
 )
 
 FALLBACKS = [
@@ -38,7 +44,9 @@ def reply(message: str, state: ConversationState, llm: LLMRouter, pending_questi
     extra = ""
     if pending_question:
         extra = ("\nThe patient is in the middle of booking an appointment. After your short reaction, "
-                 f"ask this again in your own words: \"{pending_question}\"")
+                 f"ask this again in your own words: \"{pending_question}\". If they are saying goodbye instead, "
+                 "do not ask it: tell them kindly the appointment is not booked yet and they can come back anytime.")
+    extra += "\n" + i18n.LANG_RULE[state.lang]
     prompt = f"Conversation so far:\n{state.transcript(6)}\n\nPatient's last message: {message}{extra}"
 
     def mock():

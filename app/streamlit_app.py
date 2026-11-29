@@ -42,26 +42,49 @@ DEMO_MESSAGES = {
     ],
 }
 
+@st.cache_resource(show_spinner=False)
+def warm_up_once(model: str) -> bool:
+    """Load the local model in the background when the app starts, so the first reply is not slower."""
+    import threading
+
+    from dentai.llm.providers import warm_up_ollama
+    threading.Thread(target=warm_up_ollama, args=(model,), daemon=True).start()
+    return True
+
+
 # ---------- Sidebar: models, cost, controls ----------
 with st.sidebar:
     st.title("🦷 DentAi")
     st.caption("AI receptionist · DentAi Dental Clinic")
+    # ON by default so practice chats never spend credit; LLMRouter enforces it (see local_only).
+    free_mode = st.toggle("Free mode (local model, $0)", value=True, key="free_mode",
+                          help="ON: everything runs on Ollama on this computer, no Gemini calls. Slower. "
+                               "OFF: uses paid Gemini with routing, for the real demo.")
+    bot.llm.local_only = free_mode
+    from dentai.llm.providers import ollama_available
+    local_model = config.FREE_MODEL if free_mode else config.LOCAL_MODEL
+    local_up = ollama_available(local_model)
+    if free_mode and local_up and not config.MOCK:
+        warm_up_once(local_model)
     if config.MOCK:
-        st.warning("MOCK mode: no API key found, answers come from simple offline rules. Add GOOGLE_API_KEY to .env.")
+        st.warning("MOCK mode: answers come from simple offline rules. Add GOOGLE_API_KEY to .env to use models.")
+    elif free_mode and local_up:
+        st.info(f"Free mode · {config.FREE_MODEL} on this computer · no Gemini calls")
+    elif free_mode:
+        st.warning("Free mode, but the local model is not available: simple offline rules answer. No Gemini calls. "
+                   "Start Ollama and check FREE_MODEL / LOCAL_MODEL in .env.")
     else:
-        st.success(f"Live · cheap: {config.CHEAP_MODEL} · strong: {config.STRONG_MODEL}")
+        st.success(f"Live, uses Gemini credit · cheap: {config.CHEAP_MODEL} · strong: {config.STRONG_MODEL}")
         if config.LOCAL_MODEL:
-            from dentai.llm.providers import ollama_available
-            up = ollama_available()
-            st.caption(f"Local fallback: {config.LOCAL_MODEL} ({'ready' if up else 'not running: start Ollama'})")
+            st.caption(f"Local fallback: {config.LOCAL_MODEL} ({'ready' if local_up else 'not running: start Ollama'})")
     log = bot.llm.session_log
     if bot.llm.last_error:
-        st.error(f"Gemini call failed, using fallback. Run `python scripts/check_key.py` for details.\n\n{bot.llm.last_error}")
+        st.error(f"A model call failed, so a fallback answered.\n\n{bot.llm.last_error}")
     c1, c2 = st.columns(2)
     c1.metric("LLM calls", len(log))
     c2.metric("Cache hits", sum(r.cached for r in log))
     st.metric("Estimated cost (paid tier)", f"${bot.total_cost():.5f}",
-              help="What these calls would cost on Gemini's paid tier. On the free tier you pay $0.")
+              help="Estimated from tokens at Gemini's paid prices. Local and offline answers cost $0.")
     if st.button("📝 End conversation & show staff summary", use_container_width=True):
         st.session_state.summary = bot.summary()
     if st.button("🔄 New conversation", use_container_width=True):
@@ -88,6 +111,8 @@ with chat_col:
     for m in st.session_state.messages:
         with st.chat_message(m["role"], avatar="🦷" if m["role"] == "assistant" else None):
             st.markdown(m["content"])
+            if m.get("citations"):
+                st.caption("📄 Source: " + " · ".join(m["citations"]))
             if m.get("meta"):
                 st.caption(m["meta"])
 
@@ -116,7 +141,7 @@ with chat_col:
         meta = f"Agent: {out['agent']}" + (f" · intent: {out.get('intent')}" if out.get("intent") else "")
         st.session_state.messages.append({"role": "assistant", "content": out["reply"], "meta": meta,
                                           "trace": out["trace"], "sources": out.get("sources", []),
-                                          "choices": out.get("choices")})
+                                          "choices": out.get("choices"), "citations": out.get("citations")})
         st.rerun()
 
 with info_col:

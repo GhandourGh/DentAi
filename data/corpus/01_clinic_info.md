@@ -14,6 +14,7 @@ Phone: +33 1 23 45 67 89. Email: hello@dentai-clinic.example.
 ## Languages
 We speak French, English and Arabic.
 
-## Access
-The clinic is on the ground floor with wheelchair access. Nearest metro: Parmentier (line 3).
-Paid street parking is available on Rue Oberkampf.
+## Address and access
+Address: 12 Rue des Sourires, 75011 Paris (ground floor, wheelchair access).
+Nearest metro: Parmentier (line 3).
+We have no car park of our own; paid street parking is available nearby, on Rue Oberkampf (2 minutes' walk).

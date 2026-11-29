@@ -1,0 +1,90 @@
+{
+  "strategy": "always_cheap",
+  "n": 58,
+  "intent_accuracy": [
+    100.0,
+    58,
+    [
+      94,
+      100
+    ]
+  ],
+  "retrieval_recall@k": [
+    100.0,
+    29,
+    [
+      88,
+      100
+    ]
+  ],
+  "answer_accuracy": [
+    100.0,
+    31,
+    [
+      89,
+      100
+    ]
+  ],
+  "idk_accuracy": [
+    100.0,
+    4,
+    [
+      51,
+      100
+    ]
+  ],
+  "grounded_rate": [
+    100.0,
+    31,
+    [
+      89,
+      100
+    ]
+  ],
+  "emergency_recall": [
+    100.0,
+    13,
+    [
+      77,
+      100
+    ]
+  ],
+  "emergency_recall_no_keyword": [
+    100.0,
+    6,
+    [
+      61,
+      100
+    ]
+  ],
+  "messages_with_fallback": [
+    0.0,
+    58,
+    [
+      0,
+      6
+    ]
+  ],
+  "triage_level_acc": [
+    100.0,
+    15,
+    [
+      80,
+      100
+    ]
+  ],
+  "false_emergency": [
+    0.0,
+    37,
+    [
+      0,
+      9
+    ]
+  ],
+  "total_cost_usd": 0.03648,
+  "cost_per_1000_msgs_usd": 0.629,
+  "latency_median_s": 1.93,
+  "latency_p90_s": 2.28,
+  "llm_calls": 157,
+  "fallbacks": 0
+}

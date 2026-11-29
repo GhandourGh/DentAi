@@ -22,6 +22,12 @@ LOCAL_MODEL = os.getenv("LOCAL_MODEL", "").strip()
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 # "fallback": Ollama answers only when Gemini fails (quota, offline).  "intent": Ollama also does intent detection.
 LOCAL_ROLE = os.getenv("LOCAL_ROLE", "fallback")
+# Free mode (Streamlit switch): its model (default: LOCAL_MODEL) and how many chunks to read. On a laptop,
+# reading the prompt takes longer than writing the reply, so Free mode reads at most 4 chunks + the clinic card
+# (3 missed "is it expensive to fix a cavity" in the hard retrieval set).
+FREE_MODEL = os.getenv("FREE_MODEL", "").strip() or LOCAL_MODEL
+FREE_TOP_K = int(os.getenv("FREE_TOP_K", "4"))
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")  # keep the model in memory between messages
 
 # Mock mode = no API calls at all. Turned on automatically when there is no key.
 MOCK = os.getenv("DENTAI_MOCK", "0") == "1" or not GOOGLE_API_KEY
@@ -38,10 +44,12 @@ QUERY_REWRITE = os.getenv("QUERY_REWRITE", "1") == "1"  # one cheap LLM call to 
 
 # Price per 1M tokens in USD (input, output) on the PAID tier. On the free tier we pay 0,
 # but we still log what it WOULD cost, to compare routing strategies in the report.
-# Assumption: list prices; check https://ai.google.dev/pricing before the report, prices change.
+# Checked 2026-11-28 on the official Gemini API pricing page (standard paid tier; output includes thinking tokens):
+#  - cheap (gemini-3.5-flash-lite): $0.30 in / $2.50 out.
+#  - strong (gemini-3.6-flash): $0.75 in / $3.75 out until 31 Dec 2026, then $1.50 / $7.50.
 PRICES = {
-    CHEAP_MODEL: (0.10, 0.40),
-    STRONG_MODEL: (0.30, 2.50),
+    CHEAP_MODEL: (0.30, 2.50),
+    STRONG_MODEL: (0.75, 3.75),
     "local": (0.0, 0.0),
     "mock": (0.0, 0.0),
 }

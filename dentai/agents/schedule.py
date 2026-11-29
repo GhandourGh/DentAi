@@ -10,6 +10,7 @@ HOURS = {0: ("09:00", "19:00"), 1: ("09:00", "19:00"), 2: ("09:00", "13:00"), 3:
          4: ("09:00", "18:00"), 5: ("09:00", "13:00"), 6: None}
 LUNCH = ("13:00", "14:00")  # Monday to Friday
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+DAYS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 # English then French 3-letter stems; index % 12 gives the month
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
           "janv", "fév", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"]
@@ -18,9 +19,9 @@ MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 def parse_date(text: str, today: date | None = None) -> date | None:
     today = today or date.today()
     t = text.lower().strip()
-    if "today" in t:
+    if "today" in t or "aujourd" in t:
         return today
-    if "tomorrow" in t:
+    if "tomorrow" in t or "demain" in t:
         return today + timedelta(days=1)
     m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)        # 2026-12-03 (checked first: unambiguous)
     if m:
@@ -45,9 +46,9 @@ def parse_date(text: str, today: date | None = None) -> date | None:
             return None
         return d if d >= today else date(today.year + 1, month, d.day)
     for i, name in enumerate(DAYS):
-        if name in t:
+        if name in t or re.search(rf"\b{DAYS_FR[i]}\b", t):
             ahead = (i - today.weekday()) % 7 or 7          # always a future day
-            if "next week" in t:
+            if "next week" in t or "semaine prochaine" in t:
                 ahead += 7
             return today + timedelta(days=ahead)
     m = re.search(r"(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?", t)  # 3/12 or 03.12.2026 (day first, French style)
@@ -64,9 +65,9 @@ def parse_date(text: str, today: date | None = None) -> date | None:
 
 def parse_time(text: str) -> time | None:
     t = text.lower().replace(" ", "")
-    if "morning" in t:
+    if "morning" in t or "matin" in t:
         return time(10, 0)
-    if "afternoon" in t:
+    if "afternoon" in t or "après-midi" in t or "apres-midi" in t:
         return time(15, 0)
     m = re.search(r"(\d{1,2})(?:[:h](\d{2}))?(am|pm|h)?", t)
     if not m:
@@ -81,19 +82,20 @@ def parse_time(text: str) -> time | None:
     return time(h, mins) if 0 <= h < 24 and 0 <= mins < 60 else None
 
 
-def check_slot(d: date, t: time | None) -> str | None:
-    """Return an error message if the clinic is closed at that day/time, else None."""
+def check_slot(d: date, t: time | None, lang: str = "en") -> str | None:
+    """Return a short explanation if the clinic is closed at that day/time, else None."""
+    from dentai import i18n
     hours = HOURS[d.weekday()]
-    day = d.strftime("%A")
+    day = i18n.DAY_FR[d.weekday()] if lang == "fr" else d.strftime("%A")
     if hours is None:
-        return f"Sorry, we are closed on {day}s. Which other day suits you?"
+        return i18n.t("closed_day", lang, day=day)
     if t is None:
         return None
     open_, close = (time.fromisoformat(x) for x in hours)
     if not (open_ <= t < close):
-        return f"On {day}s we are open {hours[0]}–{hours[1]}. Which time in that range suits you?"
+        return i18n.t("outside_hours", lang, day=day, open=hours[0], close=hours[1])
     if d.weekday() < 5 and time.fromisoformat(LUNCH[0]) <= t < time.fromisoformat(LUNCH[1]):
-        return "We have no appointments between 13:00 and 14:00 (lunch break). Could you pick another time?"
+        return i18n.t("lunch", lang)
     return None
 
 
