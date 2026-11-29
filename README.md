@@ -110,9 +110,9 @@ What this does and does not show:
   **not** show that the strong model improves quality. It does not show that the strategies are equal either: we wrote
   the messages and fixed failures on them, scores hit the ceiling, every interval overlaps, and each strategy ran once.
   The strong Evaluator is kept as a safety choice that still has to be justified on held-out data.
-- **Before emergency replies became fixed text** (29 November 2026), **triage was 64% of the routed cost** ($0.114 of $0.180) and averages 11.5 s, against 0.8 s with the cheap model. Rules
-  already set the urgency level; the strong model mainly writes the reply. Using the cheap model there, or limiting
-  thinking, is the next optimisation to test, with a safety review of the wording.
+- **Before emergency replies became fixed text** (29 November 2026), **triage was 64% of the routed cost** ($0.114 of $0.180)
+  and averaged 11.5 s, against 0.8 s with the cheap model. First emergency replies now need no model; only follow-up
+  answers do. The paid comparison was not repeated.
 - **Automatic checks are imperfect.** Two always-strong "I don't know" misses (q29, q30) were reasonable replies in
   different words. Its third flag (q12, who to call at night) was a real error, partly caused by our code: the model
   sent it to triage, as the router prompt asks when in doubt, and our fixed non-urgent reply left out the
