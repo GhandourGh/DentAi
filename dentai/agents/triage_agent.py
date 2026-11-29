@@ -100,22 +100,55 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
 
 
 FOLLOW_UP = (
-    "You are the triage assistant of a dental clinic. The patient is in an emergency that was already triaged "
-    "and staff will call them back. Answer their follow-up question in 1 to 3 short sentences using ONLY the "
-    "triage script below. If the script does not answer it, say the dentist will advise them when our team calls, "
-    "and remind them of the instruction for their level. Never diagnose, never give medication or doses, and "
-    "never add first-aid steps that are not in the script."
+    "You are the triage assistant of a dental clinic. The patient is in an emergency that was already triaged, "
+    "and they were told who to call. DentAi cannot call anyone and nobody will call them back, so never promise "
+    "a call or a call back. Answer their follow-up question in 1 to 3 short sentences using ONLY the triage "
+    "script below. If the script does not answer it, say a dentist can advise them on the phone, and repeat who "
+    "to call for their level. Never diagnose, never give medication or doses, and never add first-aid steps that "
+    "are not in the script."
 )
+
+# Who to call, repeated after every follow-up answer. Same numbers and wording as the first reply for each level.
+WHO_TO_CALL = {
+    "life-threatening": {"en": "**Call 15 (SAMU) or 112 now.**", "fr": "**Appelez le 15 (SAMU) ou le 112 maintenant.**"},
+    "urgent": {
+        "en": ("Please call the clinic now on +33 1 23 45 67 89. If it's closed, call SOS Dentaire on 01 43 37 51 00. "
+               "If you have trouble breathing or swallowing, call 15 or 112 immediately."),
+        "fr": ("Appelez le cabinet maintenant au +33 1 23 45 67 89. S'il est fermé, appelez SOS Dentaire au "
+               "01 43 37 51 00. Si vous avez du mal à respirer ou à avaler, appelez immédiatement le 15 ou le 112."),
+    },
+}
+# A model reply that promises a call DentAi cannot make is replaced by the fixed text for the level.
+CALL_PROMISE = re.compile(
+    r"\b(?:will|'ll|going to|shall|is going to)\s+(?:\w+\s+){0,3}(?:call|phone|ring|contact)\s+(?:you|them)\b"
+    r"|\bcall(?:s|ing)?\s+(?:you|them)\s+back\b|\bwhen\s+(?:our|the)\s+(?:team|staff|dentist|clinic)\s+calls\b"
+    r"|\bvous\s+rappel|\bvous\s+(?:appellera|contactera|recontacter)|\bva\s+vous\s+(?:appeler|contacter)",
+    re.IGNORECASE)
+
+
+def safe_follow_up(text: str, level: str, lang: str) -> str:
+    """Never promise a call back, and always end with who to call for this level."""
+    level = level if level in EMERGENCY else "urgent"
+    lang = "fr" if lang == "fr" else "en"
+    text = (text or "").strip()
+    if not text or CALL_PROMISE.search(text):
+        return fixed_reply(level, lang)
+    must_have = ("112",) if level == "life-threatening" else ("+33 1 23 45 67 89", "01 43 37 51 00", "112")
+    if not all(n in text for n in must_have):
+        text += " " + WHO_TO_CALL[level][lang]
+    return text
 
 
 def follow_up(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     script = templates.load("triage_script")
+    level = state.urgency if state.urgency in EMERGENCY else "urgent"
     prompt = (f"Triage script:\n{script}\n\nUrgency level already decided: {state.urgency}\n"
+              f"Who to call for this level: {WHO_TO_CALL[level]['en']}\n"
               f"Conversation so far:\n{state.transcript(6)}\n\nPatient's question: {message}\n\n"
               f"{i18n.LANG_RULE[state.lang]}")
 
     def mock():
-        return fixed_reply(state.urgency if state.urgency in EMERGENCY else "urgent", state.lang)
+        return fixed_reply(level, state.lang)
 
     res = llm.complete("Triage", "triage", prompt, mock=mock, system=FOLLOW_UP, use_cache=False)
-    return {"reply": res.text.strip() or mock(), "model": res.model}
+    return {"reply": safe_follow_up(res.text, level, state.lang), "model": res.model}
