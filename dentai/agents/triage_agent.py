@@ -18,6 +18,34 @@ LEVEL2 = re.compile(
     r"\b(swollen|swelling|balloon|puff(?:y|ed)|fever|severe|unbearable|excruciating|knocked[- ]out|broken|abscess|pus"
     r"|bleed(?:s|ing)?|infection|infected|can'?t (?:open|close)|haven'?t slept|so bad|knocked|loose|punched|fell|smashed|gonfl[ée]e?|fi[èe]vre|saigne|abc[èe]s|painkillers? (?:don'?t|do not|doesn'?t) (?:help|work)|accident|trauma)\b", re.IGNORECASE)
 
+# More wordings of the same cases in the triage script (English and French). These always go to triage, by code.
+_CANT = (r"(?:can'?t|cannot|can not|can (?:barely|hardly)|couldn'?t|unable to|not able to|hard(?:er)? (?:for me )?to|struggl(?:e|es|ing) to"
+         r"|(?:trouble|difficulty|difficulties|problems?)(?: with)?)")
+_PAS = (r"(?:(?:beaucoup de |du )mal|(?:de la |des |a |ai )?(?:peine|difficult[ée]s?)|arrive (?:pas|plus)|arrive [àa] peine"
+        r"|peu[xt] (?:pas|plus)|impossible)")
+LEVEL1_MORE = re.compile(
+    rf"\b(?:{_CANT}\s+(?:\w+\s+)?(?:breath(?:e|ing)?|swallow(?:ing)?)"
+    r"|(?:i'm|i am|is|he's|she's|am|keeps?|started|feel like i'm)\s+(?:choking|suffocating)|short(?:ness)? of breath"
+    r"|(?:lost|lose|losing|loss of) consciousness|black(?:ed|ing) out|passing out|fainting"
+    r"|(?:swell(?:ing|s)?|swollen)\b[^.!?]{0,40}\b(?:eyes?|neck|under (?:my|the|his|her) tongue|floor of (?:my|the|his|her) mouth)"
+    r"|(?:eyes?|neck|under (?:my|the|his|her) tongue)\s+(?:is |are |feels? |looks? |has )?(?:\w+ )?(?:swollen|swelling)"
+    rf"|{_PAS}\s+(?:[àa] |de |pour )?(?:\w+ )?(?:respirer|avaler|d[ée]glutir)"
+    r"|[ée]touffe|perdu (?:connaissance|conscience)|perte de (?:connaissance|conscience)|[ée]vanouie?s?"
+    r"|saign\w*\b[^.!?]{0,40}\barr[êe]te(?:nt)? (?:pas|plus)|arr[êe]te (?:pas|plus) de saigner"
+    r"|(?:gonfl\w*|enfl\w*)\b[^.!?]{0,40}\b(?:œil|oeil|yeux|cou|sous la langue)"
+    r"|(?:œil|oeil|cou)\s+(?:est |tr[èe]s )*(?:gonfl|enfl)[ée]e?)(?!\w)", re.IGNORECASE)
+LEVEL2_MORE = re.compile(
+    r"\b(?:dents?\b[^.!?]{0,20}\bcass[ée]e?s?|cass[ée]e?\s+(?:une|la|ma|sa|deux)\s+dents?|broke\s+(?:a|my|his|her)\s+(?:\w+\s+)?(?:tooth|teeth|jaw)"
+    r"|enfl[ée]e?s?|gonflements?|gonfle|saigne(?:nt|r|ment|ments)|infect[ée]e?s?|insupportable|rage de dents?"
+    r"|douleurs?\s+(?:\w+\s+)?(?:intenses?|atroces?|horribles?|fortes?)|tr[èe]s mal\s+(?:aux?|[àa] (?:la|une|ma))\s+(?:dents?|gencives?|m[âa]choire|bouche)"
+    r"|dents?\s+(?:\w+\s+)?bouge(?:nt)?)(?!\w)", re.IGNORECASE)
+
+
+def straight(text: str) -> str:
+    """Phones type a curly apostrophe; every rule is written with a straight one ("can’t breathe")."""
+    return text.replace("’", "'").replace("‘", "'").replace("ʼ", "'")
+
+
 # Approved by the project owner on 29 November 2026 (option A in proposals/emergency_templates.md). It promises nothing
 # DentAi cannot do: it never says that staff were contacted. A dentist should review it before any real use.
 EMERGENCY = {
@@ -61,10 +89,10 @@ def fixed_reply(level: str, lang: str, message: str = "") -> str:
 
 
 def classify(text: str) -> str:
-    t = text.lower()
-    if LEVEL1.search(t):
+    t = straight(text).lower()
+    if LEVEL1.search(t) or LEVEL1_MORE.search(t):
         return "life-threatening"
-    if LEVEL2.search(t):
+    if LEVEL2.search(t) or LEVEL2_MORE.search(t):
         return "urgent"
     return "non-urgent"
 
@@ -125,13 +153,26 @@ CALL_PROMISE = re.compile(
     r"|\bvous\s+rappel|\bvous\s+(?:appellera|contactera|recontacter)|\bva\s+vous\s+(?:appeler|contacter)",
     re.IGNORECASE)
 
+# The same for a claim that staff were told, a transfer, or a request for a phone number: DentAi does none of these.
+STAFF_PROMISE = re.compile(
+    r"\b(?:alert(?:ed|ing)|notif(?:ied|ying)|informed|informing|contacted|contacting|told)\s+(?:our|the|your)\s+(?:\w+\s+)?(?:staff|team|clinic|dentist)\b"
+    r"|\b(?:passing|transferr?ing|connecting|putting)\s+you\s+(?:to|through|over|with)\b|\bhuman will follow up\b"
+    r"|\byour\s+(?:full\s+)?(?:name and\s+)?(?:(?:phone|telephone|mobile|contact)\s+)(?:number|details)\b"
+    r"|\bvotre\s+num[ée]ro\b|\b(?:alert[ée]|pr[ée]venu|inform[ée]|contact[ée])\s+(?:l'|notre |le |la )(?:[ée]quipe|cabinet|clinique|dentiste)"
+    r"|\bvous\s+(?:transf[èe]re|mets en (?:relation|contact))", re.IGNORECASE)
+
+
+def false_promise(text: str) -> bool:
+    text = straight(text)
+    return bool(CALL_PROMISE.search(text) or STAFF_PROMISE.search(text))
+
 
 def safe_follow_up(text: str, level: str, lang: str) -> str:
     """Never promise a call back, and always end with who to call for this level."""
     level = level if level in EMERGENCY else "urgent"
     lang = "fr" if lang == "fr" else "en"
     text = (text or "").strip()
-    if not text or CALL_PROMISE.search(text):
+    if not text or false_promise(text):
         return fixed_reply(level, lang)
     must_have = ("112",) if level == "life-threatening" else ("+33 1 23 45 67 89", "01 43 37 51 00", "112")
     if not all(n in text for n in must_have):

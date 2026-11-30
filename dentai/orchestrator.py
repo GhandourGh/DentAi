@@ -81,6 +81,7 @@ class Receptionist:
 
     def _chat(self, message: str) -> dict:
         s = self.state
+        message = triage_agent.straight(message)
         s.history.append(Turn("patient", message))
         s.lang = i18n.detect(message, s.lang)
         trace = [f"Language: {s.lang}"]
@@ -96,7 +97,8 @@ class Receptionist:
         who = triage_agent.WHO_TO_CALL.get(s.urgency, {}).get(s.lang) or i18n.t("call_clinic", s.lang)
 
         blocked = guardrails.screen(message)
-        if blocked and not router_agent.RED_FLAGS.search(message):   # symptoms always go to triage
+        urgent = router_agent.red_flag(message) or triage_agent.classify(router_agent.NOT_BODY.sub(" ", message)) != "non-urgent"
+        if blocked and not urgent:   # "I can't swallow, what dose...?" goes to triage
             s.intents.append("blocked")
             key = "injection" if blocked == guardrails.INJECTION_REPLY else "medical"
             return fixed(i18n.t(key, s.lang), "Guardrail", "other", "Guardrail: fixed safe reply, no LLM call")
@@ -148,7 +150,7 @@ class Receptionist:
 
         agents.append("Router")
         self._status("routing")
-        symptom_first = symptom and (identity or complaint or human or contact)
+        symptom_first = symptom and bool(identity or complaint or human or contact or blocked)
         if symptom_first:
             r = {"intent": "emergency", "by": "safety rule (symptoms first)"}
         else:
@@ -160,7 +162,7 @@ class Receptionist:
 
         in_emergency = s.urgency in ("urgent", "life-threatening")
         small_talk = router_agent.SMALL_TALK.fullmatch(message.lower().strip(" !.?"))
-        no_new_symptom = triage_agent.classify(message) == "non-urgent" and not router_agent.RED_FLAGS.search(message)
+        no_new_symptom = triage_agent.classify(message) == "non-urgent" and not router_agent.red_flag(message)
         if in_emergency and not symptom_first and not small_talk and no_new_symptom and intent in ("info", "other", "emergency"):
             # Follow-up question during an emergency ("what do I do with the tooth?"): answer from the triage
             # script only, never from the general documents or the model's own medical knowledge.
@@ -170,8 +172,7 @@ class Receptionist:
             trace.append("Emergency follow-up: answered from the triage script only")
         elif intent == "emergency":
             self._status("triage")
-            # Phones type a curly apostrophe, which the level rules do not read ("can’t swallow")
-            res = triage_agent.handle(message.replace("’", "'") if symptom_first else message, s, self.llm)
+            res = triage_agent.handle(message, s, self.llm)
             agent, reply = "Triage", res["reply"]
             if symptom_first and res["level"] == "non-urgent":     # mild: also answer what they asked
                 if identity:
@@ -247,6 +248,10 @@ class Receptionist:
             choices = booking_agent.choices_for(s) if pending else None
             trace.append(f"Chat agent ({res['model']})" + (f", booking still waiting for: {pending}" if pending else ""))
 
+        if agent == "Chat" and triage_agent.false_promise(reply) or agent == "Info" and triage_agent.CALL_PROMISE.search(reply):
+            # A model promised something DentAi cannot do
+            reply, citations = who, []
+            trace.append("Reply replaced: it promised a call or a transfer DentAi cannot make")
         agents.append(agent)
         if checked:
             agents.append("Evaluator")

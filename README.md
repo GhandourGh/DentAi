@@ -176,7 +176,7 @@ The API also defaults to Free mode (send `"mode": "cloud"` to use Gemini). `scri
 Without a key the app runs in mock mode (rules only, no LLM) so the pipeline can be tested offline.
 
 ```bash
-pytest -q                                  # 283 offline tests
+pytest -q                                  # 425 offline tests
 python scripts/demo.py                     # 4 demo scenarios with costs
 python eval/run_eval.py                    # see eval/README.md
 uvicorn api.main:app --reload              # REST API: /health, /chat, /summary/{id}

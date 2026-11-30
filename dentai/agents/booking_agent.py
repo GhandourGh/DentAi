@@ -189,7 +189,18 @@ def _cancel(message: str, state: ConversationState, model: str) -> dict:
 NOT_NAMES = set("""ok okay yes yeah no nope sure fine great thanks thank please hi hello hey then next this that
 actually instead maybe morning afternoon evening today tomorrow week book booking appointment cleaning filling
 monday tuesday wednesday thursday friday saturday sunday lundi mardi mercredi jeudi vendredi samedi dimanche
-oui non merci bonjour salut demain matin soir rendez-vous plutôt d'accord""".split())
+oui non merci bonjour salut demain après-demain apres-demain matin soir rendez-vous plutôt d'accord
+never mind nevermind stop forget cancel tant pis laisse laissez tomber annuler after before day noon midi in dans""".split())
+# The whole message says to stop: nothing is booked, cancelled or moved.
+STOP_ALL = re.compile(r"(?:(?:ok|no|actually|sorry|non|en fait)[\s,]+)*(?:never ?mind|forget (?:it|about it)|stop|cancel(?: it| that| this)?"
+                      r"|don'?t bother|leave it|tant pis|laissez? tomber|oubliez?(?: [cç]a)?|annulez?(?: [cç]a| tout)?)"
+                      r"(?:[\s,]+(?:please|thanks|thank you|merci|svp))?", re.I)
+# "not 10", "after 3": not a choice of that time, so it is never booked
+NOT_A_CHOICE = re.compile(r"\b(?:not|except|before|after|pas|sauf|avant|apr[èe]s)\s+(?:at |by |[àa] )?(?=\d{1,2}\s*(?:$|[:.hap,?!]|heures?\b|o'clock))", re.I)
+
+
+SPOKEN_TIME = re.compile(r"\b(?:half past|quarter (?:to|past))\s+\d{1,2}(?:\s*[ap]m)?\b|\b\d{1,2}\s*heures?\s+(?:\d{2}|et demie|et quart)\b", re.I)
+UNSURE = re.compile(r"\b(?:not|instead|rather|or|but|except|pas|ou|mais|sauf|plut[ôo]t)\b|n't\b", re.I)
 
 
 def _looks_like_name(text: str) -> str | None:
@@ -232,7 +243,8 @@ def parse_pending(message: str, state: ConversationState) -> tuple[str, str] | N
     t = message.strip()
     if not field or state.booking_done or len(t.split()) > 5 or "?" in t:
         return None
-    if field == "time" and re.search(r"\d", t) and schedule.parse_time(t):
+    if field == "time" and re.search(r"\d|\b(?:noon|midi)\b", t, re.I) and not NOT_A_CHOICE.search(t) \
+            and not re.search(r"apr[èe]s-midi", t, re.I) and schedule.parse_time(t):
         return "time", t
     m = re.search(r"(?i)\b(morning|afternoon|evening|matin|après-midi|apres-midi|soir)\b", t)
     if field == "time" and m:
@@ -346,10 +358,19 @@ def _after_booking(message: str, state: ConversationState) -> dict | None:
 
 
 def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
+    known = state.booking.get("reference") if state.booking_done else None
     done = _after_booking(message, state)
     if done:
         return done
     lang, b = state.lang, state.booking
+    if known and MOVE.search(message) and not REF.search(message) and not CANCEL.search(message) and calendar.find_booking(known):
+        b["_ref"] = known      # just booked here: do not ask for a reference we gave them
+    if not state.booking_done and (b.get("_cancelling") or b.get("_started")) and STOP_ALL.fullmatch(message.strip(" .!")) \
+            and not (b.get("_cancelling") and CANCEL.search(message)):      # "cancel it" then means the booking
+        keep = {k: b[k] for k in ("patient_name", "phone") if b.get(k)}
+        b.clear()
+        b.update(keep)
+        return {"reply": i18n.t("stopped", lang), "model": "rules", "done": False}
     if (CANCEL.search(message) or b.get("_cancelling") or (MOVE.search(message) and "appointment" in message.lower())
             or (MOVE.search(message) and re.search(r"rendez|rdv", message, re.I)) or (REF.search(message) and not b.get("_replaces"))):
         return _cancel(message, state, "rules")
@@ -367,7 +388,9 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
             found = json.loads(res.text)
         except json.JSONDecodeError:
             found = json.loads(_mock_extract(message))
-        found = _grounded(found, message)
+        found = _grounded(found if isinstance(found, dict) else json.loads(_mock_extract(message)), message)
+    if NOT_A_CHOICE.search(message):
+        found["time"] = None
     before = {k: b.get(k) for k in REQUIRED}
     for k, v in found.items():
         if v and k in REQUIRED + ["phone"]:
@@ -386,6 +409,12 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     llm_date = schedule.parse_date(str(found.get("date") or ""))
     if llm_date and llm_date < schedule.date.today() and schedule.parse_date(message):
         b["date"] = message  # LLM picked a past year; our own reading of the message wins
+    if model != "rules" and not UNSURE.search(message):      # one clear date or spoken time: code reads it
+        if schedule.exact_date(message):
+            b["date"] = schedule.exact_date(message).isoformat()
+        spoken = SPOKEN_TIME.search(message)
+        if spoken:
+            b["time"] = spoken.group(0)
     if b.get("_awaiting") == "patient_name":
         name = _looks_like_name(message)
         if name and len(name) >= len(b.get("patient_name") or ""):  # "Marc Dubois" beats the LLM's "Marc"
@@ -436,7 +465,8 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
             problem = i18n.t("past_time", lang, time=t.strftime("%H:%M"))
         if problem or not calendar.is_free(d, t):
             b.pop("time")
-            why = problem if problem else i18n.t("taken", lang, time=t.strftime("%H:%M"))
+            key = "taken" if t.minute % calendar.SLOT_MINUTES == 0 else "no_slot"
+            why = problem if problem else i18n.t(key, lang, time=t.strftime("%H:%M"))
             return _offer_times(ack + [why], d, state, model, around=t)
         b["time"] = t.strftime("%H:%M")
         b.pop("_pref", None)

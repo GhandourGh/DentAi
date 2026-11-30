@@ -50,7 +50,11 @@ def summarize(state: ConversationState, llm: LLMRouter) -> str:
     try:
         parts = json.loads(res.text)
     except json.JSONDecodeError:
+        parts = None
+    if not isinstance(parts, dict):
         parts = json.loads(mock())
+    parts = {k: "; ".join(map(str, v)) if isinstance(v, list) else str(v or "")
+             for k, v in parts.items() if k in ("request_summary", "actions", "next_steps")}
     if state.handoff and "call" not in parts.get("next_steps", "").lower():
         steps = re.sub(r"(?i)^\s*none\.?\s*", "", parts.get("next_steps", ""))
         phone = f" on {state.phone}" if state.phone else ""

@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from dentai import config
 from dentai.llm.providers import ollama_available, prime_ollama
@@ -54,10 +54,17 @@ def _free(mode: Mode | None, free_mode: bool | None) -> bool:
 
 
 class ChatIn(BaseModel):
-    message: str
-    session_id: str | None = None
+    message: str = Field(max_length=4000)
+    session_id: str | None = Field(None, max_length=100)
     mode: Mode | None = None         # "local" = Free mode (default), "cloud" = paid Gemini
     free_mode: bool | None = None    # older name for the same choice: False = paid Gemini
+
+    @field_validator("message")
+    @classmethod
+    def _not_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("the message is empty")
+        return value
 
 
 @app.on_event("startup")

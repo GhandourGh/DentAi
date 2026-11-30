@@ -387,7 +387,7 @@ def test_cover_follow_up_uses_the_previous_price_question_only(no_llm):
 @pytest.mark.parametrize("message", [
     "how much is a crown for my son", "are you open? it won't stop", "how much is it to put a tooth back in",
     "how much is a cleaning and a filling", "how much are braces", "how much is an implant and a crown", "my implant fell out, how much is an implant",
-    "are you open today", "are you open on Monday 25 December", "are you open late", "why is a crown so expensive",
+    "are you open on Monday 25 December", "are you open late", "why is a crown so expensive",
     "my lip is numb", "what's your phone number, my lip is numb", "my mouth feels numb, what number do I call",
     "how much is a crown, my tooth broke", "where are you", "is my insurance ok", "wat does it cost to get my teef cleand",
 ])

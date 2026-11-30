@@ -11,9 +11,24 @@ HOURS = {0: ("09:00", "19:00"), 1: ("09:00", "19:00"), 2: ("09:00", "13:00"), 3:
 LUNCH = ("13:00", "14:00")  # Monday to Friday
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 DAYS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
-# English then French 3-letter stems; index % 12 gives the month
-MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-          "janv", "fév", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"]
+# Whole month names and usual short forms: "3 decayed teeth" is not 3 December
+_MONTHS = [r"jan(?:uary|vier|v)?", r"feb(?:ruary)?|f[ée]v(?:rier|r)?", r"mar(?:ch|s)?", r"apr(?:il)?|avr(?:il)?", r"may|mai",
+           r"june?|juin", r"july?|juil(?:let)?", r"aug(?:ust)?|ao[ûu]t", r"sept?(?:ember|embre)?", r"oct(?:ober|obre)?",
+           r"nov(?:ember|embre)?", r"d[ée]c(?:ember|embre)?"]
+_MONTH = "(?:" + "|".join(_MONTHS) + ")"
+_UNITS = {"day": 1, "days": 1, "jour": 1, "jours": 1, "week": 7, "weeks": 7, "semaine": 7, "semaines": 7}
+
+
+def _month_day(month: str, day: str, year: str | None, today: date) -> date | None:
+    number = next(n for n, names in enumerate(_MONTHS, 1) if re.fullmatch(names, month))
+    for y in [int(year)] if year else [today.year, today.year + 1]:
+        try:
+            d = date(y, number, int(day))
+        except ValueError:
+            continue
+        if year or d >= today:
+            return d
+    return None
 
 
 def public_holidays(year: int) -> set[date]:
@@ -32,35 +47,41 @@ def is_open_day(d: date) -> bool:
     return HOURS[d.weekday()] is not None and d not in public_holidays(d.year)
 
 
-def parse_date(text: str, today: date | None = None) -> date | None:
+def exact_date(text: str, today: date | None = None) -> date | None:
+    """A date that can only mean one day: "2026-12-03", "2 December", "the day after tomorrow", "in 3 days".
+    Code reads these, so a model that shortens or changes one cannot book the wrong day."""
     today = today or date.today()
-    t = text.lower().strip()
-    if "today" in t or "aujourd" in t:
-        return today
-    if "tomorrow" in t or "demain" in t:
-        return today + timedelta(days=1)
+    t = text.lower().strip().replace("’", "'")
     m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)        # 2026-12-03 (checked first: unambiguous)
     if m:
         try:
             return date(int(m[1]), int(m[2]), int(m[3]))
         except ValueError:
             return None
-    m = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(" + "|".join(MONTHS) + r")[a-zé]*\b", t)  # "1 December", "3 déc"
+    m = re.search(rf"\b(\d{{1,2}})(?:st|nd|rd|th|er)?\s+(?:of\s+)?({_MONTH})\b\.?(?:\s+(\d{{4}}))?", t)   # "1 December", "1er janvier 2027"
     if m:
-        month = MONTHS.index(m[2]) % 12 + 1
-        try:
-            d = date(today.year, month, int(m[1]))
-        except ValueError:
-            return None
-        return d if d >= today else date(today.year + 1, month, d.day)
-    m = re.search(r"\b(" + "|".join(MONTHS) + r")[a-zé]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b", t)  # "December 2"
+        return _month_day(m[2], m[1], m[3], today)
+    m = re.search(rf"\b({_MONTH})\b\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?![:h])(?:,?\s+(\d{{4}}))?", t)            # "December 2"
     if m:
-        month = MONTHS.index(m[1]) % 12 + 1
-        try:
-            d = date(today.year, month, int(m[2]))
-        except ValueError:
-            return None
-        return d if d >= today else date(today.year + 1, month, d.day)
+        return _month_day(m[1], m[2], m[3], today)
+    if re.search(r"day after tomorrow|apr[èe]s[- ]demain", t):      # it was booked a day early, as "tomorrow"
+        return today + timedelta(days=2)
+    m = re.search(r"\b(?:in|dans)\s+(\d{1,2}|a|an|one|une?)\s+(days?|weeks?|jours?|semaines?)\b", t)
+    if m:
+        return today + timedelta(days=(int(m[1]) if m[1].isdigit() else 1) * _UNITS[m[2]])
+    return None
+
+
+def parse_date(text: str, today: date | None = None) -> date | None:
+    today = today or date.today()
+    t = text.lower().strip()
+    exact = exact_date(t, today)
+    if exact or re.search(r"\d{4}-\d{1,2}-\d{1,2}", t):
+        return exact
+    if "today" in t or "aujourd" in t:
+        return today
+    if "tomorrow" in t or "demain" in t:
+        return today + timedelta(days=1)
     for i, name in enumerate(DAYS):
         if name in t or re.search(rf"\b{DAYS_FR[i]}\b", t):
             ahead = (i - today.weekday()) % 7 or 7          # always a future day
@@ -75,25 +96,36 @@ def parse_date(text: str, today: date | None = None) -> date | None:
             d = date(year, int(m[2]), int(m[1]))
         except ValueError:
             return None
-        return d if d >= today or m[3] else date(year + 1, d.month, d.day)
+        if d >= today or m[3]:
+            return d
+        try:
+            return date(year + 1, d.month, d.day)
+        except ValueError:      # 29 February
+            return None
     return None
 
 
 def parse_time(text: str) -> time | None:
-    t = text.lower().replace(" ", "")
-    if "morning" in t or "matin" in t:
-        return time(10, 0)
-    if "afternoon" in t or "après-midi" in t or "apres-midi" in t:
-        return time(15, 0)
-    m = re.search(r"(\d{1,2})(?:[:h](\d{2}))?(am|pm|h)?", t)
-    if not m:
-        return None
-    h, mins, suffix = int(m[1]), int(m[2] or 0), m[3]
-    if suffix == "pm" and h < 12:
+    t = text.lower().replace("’", "'")
+    later = bool(re.search(r"afternoon|evening|tonight|apr[èe]s-midi|\bsoir", t))
+    early = bool(re.search(r"morning|\bmatin", t))
+    words = re.search(r"(half past|quarter past|quarter to)\s+(\d{1,2})\b", t)      # "half past 2" was read as 14:00
+    if words:
+        h, mins = int(words[2]), {"half past": 30, "quarter past": 15, "quarter to": 45}[words[1]]
+        h, suffix = h - (words[1] == "quarter to"), "pm" if re.search(r"\d\s*pm\b", t) else "am" if re.search(r"\d\s*am\b", t) else ""
+    else:
+        m = re.search(r"(\d{1,2})\s*(?:(?:heures?|[:.h])\s*(\d{2})?)?\s*(am|pm|et demie|et quart)?", t)
+        if not m:
+            return time(12, 0) if re.search(r"\bnoon\b|(?<!apr[èe]s-)\bmidi\b", t) else time(10, 0) if early else \
+                time(15, 0) if "afternoon" in t or re.search(r"apr[èe]s-midi", t) else None
+        h, mins, suffix = int(m[1]), int(m[2] or 0), m[3]
+        if suffix in ("et demie", "et quart"):
+            mins, suffix = (30 if suffix == "et demie" else 15), None
+    if h < 12 and (suffix == "pm" or (later and not suffix)):
         h += 12
-    if suffix == "am" and h == 12:
+    elif suffix == "am" and h == 12:
         h = 0
-    if not suffix and not m[2] and 1 <= h <= 7:  # "at 3" in a clinic means 15:00
+    elif not suffix and not early and 1 <= h <= 7:      # "at 3" or "2:30" in a clinic means the afternoon
         h += 12
     return time(h, mins) if 0 <= h < 24 and 0 <= mins < 60 else None
 

@@ -20,7 +20,7 @@ const EN = {
   simulateLoss: 'Check the connection again',
   resetBody: 'This ends every conversation on the server and clears the costs shown here.',
   privacyItems: [
-    ['Only what’s needed', 'Booking asks only for a name and phone number. It doesn’t ask for medical history.'],
+    ['Only what’s needed', 'Booking asks only for a name, the treatment, a day and a time. It doesn’t ask for medical history.'],
     ['Temporary storage', 'Conversations live in the API server’s memory and are dropped when you delete them, reset or restart it.'],
     ['Masked identifiers', 'Phone numbers and emails are masked before anything is cached or logged.'],
     ['Local or cloud', 'Free mode sends messages only to Ollama on this computer. Cloud mode sends them to Google Gemini.'],
@@ -54,6 +54,12 @@ const FR = {
   offlineSub: 'Les réponses passent par des règles hors ligne. Le mode gratuit demande Ollama ; le cloud demande GOOGLE_API_KEY.',
   connectingTitle: 'Vérification de l’API DentAi…',
   simulateLoss: 'Vérifier à nouveau la connexion',
+  privacyItems: [
+    ['Le strict nécessaire', 'Pour un rendez-vous, DentAi demande seulement un nom, le soin, un jour et une heure, sans antécédent médical.'],
+    ['Stockage temporaire', 'Les conversations restent dans la mémoire du serveur API et sont effacées quand vous les supprimez, réinitialisez l’application ou redémarrez le serveur.'],
+    ['Identifiants masqués', 'Les numéros de téléphone et les e-mails sont masqués avant toute mise en cache ou écriture dans les journaux.'],
+    ['Local ou cloud', 'Le mode gratuit envoie les messages uniquement à Ollama sur cet ordinateur. Le mode cloud les envoie à Google Gemini.'],
+  ],
   resetBody: 'Cela termine toutes les conversations sur le serveur et remet les coûts à zéro.',
   summaryReview: 'Synthèse rédigée par l’IA pour l’équipe. Vérifiez-la avant d’agir.',
   notDiagnosis: 'Ces consignes indiquent qui contacter, ce n’est pas un diagnostic médical.',

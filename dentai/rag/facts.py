@@ -8,8 +8,10 @@ The Evaluator still checks each reply against the source text before it is shown
 import hashlib
 import re
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 from dentai import config, i18n
+from dentai.agents import schedule
 from dentai.agents.state import ConversationState
 
 HOURS_DOC, INFO_DOC, PRICE_DOC, FAQ_DOC = "02_opening_hours.md", "01_clinic_info.md", "03_price_list.md", "07_faq.md"
@@ -103,6 +105,22 @@ def _hours(lang: str, day: str | None) -> Fact | None:
         reply = (f"Our opening hours are: {opened}." + (f" We're closed on {closed} and on French public holidays." if closed else "")
                  + f" From Monday to Friday, there are no appointments between {start} and {end}.")
     return Fact("hours", reply, source)
+
+
+def _open_on(lang: str, d: date) -> Fact | None:
+    """'Are you open today/tomorrow?': the model does not know the date, the code does."""
+    fact = _hours(lang, DAYS[d.weekday()])
+    if not fact:
+        return None
+    label, fr = i18n.day(d, lang), lang == "fr"
+    hours = hours_table()[DAYS[d.weekday()]]
+    if not schedule.is_open_day(d):
+        why = "" if hours == "Closed" else " (jour férié)" if fr else " (public holiday)"
+        reply = f"Non, nous sommes fermés le {label}{why}." if fr else f"No, we're closed on {label}{why}."
+    else:
+        reply = (f"Oui, le {label}, nous sommes ouverts de {hours.replace('–', ' à ')}." if fr
+                 else f"Yes, on {label} we're open {hours}.")
+    return Fact("hours", reply, fact.sources)
 
 
 def _and(items: list[str], lang: str) -> str:
@@ -222,6 +240,8 @@ PATTERNS = [(kind, lang, re.compile(p)) for kind, lang, p in [
     ("hours", "fr", r"(?:quels sont (?:vos|les) horaires(?: d'ouverture)?|(?:vos )?horaires(?: d'ouverture)?|quand êtes-vous ouverts?)"),
     ("hours", "en", rf"are you open on {_DAY_EN}|are you open {_DAY_EN.replace('?P<day>', '?P<day2>')}"),
     ("hours", "fr", rf"(?:êtes-vous|vous êtes|est-ce que vous êtes) ouverts? le {_DAY_FR}"),
+    ("open_on", "en", r"are you open (?:today|(?P<next>tomorrow))"),
+    ("open_on", "fr", r"(?:êtes-vous|vous êtes|est-ce que vous êtes) ouverts? (?:aujourd'hui|(?P<next>demain))"),
     ("address", "en", r"(?:where are you(?: located| based)?|where is (?:the|your) clinic(?: located)?|what(?:'s| is) (?:your|the clinic's) address|your address)"),
     ("address", "fr", r"(?:où êtes-vous(?: situés?)?|où est (?:le|votre) cabinet|quelle est (?:votre adresse|l'adresse du cabinet))"),
     ("phone", "en", r"(?:what(?:'s| is) (?:your|the clinic's) (?:phone|telephone) number|(?:your )?(?:phone|telephone) number)"),
@@ -253,11 +273,11 @@ def _read(message: str) -> tuple[str, str, dict] | None:
 
 def find(message: str, state: ConversationState) -> Fact | None:
     """The exact fact that answers this whole message, or None (then the normal pipeline answers)."""
-    from dentai.agents.router_agent import MAYBE_MEDICAL, RED_FLAGS
+    from dentai.agents.router_agent import MAYBE_MEDICAL, red_flag
     # "number" contains "numb". The medical check itself is not changed: only this word is skipped here, and the
     # whole message must still match one of the patterns below ("my lip is numb" matches none).
     text = re.sub(r"\bnumber\b", "", message, flags=re.IGNORECASE)
-    if state.urgency in ("urgent", "life-threatening") or MAYBE_MEDICAL.search(text) or RED_FLAGS.search(message):
+    if state.urgency in ("urgent", "life-threatening") or MAYBE_MEDICAL.search(text) or red_flag(message):
         return None
     read = _read(message)
     if not read:
@@ -268,6 +288,8 @@ def find(message: str, state: ConversationState) -> Fact | None:
         if day and lang == "fr":
             day = DAYS[i18n.DAY_FR.index(day)]
         return _hours(lang, day.capitalize() if day else None)
+    if kind == "open_on":
+        return _open_on(lang, date.today() + timedelta(days=1 if groups["next"] else 0))
     if kind == "implants":
         return _implants(lang)
     if kind in ("address", "phone", "email"):
