@@ -52,6 +52,8 @@ BOOKING = re.compile(
     r"[^.?!]*\b(?:monday|tuesday|wednesday|thursday|friday|saturday|tomorrow|today|next|\d{1,2}[:h/.]\d{2})",
     re.IGNORECASE)
 
+REF_ACTION = re.compile(r"\b(?:cancel|move|reschedule|change|annuler|d[ée]placer)\b[^.?!]*\bda-\d{4}\b", re.I)
+
 SYSTEM = (
     "You are the intent router of a dental clinic AI receptionist. "
     "Classify the patient's LAST message into one of: info, booking, emergency, other. "
@@ -84,16 +86,24 @@ SYMPTOM = re.compile(
     r"\b(?:hurts?|hurting|pain(?:s|ful)?|ache|aches|aching|toothache|sore|throbb?(?:s|ing)?|numb|killing me"
     r"|can'?t (?:eat|sleep|chew|open)|douleurs?|j'ai (?:(?:tr[èe]s|trop|tellement|si) )?mal(?! (?:compris|entendu|lu|not[ée]|vu))"
     r"|me fait (?:(?:tr[èe]s|trop|tellement|si) )?mal)\b", re.IGNORECASE)
+NOT_BODY = re.compile(r"\b(?:website|site|app|page|link|chat|form|button|booking system)(?:'s| is| was| seems)?\s+(?:\w+\s+)?broken\b", re.I)
+TOOTHACHE = re.compile(r"\b(?:toothaches?|tooth ache|mal (?:aux|de) dents?|mal [àa] (?:la|une|ma) (?:dent|gencive|m[âa]choire))\b", re.I)
 NO_SYMPTOM = re.compile(
     r"\b(?:no|without|not|isn'?t|doesn'?t|don'?t|pas de|sans)\s+(?:(?:any|more|really|have any)\s+)?(?:pain(?:ful)?|hurt|ache|sore|numb|douleurs?)\b"
     r"(?!\s+(?:less|relief|killers?))", re.IGNORECASE)
 
 
+def red_flag(message: str) -> bool:
+    """Always goes to triage, whatever a model says."""
+    text = triage_agent.straight(message)
+    return bool(RED_FLAGS.search(text) or triage_agent.LEVEL1_MORE.search(text) or triage_agent.LEVEL2_MORE.search(text))
+
+
 def has_symptom(message: str) -> bool:
     """Any symptom the rules know. Code decides it, without a model."""
-    message = message.replace("’", "'")
+    message = NOT_BODY.sub(" ", triage_agent.straight(message))      # "your website is broken"
     text = NO_SYMPTOM.sub(" ", message)      # "no pain, Monday is fine" is a booking answer
-    return bool(RED_FLAGS.search(message) or SYMPTOM.search(text) or triage_agent.classify(text) != "non-urgent"
+    return bool(red_flag(message) or SYMPTOM.search(text) or triage_agent.classify(text) != "non-urgent"
                 or (MOUTH.search(text) and PROBLEM.search(text)))
 
 
@@ -102,10 +112,10 @@ def symptom_during_booking(message: str, state: ConversationState) -> bool:
 
 
 def keyword_intent(text: str, state: ConversationState) -> str:
-    t = text.lower()
-    if RED_FLAGS.search(t):
+    t = triage_agent.straight(text).lower()
+    if red_flag(t):
         return "emergency"
-    if BOOKING.search(t):
+    if BOOKING.search(t) or REF_ACTION.search(t):
         return "booking"
     wants = re.search(r"\b(?:i want|i need|i'd like|i would like|can i (?:get|have|come)|je voudrais|je veux)\b", t)
     if find_treatment(t) and (wants or schedule.parse_date(t) or re.search(r"\d{1,2}[:h]\d{0,2}", t)):
@@ -158,7 +168,7 @@ LATE = re.compile(
 def is_running_late(message: str, state: ConversationState) -> bool:
     """A plain "I'm running late" (no symptom, booking request or emergency): gets the fixed late-policy reply.
     Written by the model, it became "I'll hold your spot", then "we can usually fit you in"; neither is our policy."""
-    return bool(LATE.search(message) and not MAYBE_MEDICAL.search(message) and not RED_FLAGS.search(message)
+    return bool(LATE.search(message) and not MAYBE_MEDICAL.search(message) and not red_flag(message)
                 and not BOOKING.search(message) and state.urgency not in ("urgent", "life-threatening"))
 
 
@@ -208,7 +218,7 @@ CLINIC_TOPIC = re.compile(
 def may_stream(message: str, state: ConversationState) -> bool:
     """Small talk may be shown while it is written only if nothing in the message suggests symptoms, urgency or a
     clinic fact (treatments, prices, hours, numbers): those replies wait until they are complete."""
-    return not (MAYBE_MEDICAL.search(message) or RED_FLAGS.search(message) or CLINIC_TOPIC.search(message)
+    return not (MAYBE_MEDICAL.search(message) or red_flag(message) or CLINIC_TOPIC.search(message)
                 or ASKS_CLINIC.search(message)
                 or find_treatment(message) or re.search(r"\d", message) or state.handoff
                 or state.urgency in ("urgent", "life-threatening"))
@@ -250,7 +260,7 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     if confidence < 0.5 and intent != "emergency":
         intent = rule
     # Safety net 2: the LLM said "other"/"info" but the message describes a mouth problem
-    if intent in ("other",) and MOUTH.search(message) and PROBLEM.search(message):
+    if intent in ("other",) and (TOOTHACHE.search(message) or (MOUTH.search(message) and PROBLEM.search(message))):
         intent = "emergency"
     # (Plain small talk never gets here: sure_intent already returned "other" without a model call.)
     # An unfinished booking + small talk ("hello", "thanks") stays "other": the Chat agent replies and

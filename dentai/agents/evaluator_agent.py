@@ -93,7 +93,9 @@ def evaluate(answer: str, context: str, llm: LLMRouter) -> dict:
     try:
         raw = json.loads(res.text)
     except json.JSONDecodeError:
-        raw = {"verdict": "minor", "safe": True, "issue": "could not parse evaluator output"}
+        raw = None
+    if not isinstance(raw, dict):      # unreadable: use the rule check, never an automatic pass
+        raw = json.loads(_rule_check(answer, context))
     verdict = str(raw.get("verdict", "")).lower()
     if verdict not in VERDICTS:  # older/other models may still answer with {"grounded": bool}
         verdict = "pass" if raw.get("grounded", True) else "fail"

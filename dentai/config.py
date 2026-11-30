@@ -1,5 +1,6 @@
 """Central settings. Everything is read from environment variables / .env."""
 import os
+from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -66,7 +67,7 @@ QUERY_REWRITE = os.getenv("QUERY_REWRITE", "1") == "1"  # one cheap LLM call to 
 #  - strong (gemini-3.6-flash): $0.75 in / $3.75 out until 31 Dec 2026, then $1.50 / $7.50.
 PRICES = {
     CHEAP_MODEL: (0.30, 2.50),
-    STRONG_MODEL: (0.75, 3.75),
+    STRONG_MODEL: (0.75, 3.75) if date.today() < date(2027, 1, 1) else (1.50, 7.50),
     "local": (0.0, 0.0),
     "mock": (0.0, 0.0),
 }

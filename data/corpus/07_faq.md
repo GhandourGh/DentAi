@@ -5,7 +5,7 @@ Yes, we accept new patients of all ages. Please bring your Carte Vitale, your mu
 
 **How do I book an appointment?**
 You can book with our AI assistant, by phone at +33 1 23 45 67 89, or at the front desk.
-A member of staff confirms every booking.
+With our assistant, you get a booking reference as soon as the appointment is booked.
 
 **How long is a first appointment?**
 A first visit (check-up and cleaning) takes about 45 minutes.

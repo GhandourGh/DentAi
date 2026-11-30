@@ -112,9 +112,13 @@ def book_slot(d: date, t: time, patient: str, treatment: str, phone: str = "") -
     """Book a free slot. Returns the booking reference, or None if the slot is not free."""
     if has_passed(d, t) or not is_open_day(d):
         return None
-    ref = f"DA-{random.randint(1000, 9999)}"
     with _conn() as c:
         _ensure_day(c, d)
+        used = {r[0] for r in c.execute("SELECT reference FROM slots WHERE reference IS NOT NULL")}
+        free = [n for n in range(1000, 10000) if f"DA-{n}" not in used]     # a shared one would cancel both bookings
+        if not free:
+            return None
+        ref = f"DA-{random.choice(free)}"
         cur = c.execute("""UPDATE slots SET status='booked', reference=?, patient=?, phone=?, treatment=?
                            WHERE day=? AND start=? AND status='free'""",
                         (ref, patient, phone, treatment, d.isoformat(), t.strftime("%H:%M")))

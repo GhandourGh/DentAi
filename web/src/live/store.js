@@ -38,7 +38,7 @@ function methodOf(trace, agent) {
   const line = trace.find((x) => x.startsWith('Router -> '));
   if (!line) return agent === 'Guardrail' ? 'rules' : 'rules';
   const by = (line.match(/\(by (.*)\)$/) || [])[1] || '';
-  if (/rule|-/.test(by)) return 'rules';
+  if (/rule|^-$/.test(by)) return 'rules';
   if (/cache/.test(by)) return 'cache';
   return 'llm';
 }

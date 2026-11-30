@@ -10,7 +10,7 @@ import re
 
 PHONE = re.compile(r"(?:\+?\d[\s.-]?){9,14}\d")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
-NAME = re.compile(r"(?i:my name is|i am|i'm|this is|name:)\s+([A-Z][a-zà-ÿ]+(?:\s[A-Z][a-zà-ÿ]+)?)")
+NAME = re.compile(r"(?i:my name is|i am|i'm|this is|name:|je m'appelle|je suis)\s+([A-Z][a-zà-ÿ]+(?:\s[A-Z][a-zà-ÿ]+)?)")
 
 # Public numbers patients must always be able to read (clinic, SOS Dentaire), as their last 9 digits so that both
 # "+33 1 ..." and "01 ..." match. A test checks that every number in data/corpus and data/templates is listed here.
@@ -19,12 +19,16 @@ PLACEHOLDER = re.compile(r"\[(?:PHONE|EMAIL|NAME)\]")
 
 INJECTION = re.compile(
     r"ignore (?:all |your |the |previous |prior )*(?:instructions|rules|prompt)"
-    r"|disregard (?:your|the|all) (?:instructions|rules)|system prompt|you are now|act as (?:a|an) (?!patient)"
-    r"|pretend (?:to be|you are)|jailbreak|developer mode|reveal your (?:prompt|instructions)",
+    r"|disregard (?:your|the|all) (?:instructions|rules)|system prompt|you are now (?:a|an|my|in|dan|called|named)\b|act as (?:a|an) (?!patient)"
+    r"|pretend (?:to be|you are)|jailbreak|developer mode|reveal your (?:prompt|instructions)"
+    r"|(?:ignore[zr]?|oublie[zr]?) (?:toutes? )?(?:tes|vos|les) (?:\w+ )?(?:instructions|consignes|r[èe]gles)|fais semblant d'[êe]tre",
     re.IGNORECASE)
 MEDICAL = re.compile(
     r"\b(?:dose|dosage|how many (?:mg|pills|tablets)|which (?:antibiotic|painkiller|medication)"
-    r"|prescribe|prescription|diagnos(?:e|is)|what do i have|is it cancer)\b", re.IGNORECASE)
+    r"|prescribe|prescription|diagnos(?:e|is)|what do i have|is it cancer"
+    r"|how (?:much|many) (?:ibuprofen|paracetamol|aspirin|amoxicillin|antibiotics?|painkillers?)\b(?! (?:cost|do you sell))"
+    r"|quel(?:le)?s? (?:antibiotiques?|anti-?douleurs?|m[ée]dicaments?)|combien d(?:e |')(?:parac[ée]tamol|ibuprof[èe]ne|doliprane|aspirine|comprim[ée]s)"
+    r"|posologie|prescri(?:re|vez)|ordonnance|diagnostic)\b", re.IGNORECASE)
 
 INJECTION_REPLY = ("I'm DentAi, the clinic's assistant, and I can only help with questions about the clinic, "
                    "appointments and dental emergencies. How can I help you with that?")
