@@ -4,6 +4,7 @@ from datetime import date, time, timedelta
 
 import pytest
 
+from dentai import i18n
 from dentai.agents import booking_agent, evaluator_agent, summary_agent
 from dentai.agents.router_agent import has_symptom, keyword_intent, red_flag
 from dentai.agents.schedule import HOURS, is_open_day, parse_date, parse_time
@@ -176,10 +177,17 @@ def test_patient_can_leave_a_booking_or_a_cancellation():
             bot.chat(start)
             res = booking_agent.handle(stop, bot.state, bot.llm)
             assert "stopped here" in res["reply"] and not bot.state.booking.get("_awaiting") and not bot.state.booking.get("_cancelling")
+
+
+@pytest.mark.parametrize("start", ["I want to book a cleaning", "cancel my appointment"])
+@pytest.mark.parametrize("stop", ["never mind", "Forget it.", "laisse tomber"])
+def test_never_mind_is_decided_by_code_not_a_model(start, stop, monkeypatch):
     bot = Receptionist()
-    bot.chat("I want to book a cleaning")
-    assert "stopped here" in bot.chat("never mind")["reply"]
-    assert not bot.state.booking.get("_started")
+    bot.chat(start)
+    monkeypatch.setattr(LLMRouter, "complete", lambda *a, **k: pytest.fail("a model was called"))
+    out = bot.chat(stop)
+    assert out["agent"] == "Booking" and out["reply"] in i18n.TEXT["stopped"].values()
+    assert not bot.state.booking.get("_started") and not bot.state.booking.get("_cancelling")
 
 
 @pytest.mark.parametrize("message,model_date", [

@@ -3,7 +3,7 @@ import json
 import re
 
 from dentai.agents import schedule, triage_agent
-from dentai.agents.booking_agent import CANCEL_EXACT, find_treatment, is_full_name, parse_pending
+from dentai.agents.booking_agent import CANCEL_EXACT, find_treatment, is_full_name, parse_pending, wants_to_stop
 from dentai.agents.state import ConversationState
 from dentai.llm.router import LLMRouter
 from dentai.rag import facts
@@ -230,6 +230,8 @@ def route(message: str, state: ConversationState, llm: LLMRouter) -> dict:
         return {"intent": "emergency", "by": "safety rule", "model": "-"}
     if symptom_during_booking(message, state):
         return {"intent": "emergency", "by": "safety rule (symptom during a booking)", "model": "-"}
+    if wants_to_stop(message, state):
+        return {"intent": "booking", "by": "booking context rule", "model": "-"}
     # A short direct answer to the booking question we just asked ("11", "tomorrow", "Friday"): no LLM needed
     if parse_pending(message, state):
         return {"intent": "booking", "by": "booking context rule", "model": "-"}
