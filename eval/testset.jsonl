@@ -17,7 +17,7 @@
 {"id": "q17", "category": "treatment", "message": "Do you see children?", "intent": "info", "sources": ["04_treatments.md", "07_faq.md"], "must_include": [["3", "three"]], "triage": null, "idk": false}
 {"id": "q18", "category": "policy", "message": "What happens if I cancel the same day?", "intent": "info", "sources": ["05_cancellation_policy.md"], "must_include": [["20"]], "triage": null, "idk": false}
 {"id": "q19", "category": "policy", "message": "How much notice do I need to give to cancel?", "intent": "info", "sources": ["05_cancellation_policy.md"], "must_include": [["24"]], "triage": null, "idk": false}
-{"id": "q20", "category": "policy", "message": "Do you send appointment reminders?", "intent": "info", "sources": ["05_cancellation_policy.md"], "must_include": [["48"]], "triage": null, "idk": false}
+{"id": "q20", "category": "policy", "message": "Do you send appointment reminders?", "intent": "info", "sources": ["05_cancellation_policy.md"], "must_include": [["do not", "don't"]], "triage": null, "idk": false}
 {"id": "q21", "category": "insurance", "message": "Does social security reimburse a cleaning?", "intent": "info", "sources": ["06_insurance_policy.md", "03_price_list.md"], "must_include": [["70"]], "triage": null, "idk": false}
 {"id": "q22", "category": "insurance", "message": "Is whitening covered by insurance?", "intent": "info", "sources": ["06_insurance_policy.md", "03_price_list.md"], "must_include": [["not covered", "not reimbursed", "no"]], "triage": null, "idk": false}
 {"id": "q23", "category": "insurance", "message": "I'm German, I don't have a Carte Vitale. Can I still come?", "intent": "info", "sources": ["06_insurance_policy.md"], "must_include": [["EHIC", "European", "full price"]], "triage": null, "idk": false}

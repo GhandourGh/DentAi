@@ -27,7 +27,8 @@ SYSTEM = (
     "If the patient is saying goodbye or thanks at the end, just say a warm goodbye; do not ask another question. "
     "Do not push for a booking unless the patient showed interest in one. "
     "If the patient is upset or complaining, apologise sincerely in one sentence (do not make excuses for the clinic) "
-    "and offer to have a member of the team call them back."
+    "and tell them to call the clinic on +33 1 23 45 67 89. "
+    "You cannot contact the team: never promise or offer a call back, and never ask for a phone number."
 )
 
 FALLBACKS = [

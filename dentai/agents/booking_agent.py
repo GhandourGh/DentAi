@@ -297,7 +297,7 @@ def choices_for(state: ConversationState) -> dict | None:
         out, d = [], schedule.date.today()
         for _ in range(calendar.DAYS_AHEAD):
             d += schedule.timedelta(days=1)
-            if schedule.HOURS[d.weekday()] and calendar.check_availability(d, limit=1):
+            if calendar.check_availability(d, limit=1):
                 label = (f"{i18n.DAY_FR[d.weekday()][:3]}. {d.day} {i18n.MONTH_FR[d.month - 1][:4]}."
                          if state.lang == "fr" else d.strftime("%a %d %b"))
                 out.append({"label": label, "value": i18n.day(d, state.lang)})

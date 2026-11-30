@@ -5,4 +5,4 @@
   This fee is waived for illness with a medical note, or for emergencies.
 - After **two missed appointments** without notice, we may ask for a deposit before booking again.
 - If you are more than **15 minutes late**, we may need to move your appointment to another time.
-- We send a reminder by SMS or email **48 hours** before each appointment.
+- We do not send appointment reminders, so please note the date and time of your appointment.

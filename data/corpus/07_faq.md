@@ -29,4 +29,4 @@ Yes, we keep emergency slots every day we are open. A same-day supplement of 25 
 Your data is handled under the GDPR. Our AI assistant only stores what is needed for your appointment, and staff review every conversation summary.
 
 **Am I talking to a human?**
-No. You are talking to DentAi, an AI assistant. You can ask for a human at any time and a member of staff will call you back.
+No. You are talking to DentAi, an AI assistant. To speak to a person, please call the clinic on +33 1 23 45 67 89.

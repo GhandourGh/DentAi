@@ -12,7 +12,7 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime, time, timedelta
 
 from dentai import config
-from dentai.agents.schedule import HOURS, LUNCH
+from dentai.agents.schedule import HOURS, LUNCH, is_open_day
 
 DB = config.LOGS_DIR / "calendar.db"
 SLOT_MINUTES = 30
@@ -35,9 +35,9 @@ def _create(c) -> None:
 
 
 def _day_slots(d: date) -> list[str]:
-    hours = HOURS[d.weekday()]
-    if hours is None:
+    if not is_open_day(d):
         return []
+    hours = HOURS[d.weekday()]
     t = datetime.combine(d, time.fromisoformat(hours[0]))
     end = datetime.combine(d, time.fromisoformat(hours[1]))
     lunch = (time.fromisoformat(LUNCH[0]), time.fromisoformat(LUNCH[1]))
@@ -62,6 +62,8 @@ def _ensure_day(c, d: date) -> None:
 
 def check_availability(d: date, around: time | None = None, limit: int = 4) -> list[str]:
     """Free start times on day d, closest to `around` first."""
+    if not is_open_day(d):      # also covers days saved before public holidays were checked
+        return []
     with _conn() as c:
         _ensure_day(c, d)
         free = [r[0] for r in c.execute("SELECT start FROM slots WHERE day=? AND status='free' ORDER BY start",
@@ -86,6 +88,8 @@ def free_cancel_until(d: date, t: time) -> str | None:
 
 
 def is_free(d: date, t: time) -> bool:
+    if not is_open_day(d):
+        return False
     with _conn() as c:
         _ensure_day(c, d)
         row = c.execute("SELECT status FROM slots WHERE day=? AND start=?", (d.isoformat(), t.strftime("%H:%M"))).fetchone()
@@ -106,7 +110,7 @@ def next_free_days(start: date, n: int = 2) -> list[tuple[date, list[str]]]:
 
 def book_slot(d: date, t: time, patient: str, treatment: str, phone: str = "") -> str | None:
     """Book a free slot. Returns the booking reference, or None if the slot is not free."""
-    if has_passed(d, t):
+    if has_passed(d, t) or not is_open_day(d):
         return None
     ref = f"DA-{random.randint(1000, 9999)}"
     with _conn() as c:
