@@ -357,6 +357,14 @@ def _after_booking(message: str, state: ConversationState) -> dict | None:
     return None
 
 
+def wants_to_stop(message: str, state: ConversationState) -> bool:
+    """"Never mind" during a booking or a cancellation. The router uses it too: a 7B model called it small talk."""
+    b = state.booking
+    return bool(not state.booking_done and (b.get("_cancelling") or b.get("_started"))
+                and STOP_ALL.fullmatch(message.strip(" .!"))
+                and not (b.get("_cancelling") and CANCEL.search(message)))      # "cancel it" then means the booking
+
+
 def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     known = state.booking.get("reference") if state.booking_done else None
     done = _after_booking(message, state)
@@ -365,8 +373,7 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     lang, b = state.lang, state.booking
     if known and MOVE.search(message) and not REF.search(message) and not CANCEL.search(message) and calendar.find_booking(known):
         b["_ref"] = known      # just booked here: do not ask for a reference we gave them
-    if not state.booking_done and (b.get("_cancelling") or b.get("_started")) and STOP_ALL.fullmatch(message.strip(" .!")) \
-            and not (b.get("_cancelling") and CANCEL.search(message)):      # "cancel it" then means the booking
+    if wants_to_stop(message, state):
         keep = {k: b[k] for k in ("patient_name", "phone") if b.get(k)}
         b.clear()
         b.update(keep)
