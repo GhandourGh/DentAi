@@ -101,18 +101,22 @@ class Receptionist:
             key = "injection" if blocked == guardrails.INJECTION_REPLY else "medical"
             return fixed(i18n.t(key, s.lang), "Guardrail", "other", "Guardrail: fixed safe reply, no LLM call")
 
-        if IDENTITY.search(message):
+        # Symptoms come before every fixed reply below: "My face is swollen, call me back" used to skip triage.
+        symptom = router_agent.has_symptom(message)
+        identity, complaint, human = (bool(p.search(message)) for p in (IDENTITY, COMPLAINT, HUMAN_REQUEST))
+
+        if identity and not symptom:
             s.intents.append("info")
             return fixed(i18n.t("identity", s.lang), "Info", "info", "Identity question: fixed honest AI disclosure")
 
-        if COMPLAINT.search(message) and not router_agent.RED_FLAGS.search(message):
+        if complaint and not symptom:
             # An upset patient gets a sincere apology and who to call, not small talk
             s.handoff = True
             s.intents.append("complaint")
             s.events.append("complaint: told who to call")
             return fixed(i18n.t("complaint", s.lang, who=who), "Router", "handoff", "Complaint: apology + who to call")
 
-        if HUMAN_REQUEST.search(message):
+        if human and not symptom:
             s.handoff = True
             s.intents.append("handoff")
             return fixed(i18n.t("handoff", s.lang, who=who), "Router", "handoff", "Asked for a person: told who to call")
@@ -122,7 +126,8 @@ class Receptionist:
         phone = guardrails.PHONE.search(message)
         name = NAME_IN.search(message)
         waiting_contact = s.handoff and not (s.booking.get("_awaiting") and not s.booking_done)
-        if waiting_contact and (phone or name) and not router_agent.RED_FLAGS.search(message):
+        contact = bool(waiting_contact and (phone or name))
+        if contact and not symptom:
             if name:
                 s.patient_name = name.group(1)
             elif phone:  # "Marie, 06 11 22 33 44": the words before the number are the name
@@ -143,7 +148,11 @@ class Receptionist:
 
         agents.append("Router")
         self._status("routing")
-        r = router_agent.route(message, s, self.llm)
+        symptom_first = symptom and (identity or complaint or human or contact)
+        if symptom_first:
+            r = {"intent": "emergency", "by": "safety rule (symptoms first)"}
+        else:
+            r = router_agent.route(message, s, self.llm)
         intent = r["intent"]
         s.intents.append(intent)
         trace.append(f"Router -> {intent} (by {r['by']})")
@@ -152,7 +161,7 @@ class Receptionist:
         in_emergency = s.urgency in ("urgent", "life-threatening")
         small_talk = router_agent.SMALL_TALK.fullmatch(message.lower().strip(" !.?"))
         no_new_symptom = triage_agent.classify(message) == "non-urgent" and not router_agent.RED_FLAGS.search(message)
-        if in_emergency and not small_talk and no_new_symptom and intent in ("info", "other", "emergency"):
+        if in_emergency and not symptom_first and not small_talk and no_new_symptom and intent in ("info", "other", "emergency"):
             # Follow-up question during an emergency ("what do I do with the tooth?"): answer from the triage
             # script only, never from the general documents or the model's own medical knowledge.
             self._status("triage")
@@ -161,9 +170,16 @@ class Receptionist:
             trace.append("Emergency follow-up: answered from the triage script only")
         elif intent == "emergency":
             self._status("triage")
-            res = triage_agent.handle(message, s, self.llm)
+            # Phones type a curly apostrophe, which the level rules do not read ("can’t swallow")
+            res = triage_agent.handle(message.replace("’", "'") if symptom_first else message, s, self.llm)
             agent, reply = "Triage", res["reply"]
-            trace.append(f"Triage level: {res['level']}, human handoff: {res['handoff']}")
+            if symptom_first and res["level"] == "non-urgent":     # mild: also answer what they asked
+                if identity:
+                    reply += " " + i18n.t("identity", s.lang)
+                elif human or complaint:
+                    s.handoff = True
+                    reply += " " + i18n.t("call_clinic", s.lang)
+            trace.append(f"Triage level: {res['level']}, human handoff: {s.handoff}")
         elif intent == "booking":
             self._status("booking")
             res = booking_agent.handle(message, s, self.llm)

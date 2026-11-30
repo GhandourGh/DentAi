@@ -89,11 +89,16 @@ NO_SYMPTOM = re.compile(
     r"(?!\s+(?:less|relief|killers?))", re.IGNORECASE)
 
 
+def has_symptom(message: str) -> bool:
+    """Any symptom the rules know. Code decides it, without a model."""
+    message = message.replace("’", "'")
+    text = NO_SYMPTOM.sub(" ", message)      # "no pain, Monday is fine" is a booking answer
+    return bool(RED_FLAGS.search(message) or SYMPTOM.search(text) or triage_agent.classify(text) != "non-urgent"
+                or (MOUTH.search(text) and PROBLEM.search(text)))
+
+
 def symptom_during_booking(message: str, state: ConversationState) -> bool:
-    if not state.booking or state.booking_done:
-        return False
-    text = NO_SYMPTOM.sub(" ", message.replace("’", "'"))      # "no pain, Monday is fine" is a booking answer
-    return bool(SYMPTOM.search(text) or triage_agent.classify(text) != "non-urgent" or (MOUTH.search(text) and PROBLEM.search(text)))
+    return bool(state.booking) and not state.booking_done and has_symptom(message)
 
 
 def keyword_intent(text: str, state: ConversationState) -> str:
