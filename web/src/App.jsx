@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { ClinicPlan } from './components/ClinicPlan.jsx';
 import { Conversation, Header } from './components/Conversation.jsx';
 import { DialDialog, PrivacyDialog, ResetDialog, SummaryDialog } from './components/Dialogs.jsx';
 import { Inspector } from './components/inspector/Inspector.jsx';
@@ -22,6 +23,7 @@ function Shell() {
   const [tab, setTab] = useState(0);
   const [agent, setAgent] = useState(null);
   const [dialog, setDialog] = useState(null);
+  const [view, setView] = useState('chat');   // 'chat' | 'plan' (Clinic plan, staff view)
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { setAgent(null); }, [conv.id]);
@@ -32,11 +34,12 @@ function Shell() {
     else setDocked({ ...docked, [panel]: !docked[panel] });
   };
   const closeDialog = () => setDialog(null);
-  const startNew = () => { store.startNew(); setDrawer(null); document.getElementById('composer')?.focus(); };
-  const summarise = () => { setDrawer(null); setTab(0); setAgent(null); store.requestSummary(); };
+  const startNew = () => { setView('chat'); store.startNew(); setDrawer(null); document.getElementById('composer')?.focus(); };
+  const summarise = () => { setView('chat'); setDrawer(null); setTab(0); setAgent(null); store.requestSummary(); };
 
   const sidebar = (
     <Sidebar narrow={narrow} onClose={() => toggle('side', narrow)} onNew={startNew} onSummary={summarise}
+      view={view} onPlan={() => { setView('plan'); setDrawer(null); }} onChat={() => setView('chat')}
       onNavigate={() => setDrawer(null)} onReset={() => { setDrawer(null); setDialog({ kind: 'reset' }); }} />
   );
   const inspector = (
@@ -47,16 +50,22 @@ function Shell() {
     <div className="relative flex h-dvh min-h-[480px] overflow-hidden">
       {!narrow && (docked.side
         ? <aside aria-label={t.navigation} className="w-[264px] shrink-0 border-r border-line">{sidebar}</aside>
-        : <Rail onExpand={() => toggle('side', false)} onNew={startNew} onSummary={summarise} />)}
+        : <Rail onExpand={() => toggle('side', false)} onNew={startNew} onSummary={summarise} onPlan={() => setView('plan')} />)}
 
+      {view === 'plan' ? (
+        <main className="flex min-w-0 flex-1 flex-col">
+          <ClinicPlan narrow={narrow} onMenu={() => toggle('side', true)} onChat={() => setView('chat')} />
+        </main>
+      ) : (
       <main className="flex min-w-0 flex-1 flex-col">
         <Header narrow={narrow} inspecting={inspecting} onMenu={() => toggle('side', true)} onPrivacy={() => setDialog({ kind: 'privacy' })} onToggleInspector={() => toggle('inspector', overlay)} />
         <Conversation inspecting={inspecting} onDial={(call) => setDialog({ kind: 'dial', ...call })} onPrivacy={() => setDialog({ kind: 'privacy' })}
           onInspect={(runId) => { store.selectRun(runId); setTab(0); setAgent(null); }} />
       </main>
+      )}
 
       <AnimatePresence initial={false}>
-        {!overlay && docked.inspector && (
+        {view === 'chat' && !overlay && docked.inspector && (
           <motion.aside key="docked" aria-label={t.inspector} initial={{ width: 0 }} animate={{ width: 400 }} exit={{ width: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }} className="shrink-0 overflow-hidden">
             <div className="h-full w-[400px] border-l border-line">{inspector}</div>
           </motion.aside>
@@ -65,7 +74,7 @@ function Shell() {
 
       <AnimatePresence>
         {narrow && drawer === 'side' && <Drawer key="side" side="left" label={t.navigation} closeLabel={t.close} onClose={() => setDrawer(null)}>{sidebar}</Drawer>}
-        {overlay && drawer === 'inspector' && <Drawer key="inspector" side="right" label={t.inspector} closeLabel={t.close} onClose={() => setDrawer(null)}>{inspector}</Drawer>}
+        {view === 'chat' && overlay && drawer === 'inspector' && <Drawer key="inspector" side="right" label={t.inspector} closeLabel={t.close} onClose={() => setDrawer(null)}>{inspector}</Drawer>}
       </AnimatePresence>
 
       {state.summary && <SummaryDialog />}

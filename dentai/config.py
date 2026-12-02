@@ -16,6 +16,13 @@ LOGS_DIR.mkdir(exist_ok=True)
 
 COLLECTION_NAME = "dentai_corpus"
 
+# Clinic plan page (staff view): the digital transformation course papers (Wade 2015, Peter 2018/2024, Elia et al.
+# 2024) and the clinic's business case have their own corpus and vector store, so the receptionist's index is untouched.
+DT_CORPUS_DIR = ROOT / "data" / "dt_corpus"
+DT_VECTORSTORE_DIR = ROOT / "vectorstore_dt"
+DT_COLLECTION_NAME = "dt_frameworks"
+DT_TOP_K = 5
+
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "").strip()
 CHEAP_MODEL = os.getenv("CHEAP_MODEL", "gemini-3.5-flash-lite")
 STRONG_MODEL = os.getenv("STRONG_MODEL", "gemini-3.6-flash")
@@ -35,6 +42,8 @@ OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")  # keep the model in m
 OLLAMA_CONNECT_TIMEOUT = 3
 OLLAMA_SILENCE_TIMEOUT = 60
 OLLAMA_TOTAL_TIMEOUT = 90
+# The clinic plan steps write long JSON; a 7B model on a laptop needs a few minutes for them.
+OLLAMA_TOTAL_TIMEOUT_TASK = {"plan": 150, "canvas": 300, "strategy": 300, "roadmap": 360}
 OLLAMA_QUEUE_TIMEOUT = 60
 GEMINI_TIMEOUT = 45
 
@@ -45,7 +54,8 @@ CACHE_TTL_S = int(os.getenv("CACHE_TTL_HOURS", "24")) * 3600
 # Longest reply per task for the local model, in tokens: about 2-3 times the longest seen in the latency audit,
 # so it only stops runaway answers. Not applied to Gemini, whose limit would also count hidden thinking tokens.
 MAX_TOKENS = {"intent": 40, "rewrite": 40, "booking": 120, "chat": 120, "info": 220, "evaluate": 120,
-              "triage": 400, "summary": 300}
+              "triage": 400, "summary": 300,
+              "plan": 400, "canvas": 1400, "strategy": 1000, "roadmap": 1600}
 
 # Mock mode = no API calls at all. Turned on automatically when there is no key.
 MOCK = os.getenv("DENTAI_MOCK", "0") == "1" or not GOOGLE_API_KEY

@@ -107,7 +107,8 @@ def _ollama_turn(on_wait: Callable[[], None] | None = None):
 def call_ollama(model: str, prompt: str, system: str = "", json_mode: bool = False,
                 temperature: float = 0.2, max_tokens: int | None = None,
                 on_text: Callable[[str], None] | None = None,
-                on_wait: Callable[[], None] | None = None) -> tuple[str, int, int]:
+                on_wait: Callable[[], None] | None = None,
+                total_timeout: float | None = None) -> tuple[str, int, int]:
     """on_text(text so far) is called for every new piece of text: only pass it when unchecked text may be shown.
     on_wait() is called if another DentAi request is using the local model."""
     _stats.value = {}
@@ -116,14 +117,15 @@ def call_ollama(model: str, prompt: str, system: str = "", json_mode: bool = Fal
     if json_mode:
         body["format"] = "json"
     text, end, first = "", None, None
+    limit = total_timeout or config.OLLAMA_TOTAL_TIMEOUT
     with _ollama_turn(on_wait) as waited, requests.post(
             f"{config.OLLAMA_URL}/api/generate", json=body, stream=True,
             timeout=(config.OLLAMA_CONNECT_TIMEOUT, config.OLLAMA_SILENCE_TIMEOUT)) as r:
         t0 = time.perf_counter()
         r.raise_for_status()
         for line in r.iter_lines(chunk_size=1):    # larger chunks would hold tokens back
-            if time.perf_counter() - t0 > config.OLLAMA_TOTAL_TIMEOUT:
-                raise TimeoutError(f"the local model took longer than {config.OLLAMA_TOTAL_TIMEOUT} s")
+            if time.perf_counter() - t0 > limit:
+                raise TimeoutError(f"the local model took longer than {limit} s")
             if not line:
                 continue
             data = json.loads(line)

@@ -38,6 +38,11 @@ TASK_TIER = {
     "triage": "strong",
     "summary": "strong",
     "evaluate": "strong",
+    # Clinic plan page (digital transformation roadmap, staff view)
+    "plan": "cheap",       # Planner: reads the case and lists what to look up
+    "canvas": "strong",    # Canvas Analysis: judging gaps against the frameworks needs reasoning
+    "strategy": "strong",  # Strategist: choosing the projects is the key decision
+    "roadmap": "cheap",    # Roadmap Generator: lays the chosen projects into the template (escalated if it fails)
 }
 
 
@@ -137,6 +142,7 @@ class LLMRouter:
                         continue
                     text, tin, tout = providers.call_ollama(
                         model, prompt, system, json_mode, temperature, max_tokens=config.MAX_TOKENS.get(task),
+                        total_timeout=config.OLLAMA_TOTAL_TIMEOUT_TASK.get(task),
                         on_text=(lambda text: self.emit("text", text)) if stream and self.on_event else None,
                         on_wait=lambda: self.emit("status", "busy"))
                     stats = providers.last_ollama_stats()
