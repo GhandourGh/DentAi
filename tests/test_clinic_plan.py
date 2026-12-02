@@ -229,3 +229,26 @@ def test_a_slow_availability_check_is_retried_soon(monkeypatch):
     providers._ollama_checked["qwen2.5:7b"] = (time.time() - 6, False)
     assert providers.ollama_available("qwen2.5:7b") and calls == [3]
     providers._ollama_checked.pop("qwen2.5:7b", None)
+
+
+def test_privacy_work_is_moved_first():
+    """Real Free run: 'Enhance Data Security' was planned for Q5-Q8 after the receptionist went live in Q1."""
+    rows = [{"name": "Implement AI Receptionist", "field": "New technologies", "objective": "", "start": 1, "end": 4,
+             "milestones": [{"label": "Live", "quarter": 4}]},
+            {"name": "Enhance Data Security", "field": "Cloud and data", "objective": "", "start": 5, "end": 8,
+             "milestones": [{"label": "Audit", "quarter": 7}]}]
+    notes = []
+    agents.privacy_first(rows, notes)
+    assert (rows[1]["start"], rows[1]["end"], rows[1]["milestones"][0]["quarter"]) == (1, 4, 3) and notes
+
+
+def test_canvas_element_under_group_is_kept():
+    """qwen2.5:7b on the Mac put the canvas element in "group" and a made-up label in "element"."""
+    notes = []
+    items = {"1": {"group": "Purpose", "element": "Customer", "text": "Improve patient service."},
+             "9": {"group": "Protection", "element": "Data", "text": "Protect patient data."}}
+    elements = [e for _, e in fw.CANVAS]
+    out = agents._fill_list(items, "element", elements, fw.REFERENCE["canvas"], notes, "canvas elements")
+    assert out[0]["element"] == "Purpose" and out[0]["text"] == "Improve patient service."
+    assert next(i for i in out if i["element"] == "Protection")["text"] == "Protect patient data."
+    assert "8 of 10 missing" in notes[0]
