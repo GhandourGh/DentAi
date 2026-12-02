@@ -158,9 +158,8 @@ What this does and does not show:
 
 ## Clinic plan (staff view): the course frameworks applied to DentAi
 
-The course brief asks for a digital transformation roadmap built from the papers in `corpus.zip`. The instructor
-allowed a free topic on the condition that the brief's guidelines are followed, so the frameworks are applied to
-**DentAi's own business case: the clinic's digital transformation through DentAi**. The *Clinic plan* page
+The course brief asks for a digital transformation roadmap built from the papers in `corpus.zip`. The frameworks
+are applied to **DentAi's own business case: the clinic's digital transformation through DentAi**. The *Clinic plan* page
 (sidebar, under Staff) builds it:
 
 ```
