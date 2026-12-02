@@ -1,4 +1,4 @@
-"""The course frameworks as fixed lists, and the team's reference plan for the clinic.
+"""The transformation frameworks as fixed lists, and the team's reference plan for the clinic.
 
 The reference plan is what the four plan steps return in mock mode, and what a step falls back to when a model
 returns something unusable. It is the same analysis as Section 9 of the report.
@@ -10,7 +10,7 @@ SOURCES = {
     "03_elia_2024_dt_canvas.md": "Elia et al. 2024",
     "04_peter_2024_digital_roadmap.md": "Peter 2024",
     "05_dentai_clinic_case.md": "Clinic case",
-    # the original papers from the course corpus.zip, when present
+    # the original papers from corpus.zip, when present
     "Digital-Business-Transformation-a-Conceptual-Framework.pdf": "Wade 2015",
     "Digital-Transformation-Canvas-Marc-Peter-English.pdf": "Peter 2018",
     "The-Digital-Transformation-Canvas-a-Conceptual-Framework-for-2024-Business.pdf": "Elia et al. 2024",

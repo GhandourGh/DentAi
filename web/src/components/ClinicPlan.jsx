@@ -4,12 +4,12 @@ import { useDentAi } from '../lib/useDentAi.jsx';
 import { Button, IconButton } from './ui.jsx';
 
 /* Clinic plan (staff view): the clinic's digital transformation roadmap through DentAi, built by four plan steps
-   from the course papers (Wade 2015, Peter 2018 and 2024, Elia et al. 2024). Talks to POST /clinic-plan, which
+   from the framework papers (Wade 2015, Peter 2018 and 2024, Elia et al. 2024). Talks to POST /clinic-plan, which
    streams one JSON line per step. English only: the plan itself is written in English. */
 const API = import.meta.env?.VITE_DENTAI_API || '/api';
 const STEPS = [
   ['planner', 'Planner', 'Reads the clinic case, lists what to look up'],
-  ['retrieval', 'Retrieval', 'Searches the course papers (own Chroma index)'],
+  ['retrieval', 'Retrieval', 'Searches the framework papers (own Chroma index)'],
   ['canvas', 'Canvas Analysis', 'Why/What/How, 7 action fields, Elia canvas'],
   ['strategist', 'Strategist', 'Vision, projects and KPIs'],
   ['roadmap', 'Roadmap Generator', 'Budget, quarters and milestones'],
@@ -87,7 +87,7 @@ export function ClinicPlan({ narrow, onMenu, onChat }) {
         <div className="mx-auto flex max-w-[1080px] flex-col gap-6 px-4 py-6 sm:px-6">
           <section className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-5">
             <p className="leading-[21px] text-slate">
-              Four agents apply the course papers to DentAi's own business case: <b className="text-navy">why, what and how to transform</b> (Wade 2015),
+              Four agents apply the framework papers to DentAi's own business case: <b className="text-navy">why, what and how to transform</b> (Wade 2015),
               the <b className="text-navy">7 action fields</b> (Peter 2018) and the <b className="text-navy">transformation canvas</b> (Elia et al. 2024),
               then lay out a 3-year <b className="text-navy">roadmap</b> in Peter's (2024) template. It uses the model chosen at the bottom left:
               {mode === 'local' ? ' Free mode, local model, $0 (takes a few minutes).' : ' Gemini, routed per step.'} A second run is instant from the cache.
