@@ -2,20 +2,20 @@
 
 DentAi is a multi-agent, multi-LLM RAG system for a dental clinic, in two parts:
 
-1. **Clinic plan (the course brief: digital transformation roadmap generation).** A staff page that takes a business
-   case (the clinic adopting DentAi), retrieves from the course `corpus.zip` papers (Wade 2015, Peter 2018,
+1. **Clinic plan: digital transformation roadmap generation.** A staff page that takes a business
+   case (the clinic adopting DentAi), retrieves from the framework papers (Wade 2015, Peter 2018,
    Elia et al. 2024, and Peter's 2024 Bikeshop roadmap example), reasons through **Why/What/How** and the
    digitization piano, the **7 action fields** and the **strategic purpose / operational pillars / value / pitfalls**
    canvas, and generates a **digital transformation roadmap**: objectives, projects, quarters, milestones, budget
-   and KPIs. Its agents are the brief's roles: **Planner → Canvas Analysis → Strategist → Roadmap Generator**, with an
-   **Evaluator** (code checks). See [Clinic plan](#clinic-plan-staff-view-the-course-frameworks-applied-to-dentai).
+   and KPIs. Its agents: **Planner → Canvas Analysis → Strategist → Roadmap Generator**, with an
+   **Evaluator** (code checks). See [Clinic plan](#clinic-plan-staff-view-the-transformation-frameworks-applied-to-dentai).
 2. **The AI receptionist that the roadmap is about.** It answers patients from the clinic's own documents, books
    real slots, recognises dental emergencies and hands them to a human, and writes a summary for staff.
 
 Both are built as small agents with explicit routing between a cheap and a strong LLM (plus a free local model), and
 every claim below is measured by the tests and the evaluation in `eval/`.
 
-| Brief role | DentAi agent | Model | Output |
+| Role | DentAi agent | Model | Output |
 |---|---|---|---|
 | Planner | `dentai/plan/agents.py: planner` | cheap | case summary, goals, constraints, search queries |
 | (retrieval) | `dentai/plan/retriever.py` | none | hybrid search over corpus.zip + our page-referenced summaries |
@@ -156,10 +156,9 @@ What this does and does not show:
   They do not include failed or retried calls; the Google bill is the reference. On the free tier the cost is $0.
 - Sessions are in memory; no authentication on the API.
 
-## Clinic plan (staff view): the course frameworks applied to DentAi
+## Clinic plan (staff view): the transformation frameworks applied to DentAi
 
-The course brief asks for a digital transformation roadmap built from the papers in `corpus.zip`. The frameworks
-are applied to **DentAi's own business case: the clinic's digital transformation through DentAi**. The *Clinic plan* page
+The digital transformation frameworks are applied to **DentAi's own business case: the clinic's digital transformation through DentAi**. The *Clinic plan* page
 (sidebar, under Staff) builds it:
 
 ```
@@ -175,7 +174,7 @@ clinic case (data/dt_corpus/05_dentai_clinic_case.md)
                          citations point to retrieved papers
 ```
 
-**Corpus.** Copy the course `corpus.zip` into `data/` (or unzip it to `data/corpus/`). The PDFs are not in Git
+**Corpus.** Copy `corpus.zip` (the framework papers) into `data/` (or unzip it to `data/corpus/`). The PDFs are not in Git
 because they are the authors' papers; the index is rebuilt automatically when they appear
 (`python -m dentai.plan.retriever` rebuilds it by hand). Without them the page still works from the summaries in
 `data/dt_corpus/`, which cite the papers' pages.
@@ -197,7 +196,7 @@ pip install -r requirements.txt
 cp .env.example .env          # add a free key from https://aistudio.google.com/apikey
 python scripts/check_key.py   # checks the key and both model names
 python -m dentai.rag.ingest   # builds the local vector store
-cp /path/to/corpus.zip data/  # the course papers, for the Clinic plan page
+cp /path/to/corpus.zip data/  # the framework papers, for the Clinic plan page
 streamlit run app/streamlit_app.py
 ```
 

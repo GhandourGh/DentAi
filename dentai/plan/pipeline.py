@@ -1,4 +1,4 @@
-"""Clinic plan: the clinic's digital transformation roadmap through DentAi, built from the course papers.
+"""Clinic plan: the clinic's digital transformation roadmap through DentAi, built from the framework papers.
 
 run() yields one event per step so the page can show progress:
   {"step": "planner" | "retrieval" | "canvas" | "strategist" | "roadmap" | "checks", "status": "running" | "done", ...}

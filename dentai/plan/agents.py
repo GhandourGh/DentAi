@@ -1,4 +1,4 @@
-"""The four clinic plan steps, named after the roles in the course brief, plus code checks (the Evaluator role).
+"""The four clinic plan steps, named after their roles, plus code checks (the Evaluator role).
 
 Planner          (cheap model)  reads the business case, lists what to look up in the papers
 Canvas Analysis  (strong model) Why/What/How (Wade 2015), 7 action fields (Peter 2018), canvas (Elia et al. 2024)
@@ -224,7 +224,7 @@ PRIVACY = re.compile(r"privacy|gdpr|dpia|safety|security", re.I)
 
 
 def _complete_projects(projects: list[dict], ref_projects: list[dict], notes: list[str]) -> list[dict]:
-    """A health-sector roadmap needs a privacy and safety project, and the course asks for all 7 action fields."""
+    """A health-sector roadmap needs a privacy and safety project, and the plan should cover all 7 action fields."""
     out = list(projects)
     names = {p["name"].lower() for p in out}
     if not any(PRIVACY.search(p["name"] + " " + p["objective"]) for p in out):

@@ -16,11 +16,11 @@ LOGS_DIR.mkdir(exist_ok=True)
 
 COLLECTION_NAME = "dentai_corpus"
 
-# Clinic plan page (staff view): the digital transformation course papers (Wade 2015, Peter 2018/2024, Elia et al.
+# Clinic plan page (staff view): the digital transformation framework papers (Wade 2015, Peter 2018/2024, Elia et al.
 # 2024) and the clinic's business case have their own corpus and vector store, so the receptionist's index is untouched.
 DT_CORPUS_DIR = ROOT / "data" / "dt_corpus"
 DT_VECTORSTORE_DIR = ROOT / "vectorstore_dt"
-# The course papers themselves: put the course corpus.zip in data/ (or unzip it to data/corpus/). Not in Git.
+# The framework papers themselves: put corpus.zip in data/ (or unzip it to data/corpus/). Not in Git.
 DT_PAPERS = [ROOT / "data" / "corpus.zip", ROOT / "data" / "corpus"]
 DT_COLLECTION_NAME = "dt_frameworks"
 DT_TOP_K = 5

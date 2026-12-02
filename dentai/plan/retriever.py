@@ -1,7 +1,7 @@
 """Search over the digital transformation papers, in their own Chroma collection.
 
 Two kinds of input: our page-referenced summaries (data/dt_corpus/*.md, in Git) and, when present, the original
-PDFs from the course corpus.zip (data/corpus.zip or data/corpus/, not in Git because they are the authors' papers).
+PDFs from corpus.zip (data/corpus.zip or data/corpus/, not in Git because they are the authors' papers).
 Both are labelled with the same paper names, so a citation like [Wade 2015] works for either.
 
 Same method as the receptionist's search (dentai/rag/retriever.py): heading-aware chunks, local MiniLM vectors and
@@ -28,7 +28,7 @@ STOP = set("a an the is are do does of to in on for and or it can how what when 
 
 
 def _pdf_files() -> dict[str, bytes]:
-    """The course PDFs by file name, from data/corpus.zip or data/corpus/ (whichever exists)."""
+    """The framework PDFs by file name, from data/corpus.zip or data/corpus/ (whichever exists)."""
     files = {}
     for src in config.DT_PAPERS:
         if src.is_file() and src.suffix == ".zip":
