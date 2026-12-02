@@ -212,3 +212,20 @@ def test_original_papers_from_corpus_zip_are_indexed():
                          ("operational pillars process people platform partners", "Elia et al. 2024")):
         hits = retriever.retrieve(query, k=8)
         assert any(h["label"] == label and h["heading"].startswith("original paper, p.") for h in hits)
+
+
+def test_a_slow_availability_check_is_retried_soon(monkeypatch):
+    """On the Mac, /api/tags right after a 3-minute answer once looked like "no model" for 30 s, so the Strategist
+    and Roadmap silently used the rules. A "no" is now rechecked after 5 s, with a 3 s timeout."""
+    import time
+    calls = []
+
+    class Tags:
+        ok = True
+
+        def json(self):
+            return {"models": [{"name": "qwen2.5:7b"}]}
+    monkeypatch.setattr(providers.requests, "get", lambda url, timeout: calls.append(timeout) or Tags())
+    providers._ollama_checked["qwen2.5:7b"] = (time.time() - 6, False)
+    assert providers.ollama_available("qwen2.5:7b") and calls == [3]
+    providers._ollama_checked.pop("qwen2.5:7b", None)
