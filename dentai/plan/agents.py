@@ -142,7 +142,9 @@ def _fill_list(items, key, names, ref_items, notes, label):
     for it in _as_list(items, key):
         if not isinstance(it, dict):
             continue
-        name = _match(it.get(key, ""), names)
+        # small models sometimes put the name under another key, e.g. the canvas element in "group"
+        name = next((n for n in (_match(it.get(k, ""), names) for k in (key, "group", "name", "title", "area", "field",
+                                                                          "capability", "element") if k in it) if n), None)
         if name and name not in seen:
             seen.add(name)
             out.append({**it, key: name})
@@ -312,7 +314,22 @@ def roadmap_generator(case: dict, strategy: dict, llm: LLMRouter) -> tuple[list[
     if rows is None:
         notes.append("Roadmap Generator: no usable answer, scheduled by rule (reference costs and lengths per action field)")
         rows = _schedule(strategy["projects"], ref, notes)
-    return fit_budget(rows, limit, notes), notes
+    return fit_budget(privacy_first(rows, notes), limit, notes), notes
+
+
+def privacy_first(rows: list[dict], notes: list[str]) -> list[dict]:
+    """Health data: nothing reaches patients before the privacy and safety work. Move that work to Q1 if needed."""
+    privacy = [r for r in rows if PRIVACY.search(r["name"] + " " + r.get("objective", ""))]
+    live = [r["start"] for r in rows if r not in privacy and r["field"] in ("New technologies", "Customer centricity")]
+    if not privacy or not live or min(r["start"] for r in privacy) <= min(live):
+        return rows
+    first = min(privacy, key=lambda r: r["start"])
+    shift = first["start"] - 1
+    first["start"], first["end"] = 1, first["end"] - shift
+    for m in first["milestones"]:
+        m["quarter"] = max(1, m["quarter"] - shift)
+    notes.append(f"Roadmap Generator: '{first['name']}' moved to Q1-Q{first['end']}, privacy and safety work comes first")
+    return rows
 
 
 def fit_budget(rows: list[dict], limit: float | None, notes: list[str]) -> list[dict]:
