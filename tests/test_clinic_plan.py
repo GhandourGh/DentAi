@@ -203,3 +203,12 @@ def test_citations_budget_and_currency_are_tidied():
     notes = []
     fitted = agents.fit_budget(over, 65000, notes)
     assert agents.budget(fitted)["three_year_total"] <= 65000 and "scaled down" in notes[0]
+
+
+@pytest.mark.skipif(not config.DT_PAPERS[0].exists() and not config.DT_PAPERS[1].exists(),
+                    reason="course corpus.zip not copied into data/")
+def test_original_papers_from_corpus_zip_are_indexed():
+    for query, label in (("hyperawareness informed decision making fast execution", "Wade 2015"),
+                         ("operational pillars process people platform partners", "Elia et al. 2024")):
+        hits = retriever.retrieve(query, k=8)
+        assert any(h["label"] == label and h["heading"].startswith("original paper, p.") for h in hits)

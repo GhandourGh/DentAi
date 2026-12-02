@@ -10,6 +10,11 @@ SOURCES = {
     "03_elia_2024_dt_canvas.md": "Elia et al. 2024",
     "04_peter_2024_digital_roadmap.md": "Peter 2024",
     "05_dentai_clinic_case.md": "Clinic case",
+    # the original papers from the course corpus.zip, when present
+    "Digital-Business-Transformation-a-Conceptual-Framework.pdf": "Wade 2015",
+    "Digital-Transformation-Canvas-Marc-Peter-English.pdf": "Peter 2018",
+    "The-Digital-Transformation-Canvas-a-Conceptual-Framework-for-2024-Business.pdf": "Elia et al. 2024",
+    "DigitalProf-MKPeter-Digital-Roadmap-Template-Example-2024.pdf": "Peter 2024",
 }
 
 ACTION_FIELDS = ["Customer centricity", "New technologies", "Cloud and data", "Digital business development",

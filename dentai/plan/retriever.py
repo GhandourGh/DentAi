@@ -1,11 +1,19 @@
-"""Search over the digital transformation papers (data/dt_corpus), in their own Chroma collection.
+"""Search over the digital transformation papers, in their own Chroma collection.
+
+Two kinds of input: our page-referenced summaries (data/dt_corpus/*.md, in Git) and, when present, the original
+PDFs from the course corpus.zip (data/corpus.zip or data/corpus/, not in Git because they are the authors' papers).
+Both are labelled with the same paper names, so a citation like [Wade 2015] works for either.
 
 Same method as the receptionist's search (dentai/rag/retriever.py): heading-aware chunks, local MiniLM vectors and
 BM25, fused with Reciprocal Rank Fusion. Kept separate so rebuilding one index never touches the other.
 """
+import io
+import json
+import logging
 import math
 import re
 import shutil
+import zipfile
 from collections import Counter
 from functools import lru_cache
 
@@ -19,6 +27,50 @@ from dentai.rag.ingest import split_markdown
 STOP = set("a an the is are do does of to in on for and or it can how what when be with at by as this that".split())
 
 
+def _pdf_files() -> dict[str, bytes]:
+    """The course PDFs by file name, from data/corpus.zip or data/corpus/ (whichever exists)."""
+    files = {}
+    for src in config.DT_PAPERS:
+        if src.is_file() and src.suffix == ".zip":
+            with zipfile.ZipFile(src) as zf:
+                for name in zf.namelist():
+                    if name.lower().endswith(".pdf") and not name.startswith("__MACOSX"):
+                        files.setdefault(name.rsplit("/", 1)[-1], zf.read(name))
+        elif src.is_dir():
+            for path in sorted(src.rglob("*.pdf")):
+                files.setdefault(path.name, path.read_bytes())
+    return files
+
+
+def pdf_chunks(name: str, data: bytes, size: int = 900) -> list[dict]:
+    """Page by page, cut into ~size-character pieces on sentence ends; stops at the reference list."""
+    from pypdf import PdfReader
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    chunks = []
+    for n, page in enumerate(PdfReader(io.BytesIO(data)).pages, 1):
+        text = re.sub(r"\s+", " ", page.extract_text() or "").strip()
+        if re.match(r"(?i)references\b", text):
+            break
+        text = re.split(r"(?<=[.!?]) References (?=[A-Z])", text)[0]
+        piece = ""
+        for sentence in re.split(r"(?<=[.!?])\s+", text):
+            if piece and len(piece) + len(sentence) > size:
+                chunks.append(piece)
+                piece = ""
+            piece = f"{piece} {sentence}".strip()
+        if len(piece) > 80:
+            chunks.append(piece)
+        chunks = [c if isinstance(c, dict) else {"text": c, "source": name, "heading": f"original paper, p. {n}"}
+                  for c in chunks]
+    return chunks
+
+
+def _inputs() -> dict:
+    """What the index was built from, so adding corpus.zip later rebuilds it."""
+    md = {p.name: p.stat().st_mtime for p in sorted(config.DT_CORPUS_DIR.glob("*.md"))}
+    return {"md": md, "pdf": sorted(_pdf_files())}
+
+
 def build_index(verbose: bool = False) -> int:
     if config.DT_VECTORSTORE_DIR.exists():
         shutil.rmtree(config.DT_VECTORSTORE_DIR)
@@ -27,17 +79,31 @@ def build_index(verbose: bool = False) -> int:
     chunks = []
     for path in sorted(config.DT_CORPUS_DIR.glob("*.md")):
         chunks += split_markdown(path.read_text(encoding="utf-8"), path.name)
-    col.add(ids=[f"d{i}" for i in range(len(chunks))], documents=[c["text"] for c in chunks],
-            embeddings=[list(embed(c["text"])) for c in chunks],
-            metadatas=[{"source": c["source"], "heading": c["heading"]} for c in chunks])
+    pdfs = _pdf_files()
+    for name, data in sorted(pdfs.items()):
+        chunks += pdf_chunks(name, data)
+    for i in range(0, len(chunks), 64):
+        part = chunks[i:i + 64]
+        col.add(ids=[f"d{i + j}" for j in range(len(part))], documents=[c["text"] for c in part],
+                embeddings=[list(embed(c["text"])) for c in part],
+                metadatas=[{"source": c["source"], "heading": c["heading"]} for c in part])
+    (config.DT_VECTORSTORE_DIR / "inputs.json").write_text(json.dumps(_inputs()))
     if verbose:
-        print(f"Indexed {len(chunks)} chunks from {config.DT_CORPUS_DIR} into {config.DT_VECTORSTORE_DIR}")
+        print(f"Indexed {len(chunks)} chunks ({len(pdfs)} original PDFs) into {config.DT_VECTORSTORE_DIR}")
     return len(chunks)
+
+
+def _stale() -> bool:
+    stamp = config.DT_VECTORSTORE_DIR / "inputs.json"
+    try:
+        return json.loads(stamp.read_text()) != json.loads(json.dumps(_inputs()))
+    except (OSError, ValueError):
+        return True
 
 
 @lru_cache(maxsize=1)
 def _collection():
-    if not config.DT_VECTORSTORE_DIR.exists():
+    if not config.DT_VECTORSTORE_DIR.exists() or _stale():
         build_index()
     client = chromadb.PersistentClient(path=str(config.DT_VECTORSTORE_DIR))
     try:
@@ -107,3 +173,7 @@ def retrieve_many(queries: list[str], k: int = config.DT_TOP_K) -> list[dict]:
 
 def format_context(hits: list[dict], limit: int = 8) -> str:
     return "\n\n".join(f"[{h['label']}] ({h['heading']})\n{h['text']}" for h in hits[:limit])
+
+
+if __name__ == "__main__":
+    build_index(verbose=True)

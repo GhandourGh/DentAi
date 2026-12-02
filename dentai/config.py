@@ -20,6 +20,8 @@ COLLECTION_NAME = "dentai_corpus"
 # 2024) and the clinic's business case have their own corpus and vector store, so the receptionist's index is untouched.
 DT_CORPUS_DIR = ROOT / "data" / "dt_corpus"
 DT_VECTORSTORE_DIR = ROOT / "vectorstore_dt"
+# The course papers themselves: put the course corpus.zip in data/ (or unzip it to data/corpus/). Not in Git.
+DT_PAPERS = [ROOT / "data" / "corpus.zip", ROOT / "data" / "corpus"]
 DT_COLLECTION_NAME = "dt_frameworks"
 DT_TOP_K = 5
 
