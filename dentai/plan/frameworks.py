@@ -42,7 +42,7 @@ REFERENCE = {
         "drivers": [
             {"driver": "Customers", "text": "Patients expect to get answers and book at any hour, online and in their own language. Today they can only phone during opening hours. [Wade 2015]"},
             {"driver": "Competitors", "text": "Other clinics already offer online booking, so a phone-only clinic looks slower and harder to reach. [Wade 2015]"},
-            {"driver": "Technology", "text": "Language models with RAG make a receptionist that answers from the clinic's own documents affordable: about $0.003 per message. [Clinic case]"},
+            {"driver": "Technology", "text": "Language models with RAG make a receptionist that answers from the clinic's own documents affordable: about 0.003 EUR per message. [Clinic case]"},
         ],
     },
     "what": [
@@ -112,6 +112,6 @@ REFERENCE = {
         {"name": "Correct, sourced answers", "baseline": "not measured", "year1": "95%", "year3": "97%", "source": "Evaluator + held-out test"},
         {"name": "No-show rate", "baseline": "about 10%", "year1": "8%", "year3": "5%", "source": "Practice software"},
         {"name": "Bookings made online", "baseline": "0%", "year1": "15%", "year3": "40%", "source": "Booking agent logs"},
-        {"name": "Model cost per message", "baseline": "n/a", "year1": "about $0.003", "year3": "lower with caching", "source": "DentAi cost log"},
+        {"name": "Model cost per message", "baseline": "n/a", "year1": "about 0.003 EUR", "year3": "lower with caching", "source": "DentAi cost log"},
     ],
 }

@@ -13,6 +13,7 @@ import copy
 import json
 import re
 
+from dentai import config
 from dentai.llm.router import LLMRouter
 from dentai.plan import frameworks as fw
 
@@ -69,7 +70,31 @@ def _int(value, lo, hi, default):
 def _call(llm: LLMRouter, agent: str, task: str, system: str, prompt: str, ref: dict, escalate=False):
     res = llm.complete(agent, task, prompt, mock=lambda: json.dumps(ref), system=system, json_mode=True,
                        escalate=escalate, temperature=0.2)
-    return _parse(res.text), res
+    if res.tier == "mock" and not config.MOCK:
+        # The model was busy or failed and the router gave the offline answer: treat it as "no answer",
+        # so the step says it used the reference instead of passing it off as the model's work.
+        return None, res
+    data = _parse(res.text)
+    if isinstance(data, dict) and len(data) == 1 and isinstance(next(iter(data.values())), dict):
+        data = next(iter(data.values()))          # {"analysis": {...}} -> {...}
+    return ({str(k).lower(): v for k, v in data.items()} if isinstance(data, dict) else None), res
+
+
+def _as_list(items, key: str) -> list:
+    """Small local models often send {"1": {...}, "2": {...}}, {"Hyperawareness": "text"} or one object instead of a list."""
+    if isinstance(items, list):
+        return items
+    if not isinstance(items, dict):
+        return []
+    if key in items:
+        return [items]
+    out = []
+    for k, v in items.items():
+        if isinstance(v, dict):
+            out.append(v if key in v else {key: k, **v})
+        elif isinstance(v, str):
+            out.append({key: k, "text": v, "action": v, "change": v})
+    return out
 
 
 # ---------------------------------------------------------------- Planner
@@ -99,8 +124,10 @@ def planner(case_text: str, llm: LLMRouter) -> tuple[dict, list[str]]:
 # ---------------------------------------------------------------- Canvas Analysis
 CANVAS = (
     "You are the Canvas Analysis agent. Apply the framework papers to the business case. Use only facts from the "
-    "case and the papers, and cite papers in square brackets exactly as labelled, e.g. [Wade 2015]. Short plain "
-    "sentences. Return ONLY JSON with these keys:\n"
+    "case and the papers. Cite in square brackets exactly as labelled: why, what and how use [Wade 2015], "
+    "action_fields use [Peter 2018], canvas uses [Elia et al. 2024]; facts about the clinic itself (numbers, "
+    "languages, budget, goals) cite [Clinic case]. Money in EUR only, never $. Short plain sentences. "
+    "Return ONLY JSON with these keys:\n"
     '"why": {"summary": str, "drivers": [{"driver": "Customers"|"Competitors"|"Technology", "text": str}]};\n'
     '"what": 7 items, one per digitization piano area (' + ", ".join(fw.PIANO) + '): {"area", "today": 1-5, "target": 1-5, "change": str};\n'
     '"how": 3 items (' + ", ".join(fw.AGILITY) + '): {"capability", "text"};\n'
@@ -112,7 +139,7 @@ CANVAS = (
 def _fill_list(items, key, names, ref_items, notes, label):
     """Keep one item per known name (fixing the spelling), add the reference item for any name the model missed."""
     out, seen = [], set()
-    for it in items if isinstance(items, list) else []:
+    for it in _as_list(items, key):
         if not isinstance(it, dict):
             continue
         name = _match(it.get(key, ""), names)
@@ -155,7 +182,8 @@ STRATEGIST = (
     "You are the Strategist. From the analysis, write the digital vision and choose 5 to 7 projects for a 3-year "
     "roadmap. Each project uses one action field from: " + ", ".join(fw.ACTION_FIELDS) + ". Together they should "
     "cover all 7 fields if possible. Privacy and safety work must come first in a health setting. Every KPI must "
-    "contain a number. Cite papers in square brackets as labelled. Return ONLY JSON: "
+    "contain a number. Cite papers in square brackets as labelled; facts about the clinic cite [Clinic case]. "
+    "Money in EUR only, never $. Return ONLY JSON: "
     '{"vision": str, "projects": [{"name", "field", "objective", "kpi", "owner"}], '
     '"kpis": [{"name", "baseline", "year1", "year3", "source"}]}'
 )
@@ -180,6 +208,7 @@ def strategist(case: dict, analysis: dict, context: str, llm: LLMRouter) -> tupl
     if not 3 <= len(projects) <= 8:
         notes.append(f"Strategist: {len(projects)} usable projects, used the reference projects")
         projects = ref["projects"]
+    projects = _complete_projects(projects, ref["projects"], notes)
     kpis = [k for k in (data or {}).get("kpis", []) if isinstance(k, dict) and k.get("name")] \
         if isinstance((data or {}).get("kpis"), list) else []
     if not kpis:
@@ -189,11 +218,32 @@ def strategist(case: dict, analysis: dict, context: str, llm: LLMRouter) -> tupl
     return {"vision": vision, "projects": projects, "kpis": kpis}, notes
 
 
+PRIVACY = re.compile(r"privacy|gdpr|dpia|safety|security", re.I)
+
+
+def _complete_projects(projects: list[dict], ref_projects: list[dict], notes: list[str]) -> list[dict]:
+    """A health-sector roadmap needs a privacy and safety project, and the course asks for all 7 action fields."""
+    out = list(projects)
+    names = {p["name"].lower() for p in out}
+    if not any(PRIVACY.search(p["name"] + " " + p["objective"]) for p in out):
+        safety = ref_projects[0]
+        out.insert(0, safety)
+        notes.append(f"Strategist: no privacy or safety project, added '{safety['name']}' from the reference plan")
+    for field in fw.ACTION_FIELDS:
+        if field not in {p["field"] for p in out}:
+            add = next((r for r in ref_projects if r["field"] == field and r["name"].lower() not in names), None)
+            if add:
+                out.append(add)
+                notes.append(f"Strategist: no project for {field}, added '{add['name']}' from the reference plan")
+    return out
+
+
 # ---------------------------------------------------------------- Roadmap Generator
 GENERATOR = (
     "You are the Roadmap Generator. Lay the given projects into Peter's (2024) roadmap template over 12 quarters "
     "(Q1-Q4 = year 1). Keep the same project names and order. Budgets in EUR: one-off investment and yearly running "
-    "cost. Stay within the case budget. Return ONLY JSON: "
+    "cost; running costs start the quarter after a project ends. The 3-year total (all investments plus running "
+    "costs up to Q12) must stay within the case budget. Return ONLY JSON: "
     '{"projects": [{"name", "investment": number, "running": number, "start": 1-12, "end": 1-12, '
     '"milestones": [{"label", "quarter": 1-12}]}]}'
 )
@@ -222,12 +272,36 @@ def _schedule(projects: list[dict], data, notes: list[str]) -> list[dict] | None
     return out
 
 
+def rule_schedule(projects: list[dict]) -> list[dict]:
+    """Schedule without a model: a known project keeps its reference row; a new one borrows the cost and length of
+    the reference project in the same action field. Privacy and safety work starts in Q1, a second project in a field
+    starts two quarters after the first."""
+    ref = _ref("projects")
+    by_name = {p["name"].lower(): p for p in ref}
+    by_field = {p["field"]: p for p in ref}
+    used: dict[str, int] = {}
+    rows = []
+    for p in projects:
+        r = by_name.get(p["name"].lower())
+        if r is None:
+            base = by_field.get(p["field"], ref[0])
+            length = base["end"] - base["start"]
+            start = 1 if PRIVACY.search(p["name"] + " " + p.get("objective", "")) else base["start"] + 2 * used.get(p["field"], 0)
+            start = min(start, fw.QUARTERS - length)
+            end = start + length
+            ms = [{"label": "Pilot", "quarter": start}] if length else []
+            r = {"name": p["name"], "investment": base["investment"], "running": base["running"], "start": start, "end": end,
+                 "milestones": ms + [{"label": "Live", "quarter": end}]}
+        used[p["field"]] = used.get(p["field"], 0) + 1
+        rows.append(r)
+    return rows
+
+
 def roadmap_generator(case: dict, strategy: dict, llm: LLMRouter) -> tuple[list[dict], list[str]]:
-    ref_rows = {p["name"]: p for p in _ref("projects")}
-    ref = {"projects": [ref_rows.get(p["name"], {"name": p["name"], "investment": 5000, "running": 1000, "start": 1 + i,
-                                                 "end": 2 + i, "milestones": [{"label": "Done", "quarter": 2 + i}]})
-                        for i, p in enumerate(strategy["projects"])]}
-    prompt = f"Case constraints: {case.get('constraints')}\nProjects:\n{json.dumps(strategy['projects'], ensure_ascii=False)}"
+    ref = {"projects": rule_schedule(strategy["projects"])}
+    limit = _budget_limit(case)
+    prompt = (f"Case constraints: {case.get('constraints')}\n"
+              + (f"Budget limit: {limit:,.0f} EUR over 3 years.\n" if limit else "") + f"Projects:\n{json.dumps(strategy['projects'], ensure_ascii=False)}")
     notes = []
     data, res = _call(llm, "Roadmap Generator", "roadmap", GENERATOR, prompt, ref)
     rows = _schedule(strategy["projects"], data, notes)
@@ -236,9 +310,23 @@ def roadmap_generator(case: dict, strategy: dict, llm: LLMRouter) -> tuple[list[
         data, res = _call(llm, "Roadmap Generator", "roadmap", GENERATOR, prompt, ref, escalate=True)
         rows = _schedule(strategy["projects"], data, notes)
     if rows is None:
-        notes.append("Roadmap Generator: unusable answer, used the reference schedule")
+        notes.append("Roadmap Generator: no usable answer, scheduled by rule (reference costs and lengths per action field)")
         rows = _schedule(strategy["projects"], ref, notes)
-    return rows, notes
+    return fit_budget(rows, limit, notes), notes
+
+
+def fit_budget(rows: list[dict], limit: float | None, notes: list[str]) -> list[dict]:
+    """Models often add up badly: if the 3-year total is over the case budget, scale every cost down to fit."""
+    total = budget(rows)["three_year_total"]
+    if not limit or total <= limit:
+        return rows
+    factor = limit / total
+    for r in rows:
+        r["investment"] = float(int(r["investment"] * factor / 100) * 100)    # round down to 100 EUR
+        r["running"] = float(int(r["running"] * factor / 100) * 100)
+    notes.append(f"Roadmap Generator: {total:,.0f} EUR over 3 years was above the {limit:,.0f} EUR budget, "
+                 f"all costs scaled down by {100 - factor * 100:.0f}% to fit")
+    return rows
 
 
 # ---------------------------------------------------------------- Checks (Evaluator role)
@@ -260,8 +348,14 @@ def _budget_limit(case: dict) -> float | None:
 
 
 def citations_in(obj) -> list[str]:
-    text = json.dumps(obj, ensure_ascii=False)
-    return CITE.findall(text)
+    """[Label] citations inside the text values only (JSON lists such as milestones are not citations)."""
+    if isinstance(obj, str):
+        return CITE.findall(obj)
+    if isinstance(obj, dict):
+        obj = list(obj.values())
+    if isinstance(obj, list):
+        return [c for x in obj for c in citations_in(x)]
+    return []
 
 
 def check(plan: dict, known_labels: set[str]) -> list[dict]:
@@ -279,9 +373,9 @@ def check(plan: dict, known_labels: set[str]) -> list[dict]:
     bad = [p["name"] for p in projects if not 1 <= p["start"] <= p["end"] <= fw.QUARTERS]
     add("Dates fit the 3-year plan", not bad, f"{len(projects)} projects in Q1-Q12" if not bad else ", ".join(bad))
     limit, total = _budget_limit(plan["case"]), plan["budget"]["three_year_total"]
-    add("Within the case budget", limit is None or total <= limit * 1.1,
+    add("Within the case budget", limit is None or total <= limit,
         f"{total:,.0f} EUR over 3 years" + (f" against about {limit:,.0f} EUR" if limit else " (no budget in the case)"))
-    privacy = [p for p in projects if re.search(r"privacy|gdpr|dpia|safety|security", (p["name"] + p["objective"]).lower())]
+    privacy = [p for p in projects if PRIVACY.search(p["name"] + " " + p["objective"])]
     first_live = min((p["start"] for p in projects if p["field"] in ("New technologies", "Customer centricity")), default=1)
     add("Privacy and safety work starts first", privacy and min(p["start"] for p in privacy) <= first_live,
         privacy[0]["name"] if privacy else "no privacy or safety project")
@@ -290,6 +384,44 @@ def check(plan: dict, known_labels: set[str]) -> list[dict]:
     add("Citations point to retrieved papers", cites and not unknown,
         f"{len(cites)} citations" + (f"; unknown: {', '.join(unknown)}" if unknown else ""))
     return checks
+
+
+SECTION_PAPER = {"why": "Wade 2015", "what": "Wade 2015", "how": "Wade 2015",
+                 "action_fields": "Peter 2018", "canvas": "Elia et al. 2024"}
+PAPERS = set(SECTION_PAPER.values()) | {"Peter 2024"}
+CASE = "Clinic case"
+DOLLARS = re.compile(r"(?:US)?\$\s?(\d[\d.,]*)")
+
+
+def _tidy_text(text: str, paper: str | None) -> str:
+    cites = CITE.findall(text)
+    if paper:                                                  # each framework section cites its own paper
+        cites = [paper if c in PAPERS else c for c in cites]
+    if re.search(r"\d", CITE.sub("", text)) and CASE not in cites:
+        cites = [CASE] + cites                                 # numbers come from the clinic case, not a paper
+    body = re.sub(r"\s+([.,;])", r"\1", CITE.sub("", text)).strip()
+    tail = " ".join(f"[{c}]" for c in dict.fromkeys(cites))
+    return f"{body} {tail}".strip()
+
+
+def _tidy(obj, paper, key=""):
+    if isinstance(obj, str):
+        obj = DOLLARS.sub(r"\1 EUR", obj)                       # one currency in the plan
+        return _tidy_text(obj, paper) if paper and key in ("summary", "text", "change", "action") else obj
+    if isinstance(obj, list):
+        return [_tidy(x, paper, key) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _tidy(v, paper, k) for k, v in obj.items()}
+    return obj
+
+
+def tidy_plan(plan: dict) -> dict:
+    """Put citations where they belong: each framework section cites its own paper, clinic numbers cite the
+    case, and money is in EUR only."""
+    for key in ("why", "what", "how", "action_fields", "canvas", "vision", "projects", "kpis"):
+        if key in plan:
+            plan[key] = _tidy(plan[key], SECTION_PAPER.get(key))
+    return plan
 
 
 def strip_unknown_citations(obj, known: set[str]):

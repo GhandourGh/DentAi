@@ -53,6 +53,7 @@ def run(llm: LLMRouter, case: str | None = None) -> Iterator[dict]:
 
     plan = {"case": planned["case"], "queries": planned["queries"], **analysis, "vision": strategy["vision"],
             "projects": projects, "kpis": strategy["kpis"], "budget": agents.budget(projects)}
+    plan = agents.tidy_plan(plan)
 
     def _check():
         return agents.check(plan, known), []
