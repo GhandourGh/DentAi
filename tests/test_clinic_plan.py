@@ -1,5 +1,6 @@
 """Clinic plan page: the digital transformation roadmap built from the course papers. Offline (mock mode)."""
 import json
+import re
 import os
 
 os.environ["DENTAI_MOCK"] = "1"
@@ -137,3 +138,77 @@ def test_api_streams_the_plan():
 def test_receptionist_unchanged():
     from dentai.orchestrator import Receptionist
     assert Receptionist().chat("What are your opening hours on Saturday?")["agent"] == "Info"
+
+
+def test_small_local_model_answers_are_used(monkeypatch):
+    """Shapes qwen2.5:7b really sent on the Mac: numbered dicts instead of lists, one object for "how",
+    6 projects with no privacy or New technologies project, and the roadmap call failing."""
+    canvas = {"why": {"summary": "Patients want 24/7 answers.", "drivers": []},
+              "what": {str(i + 1): {"area": a, "today": 2, "target": 4, "change": "x"} for i, a in enumerate(fw.PIANO)},
+              "how": {"capability": "Hyperawareness", "text": "Watch the logs."},
+              "action_fields": {"1": {"field": "Customer centricity", "today": 2, "action": "24/7 chat"}}}
+    fields = [f for f in fw.ACTION_FIELDS if f != "New technologies"]
+    strategy = {"vision": "A digital clinic.", "kpis": [{"name": "No-shows", "baseline": "10%", "year1": "8%", "year3": "5%"}],
+                "projects": [{"name": f"Project {i}", "field": f, "objective": "o", "kpi": f"{i}0% better", "owner": "x"}
+                             for i, f in enumerate(fields, 1)]}
+    answers = {"canvas": json.dumps(canvas), "strategy": json.dumps(strategy)}
+
+    def ollama(model, prompt, system="", *a, **k):
+        task = next(t for t, s in (("plan", "Planner"), ("canvas", "Canvas Analysis"), ("strategy", "Strategist"),
+                                   ("roadmap", "Roadmap Generator")) if s in system)
+        if task == "roadmap":
+            raise TimeoutError("busy")
+        return answers.get(task, "{}"), 1, 1
+    monkeypatch.setattr(config, "MOCK", False)
+    monkeypatch.setattr(providers, "ollama_available", lambda *a: True)
+    monkeypatch.setattr(providers, "call_ollama", ollama)
+    router._UNAVAILABLE.clear()
+    plan = pipeline.generate(LLMRouter(local_only=True, cache_enabled=False))
+    router._UNAVAILABLE.clear()
+
+    assert [w["change"] for w in plan["what"]] == ["x"] * 7                      # the model's piano was kept
+    assert plan["how"][0]["text"] == "Watch the logs." and plan["action_fields"][0]["action"].startswith("24/7 chat")
+    names = [p["name"] for p in plan["projects"]]
+    assert names[0] == "Safety and privacy foundation" and "Go-live on the website" in names
+    assert sum(n.startswith("Project ") for n in names) == 6
+    assert any("rule" in n for n in plan["notes"])                              # roadmap fell back, and says so
+    mine = [p for p in plan["projects"] if p["name"].startswith("Project ")]
+    assert len({(p["investment"], p["start"]) for p in mine}) > 1               # no identical placeholder rows
+    checks = {c["name"]: c for c in plan["checks"]}
+    assert checks["All 7 action fields have a project"]["ok"] and checks["Privacy and safety work starts first"]["ok"]
+    assert "quarter" not in checks["Citations point to retrieved papers"]["detail"]
+
+
+def test_citations_budget_and_currency_are_tidied():
+    """From a real Gemini plan: canvas rows citing [Peter 2018], clinic numbers cited to [Wade 2015], a $ amount,
+    and 67,500 EUR against a 65,000 EUR budget passing the check."""
+    plan = pipeline.generate(LLMRouter())
+    plan["canvas"][0]["text"] = "Safe 24/7 help in three languages within a 65,000 EUR budget [Peter 2018]."
+    plan["canvas"][6]["text"] = "Keep $0.003 cost per message [Peter 2018]."
+    plan["why"]["drivers"][0]["text"] = "Patients expect 24/7 service in 3 languages [Wade 2015]."
+    plan["how"][0]["text"] = "Watch trends and patient feedback [Wade 2015]."
+    plan = agents.tidy_plan(plan)
+    assert plan["canvas"][0]["text"] == "Safe 24/7 help in three languages within a 65,000 EUR budget. [Clinic case] [Elia et al. 2024]"
+    assert plan["canvas"][6]["text"] == "Keep 0.003 EUR cost per message. [Clinic case] [Elia et al. 2024]"
+    assert plan["why"]["drivers"][0]["text"].endswith("[Clinic case] [Wade 2015]")
+    assert plan["how"][0]["text"] == "Watch trends and patient feedback. [Wade 2015]"
+    assert "$" not in json.dumps(plan)
+    assert all(re.fullmatch(r"\d", str(w["today"])) for w in plan["what"])     # scores untouched
+
+    over = [dict(p, investment=p["investment"] * 1.3) for p in plan["projects"]]
+    plan["budget"] = agents.budget(over)
+    plan["projects"] = over
+    checks = {c["name"]: c for c in agents.check(plan, set(plan["papers"]) | {"Clinic case"})}
+    assert not checks["Within the case budget"]["ok"]                          # no 10% tolerance any more
+    notes = []
+    fitted = agents.fit_budget(over, 65000, notes)
+    assert agents.budget(fitted)["three_year_total"] <= 65000 and "scaled down" in notes[0]
+
+
+@pytest.mark.skipif(not config.DT_PAPERS[0].exists() and not config.DT_PAPERS[1].exists(),
+                    reason="course corpus.zip not copied into data/")
+def test_original_papers_from_corpus_zip_are_indexed():
+    for query, label in (("hyperawareness informed decision making fast execution", "Wade 2015"),
+                         ("operational pillars process people platform partners", "Elia et al. 2024")):
+        hits = retriever.retrieve(query, k=8)
+        assert any(h["label"] == label and h["heading"].startswith("original paper, p.") for h in hits)

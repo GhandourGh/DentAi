@@ -1,9 +1,28 @@
 # DentAi
 
-An AI receptionist for a dental clinic: it answers patients from the clinic's own documents, books real slots,
-recognises dental emergencies and hands them to a human, and writes a summary for staff. It is built as a set of
-small agents with explicit routing between a cheap and a strong LLM, and every claim below is measured by the
-evaluation in `eval/`.
+DentAi is a multi-agent, multi-LLM RAG system for a dental clinic, in two parts:
+
+1. **Clinic plan (the course brief: digital transformation roadmap generation).** A staff page that takes a business
+   case (the clinic adopting DentAi), retrieves from the course `corpus.zip` papers (Wade 2015, Peter 2018,
+   Elia et al. 2024, and Peter's 2024 Bikeshop roadmap example), reasons through **Why/What/How** and the
+   digitization piano, the **7 action fields** and the **strategic purpose / operational pillars / value / pitfalls**
+   canvas, and generates a **digital transformation roadmap**: objectives, projects, quarters, milestones, budget
+   and KPIs. Its agents are the brief's roles: **Planner → Canvas Analysis → Strategist → Roadmap Generator**, with an
+   **Evaluator** (code checks). See [Clinic plan](#clinic-plan-staff-view-the-course-frameworks-applied-to-dentai).
+2. **The AI receptionist that the roadmap is about.** It answers patients from the clinic's own documents, books
+   real slots, recognises dental emergencies and hands them to a human, and writes a summary for staff.
+
+Both are built as small agents with explicit routing between a cheap and a strong LLM (plus a free local model), and
+every claim below is measured by the tests and the evaluation in `eval/`.
+
+| Brief role | DentAi agent | Model | Output |
+|---|---|---|---|
+| Planner | `dentai/plan/agents.py: planner` | cheap | case summary, goals, constraints, search queries |
+| (retrieval) | `dentai/plan/retriever.py` | none | hybrid search over corpus.zip + our page-referenced summaries |
+| Canvas Analysis | `canvas_analysis` | strong | Why/What/How, digitization piano, 7 action fields, Elia canvas |
+| Strategist | `strategist` | strong | digital vision, projects (one action field each), KPIs |
+| Roadmap Generator | `roadmap_generator` | cheap, strong retry | Peter (2024) roadmap: quarters, milestones, budget |
+| Evaluator | `check` (code) | none | 7 fields covered, measurable KPIs, dates, budget, privacy first, citations |
 
 ECE MSc AI (M2), *Multi-LLM Architectures & Eco-Responsible AI*. Runs entirely on free tiers.
 
@@ -139,26 +158,36 @@ What this does and does not show:
 
 ## Clinic plan (staff view): the course frameworks applied to DentAi
 
-The course brief asks for a digital transformation roadmap built from the papers in `corpus.zip`. DentAi's
-receptionist answers patients, so the frameworks are applied to **DentAi's own business case: the clinic's digital
-transformation through DentAi**. The *Clinic plan* page (sidebar, under Staff) builds it:
+The course brief asks for a digital transformation roadmap built from the papers in `corpus.zip`. The instructor
+allowed a free topic on the condition that the brief's guidelines are followed, so the frameworks are applied to
+**DentAi's own business case: the clinic's digital transformation through DentAi**. The *Clinic plan* page
+(sidebar, under Staff) builds it:
 
 ```
 clinic case (data/dt_corpus/05_dentai_clinic_case.md)
   ├─ Planner ─────────── cheap model: case summary + what to look up
-  ├─ Retrieval ───────── hybrid search over our summaries of Wade 2015, Peter 2018, Elia et al. 2024, Peter 2024
+  ├─ Retrieval ───────── hybrid search (vector + BM25, RRF) over the original corpus.zip PDFs
+  │                      and our page-referenced summaries of Wade 2015, Peter 2018, Elia et al. 2024, Peter 2024
   │                      (own Chroma collection in vectorstore_dt/, the receptionist's index is untouched)
   ├─ Canvas Analysis ─── strong model: Why/What/How + digitization piano, 7 action fields, Elia canvas (11 elements)
   ├─ Strategist ──────── strong model: digital vision, projects (one action field each), KPIs
   ├─ Roadmap Generator ─ cheap model: budget, quarters and milestones in Peter's 2024 template; strong retry if unusable
-  └─ Checks (code) ───── all 7 fields covered, measurable KPIs, valid dates, budget, privacy first, known citations
+  └─ Checks (code) ───── all 7 fields covered, measurable KPIs, valid dates, within budget, privacy first,
+                         citations point to retrieved papers
 ```
 
-Every step returns JSON that code repairs (names, ranges) or, if unusable, replaces with the team's reference plan
-(`dentai/plan/frameworks.py`, the same analysis as Section 9 of the report), and the page says which part was
-replaced. It uses the same router, fallbacks and cache as the receptionist, so a second run is instant. API:
-`POST /clinic-plan` (one JSON line per step, then the plan) and `GET /clinic-plan/case`. In Free mode the local
-model needs a few minutes for the whole plan.
+**Corpus.** Copy the course `corpus.zip` into `data/` (or unzip it to `data/corpus/`). The PDFs are not in Git
+because they are the authors' papers; the index is rebuilt automatically when they appear
+(`python -m dentai.plan.retriever` rebuilds it by hand). Without them the page still works from the summaries in
+`data/dt_corpus/`, which cite the papers' pages.
+
+Every step returns JSON that code repairs (names, ranges, list shapes small local models get wrong). If a step is
+unusable, that part comes from the team's reference plan (`dentai/plan/frameworks.py`, the same analysis as Section 9
+of the report) and the page says which part. Code also keeps the plan honest: each framework section cites its own
+paper, clinic numbers cite the case, money is in EUR, a missing privacy project or action field is added, and costs
+over the case budget are scaled down to fit. It uses the same router, fallbacks and cache as the receptionist, so a
+second run is instant. API: `POST /clinic-plan` (one JSON line per step, then the plan) and `GET /clinic-plan/case`.
+In Free mode the local model needs about 6 minutes for the whole plan.
 
 ## Run it
 
@@ -169,6 +198,7 @@ pip install -r requirements.txt
 cp .env.example .env          # add a free key from https://aistudio.google.com/apikey
 python scripts/check_key.py   # checks the key and both model names
 python -m dentai.rag.ingest   # builds the local vector store
+cp /path/to/corpus.zip data/  # the course papers, for the Clinic plan page
 streamlit run app/streamlit_app.py
 ```
 

@@ -10,6 +10,11 @@ SOURCES = {
     "03_elia_2024_dt_canvas.md": "Elia et al. 2024",
     "04_peter_2024_digital_roadmap.md": "Peter 2024",
     "05_dentai_clinic_case.md": "Clinic case",
+    # the original papers from the course corpus.zip, when present
+    "Digital-Business-Transformation-a-Conceptual-Framework.pdf": "Wade 2015",
+    "Digital-Transformation-Canvas-Marc-Peter-English.pdf": "Peter 2018",
+    "The-Digital-Transformation-Canvas-a-Conceptual-Framework-for-2024-Business.pdf": "Elia et al. 2024",
+    "DigitalProf-MKPeter-Digital-Roadmap-Template-Example-2024.pdf": "Peter 2024",
 }
 
 ACTION_FIELDS = ["Customer centricity", "New technologies", "Cloud and data", "Digital business development",
@@ -42,7 +47,7 @@ REFERENCE = {
         "drivers": [
             {"driver": "Customers", "text": "Patients expect to get answers and book at any hour, online and in their own language. Today they can only phone during opening hours. [Wade 2015]"},
             {"driver": "Competitors", "text": "Other clinics already offer online booking, so a phone-only clinic looks slower and harder to reach. [Wade 2015]"},
-            {"driver": "Technology", "text": "Language models with RAG make a receptionist that answers from the clinic's own documents affordable: about $0.003 per message. [Clinic case]"},
+            {"driver": "Technology", "text": "Language models with RAG make a receptionist that answers from the clinic's own documents affordable: about 0.003 EUR per message. [Clinic case]"},
         ],
     },
     "what": [
@@ -112,6 +117,6 @@ REFERENCE = {
         {"name": "Correct, sourced answers", "baseline": "not measured", "year1": "95%", "year3": "97%", "source": "Evaluator + held-out test"},
         {"name": "No-show rate", "baseline": "about 10%", "year1": "8%", "year3": "5%", "source": "Practice software"},
         {"name": "Bookings made online", "baseline": "0%", "year1": "15%", "year3": "40%", "source": "Booking agent logs"},
-        {"name": "Model cost per message", "baseline": "n/a", "year1": "about $0.003", "year3": "lower with caching", "source": "DentAi cost log"},
+        {"name": "Model cost per message", "baseline": "n/a", "year1": "about 0.003 EUR", "year3": "lower with caching", "source": "DentAi cost log"},
     ],
 }
