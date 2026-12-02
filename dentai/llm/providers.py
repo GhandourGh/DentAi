@@ -140,6 +140,7 @@ def call_ollama(model: str, prompt: str, system: str = "", json_mode: bool = Fal
                 end = data
     if end is None:
         raise RuntimeError("Ollama closed the connection before the answer was complete")
+    _ollama_checked[model] = (time.time(), True)    # it just answered, so it is available
     _stats.value = {"queue_s": waited, "first_token_s": first or 0.0,
                     **{name: end.get(key, 0) / 1e9 for name, key in (("load_s", "load_duration"),
                        ("read_s", "prompt_eval_duration"), ("write_s", "eval_duration"))}}
@@ -192,10 +193,10 @@ def ollama_available(model: str = "") -> bool:
     if not model:
         return False
     checked_at, ok = _ollama_checked.get(model, (0.0, False))
-    if time.time() - checked_at < 30:
+    if time.time() - checked_at < (30 if ok else 5):   # a "no" is rechecked soon: Ollama can be slow right after a long answer
         return ok
     try:
-        r = requests.get(f"{config.OLLAMA_URL}/api/tags", timeout=1)
+        r = requests.get(f"{config.OLLAMA_URL}/api/tags", timeout=3)
         names = {m["name"] for m in r.json().get("models", [])} if r.ok else set()
         ok = model in names or f"{model}:latest" in names
     except (requests.RequestException, ValueError):
