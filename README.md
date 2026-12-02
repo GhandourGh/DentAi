@@ -137,6 +137,29 @@ What this does and does not show:
   They do not include failed or retried calls; the Google bill is the reference. On the free tier the cost is $0.
 - Sessions are in memory; no authentication on the API.
 
+## Clinic plan (staff view): the course frameworks applied to DentAi
+
+The course brief asks for a digital transformation roadmap built from the papers in `corpus.zip`. DentAi's
+receptionist answers patients, so the frameworks are applied to **DentAi's own business case: the clinic's digital
+transformation through DentAi**. The *Clinic plan* page (sidebar, under Staff) builds it:
+
+```
+clinic case (data/dt_corpus/05_dentai_clinic_case.md)
+  ├─ Planner ─────────── cheap model: case summary + what to look up
+  ├─ Retrieval ───────── hybrid search over our summaries of Wade 2015, Peter 2018, Elia et al. 2024, Peter 2024
+  │                      (own Chroma collection in vectorstore_dt/, the receptionist's index is untouched)
+  ├─ Canvas Analysis ─── strong model: Why/What/How + digitization piano, 7 action fields, Elia canvas (11 elements)
+  ├─ Strategist ──────── strong model: digital vision, projects (one action field each), KPIs
+  ├─ Roadmap Generator ─ cheap model: budget, quarters and milestones in Peter's 2024 template; strong retry if unusable
+  └─ Checks (code) ───── all 7 fields covered, measurable KPIs, valid dates, budget, privacy first, known citations
+```
+
+Every step returns JSON that code repairs (names, ranges) or, if unusable, replaces with the team's reference plan
+(`dentai/plan/frameworks.py`, the same analysis as Section 9 of the report), and the page says which part was
+replaced. It uses the same router, fallbacks and cache as the receptionist, so a second run is instant. API:
+`POST /clinic-plan` (one JSON line per step, then the plan) and `GET /clinic-plan/case`. In Free mode the local
+model needs a few minutes for the whole plan.
+
 ## Run it
 
 ```bash

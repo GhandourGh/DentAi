@@ -9,13 +9,18 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from typing import Literal
 
+import json
+
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
 from dentai import config
 from dentai.llm.providers import ollama_available, prime_ollama
+from dentai.llm.router import LLMRouter
 from dentai.orchestrator import GREETING, Receptionist
+from dentai.plan import pipeline as clinic_plan
 
 app = FastAPI(title="DentAi API", description="AI receptionist for DentAi Dental Clinic")
 # The Vite dev server proxies /api, so CORS is only needed when the web app is served from another port.
@@ -123,3 +128,38 @@ def end_session(session_id: str):
     with _sessions_lock:
         SESSIONS.pop(session_id, None)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- Clinic plan (staff view)
+class PlanIn(BaseModel):
+    case: str | None = Field(None, max_length=8000)   # empty = the clinic's own business case
+    mode: Mode | None = None
+
+
+@app.get("/clinic-plan/case")
+def clinic_plan_case():
+    return {"case": clinic_plan.case_text()}
+
+
+@app.post("/clinic-plan")
+def clinic_plan_stream(body: PlanIn):
+    """Streams one JSON line per step, then {"step": "result", "plan": {...}}."""
+    free = _free(body.mode, None)
+
+    # No lock held across yields: a browser that leaves mid-plan would keep it forever. The local model already
+    # takes one request at a time (providers._ollama_turn).
+    def events():
+        llm = LLMRouter(local_only=free)
+        try:
+            for event in clinic_plan.run(llm, body.case):
+                if event["step"] == "result":
+                    plan = event["plan"]
+                    plan["markdown"] = clinic_plan.to_markdown(plan)
+                    plan["mode"] = "free" if free else "gemini"
+                    plan["cost_usd"] = round(sum(r.cost_usd for r in llm.session_log), 6)
+                    plan["mock"] = config.MOCK
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+        except Exception as e:  # noqa: BLE001 - shown on the page instead of a broken stream
+            yield json.dumps({"step": "error", "error": f"{type(e).__name__}: {str(e)[:300]}"}) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")

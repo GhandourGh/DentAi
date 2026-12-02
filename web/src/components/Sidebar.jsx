@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarX, ClipboardList, Cloud, Cpu, FileText, MessageCircle, PanelLeft, Plug, Plus, RefreshCw, RotateCcw, ShieldAlert, Siren, WifiOff } from 'lucide-react';
+import { CalendarCheck, CalendarX, ClipboardList, Cloud, Cpu, FileText, MessageCircle, PanelLeft, Plug, Plus, RefreshCw, RotateCcw, Route, ShieldAlert, Siren, WifiOff } from 'lucide-react';
 import { listStamp, money, tr } from '../lib/i18n.js';
 import { useDentAi } from '../lib/useDentAi.jsx';
 import { MODELS, SCENARIOS } from '../mock/planner.js';
@@ -8,7 +8,7 @@ import { Button, IconButton, Segmented } from './ui.jsx';
 const ICONS = { chat: MessageCircle, info: FileText, booking: CalendarCheck, triage: Siren, cancel: CalendarX, guard: ShieldAlert };
 const ROW = 'touch flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-slate transition disabled:opacity-50';
 
-export function Rail({ onExpand, onNew, onSummary }) {
+export function Rail({ onExpand, onNew, onSummary, onPlan }) {
   const { t, state } = useDentAi();
   return (
     <nav aria-label={t.navigation} className="flex w-16 shrink-0 flex-col items-center gap-1.5 border-r border-line bg-linen py-3.5">
@@ -16,11 +16,12 @@ export function Rail({ onExpand, onNew, onSummary }) {
       <IconButton icon={PanelLeft} label={t.expand} onClick={onExpand} />
       <IconButton icon={Plus} label={t.newChat} onClick={onNew} />
       <IconButton icon={ClipboardList} label={t.staffSummary} disabled={!!state.busy} onClick={onSummary} />
+      <IconButton icon={Route} label="Clinic plan" onClick={onPlan} />
     </nav>
   );
 }
 
-export function Sidebar({ narrow, onClose, onNavigate, onNew, onSummary, onReset }) {
+export function Sidebar({ narrow, onClose, onNavigate, onNew, onSummary, onReset, view, onPlan, onChat }) {
   const { store, state, conv, lang, t } = useDentAi();
   const open = (action) => { action(); onNavigate(); };
   return (
@@ -35,8 +36,8 @@ export function Sidebar({ narrow, onClose, onNavigate, onNew, onSummary, onReset
         <section>
           <h2 className="px-2 pb-1.5 text-xs font-medium text-quiet">{t.conversations}</h2>
           {state.conversations.map((c) => (
-            <button key={c.id} type="button" aria-current={c.id === conv.id ? 'page' : undefined} onClick={() => open(() => store.openConversation(c.id))}
-              className={`${ROW} ${c.id === conv.id ? 'bg-white font-medium !text-navy ring-1 ring-line' : 'hover:bg-sand'}`}>
+            <button key={c.id} type="button" aria-current={view === 'chat' && c.id === conv.id ? 'page' : undefined} onClick={() => open(() => { onChat(); store.openConversation(c.id); })}
+              className={`${ROW} ${view === 'chat' && c.id === conv.id ? 'bg-white font-medium !text-navy ring-1 ring-line' : 'hover:bg-sand'}`}>
               <span className="min-w-0 flex-1 truncate">{c.title ? tr(c.title, lang) : t.emptyChat}</span>
               <span className="num text-[11px] text-quiet">{listStamp(c.startedAt, lang)}</span>
             </button>
@@ -47,7 +48,7 @@ export function Sidebar({ narrow, onClose, onNavigate, onNew, onSummary, onReset
           {SCENARIOS.map((s) => {
             const Icon = ICONS[s.icon];
             return (
-              <button key={s.id} type="button" title={tr(s.path, lang)} onClick={() => open(() => store.runScenario(s.id))} className={`${ROW} hover:bg-sand`}>
+              <button key={s.id} type="button" title={tr(s.path, lang)} onClick={() => open(() => { onChat(); store.runScenario(s.id); })} className={`${ROW} hover:bg-sand`}>
                 <Icon size={17} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
                 <span className="truncate">{tr(s.label, lang)}</span>
               </button>
@@ -56,6 +57,14 @@ export function Sidebar({ narrow, onClose, onNavigate, onNew, onSummary, onReset
           <button type="button" disabled={!!state.busy} onClick={onSummary} className={`${ROW} hover:bg-sand`}>
             <ClipboardList size={17} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
             <span className="truncate">{t.staffSummary}</span>
+          </button>
+        </section>
+        <section>
+          <h2 className="px-2 pb-1.5 text-xs font-medium text-quiet">Staff</h2>
+          <button type="button" aria-current={view === 'plan' ? 'page' : undefined} onClick={onPlan}
+            className={`${ROW} ${view === 'plan' ? 'bg-white font-medium !text-navy ring-1 ring-line' : 'hover:bg-sand'}`}>
+            <Route size={17} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+            <span className="truncate">Clinic plan</span>
           </button>
         </section>
       </div>

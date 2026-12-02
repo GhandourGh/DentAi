@@ -11,3 +11,4 @@ logs/*.csv
 .pytest_cache/
 .DS_Store
 *.egg-info/
+vectorstore_dt/
