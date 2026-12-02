@@ -39,6 +39,19 @@ TREATMENT_WORDS = {  # words a patient may use -> our treatment name (checked in
 }
 
 
+PART_OF_DAY = re.compile(r"\b(morning|afternoon|evening|matin|apr[eè]s-midi|apres-midi|soir)\b", re.I)
+PART_EN = {"morning": "morning", "matin": "morning", "afternoon": "afternoon", "après-midi": "afternoon",
+           "evening": "evening", "soir": "evening"}
+
+
+def recent_treatment(state: ConversationState, message: str, turns: int = 3) -> str | None:
+    """The treatment the patient named in one of their last few messages (not this one), most recent first."""
+    said = [t.text for t in state.history if t.role == "patient"]
+    if said and said[-1] == message:
+        said = said[:-1]
+    return next((tr for tr in map(find_treatment, reversed(said[-turns:])) if tr), None)
+
+
 def find_treatment(text: str) -> str | None:
     t = text.lower()
     return next((v for k, v in TREATMENT_WORDS.items() if k in t), None)
@@ -402,6 +415,17 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     for k, v in found.items():
         if v and k in REQUIRED + ["phone"]:
             b[k] = str(v)
+    # "Book me one" right after asking about a cleaning: the treatment is the one they were just talking about
+    carried = None
+    if not b.get("treatment") and not find_treatment(message):
+        carried = recent_treatment(state, message)
+        if carried:
+            b["treatment"] = carried
+    # "Thursday afternoon": keep the part of the day even if the extractor dropped it
+    if not b.get("time") and not b.get("_pref"):
+        part = PART_OF_DAY.search(message)
+        if part:
+            b["_pref"] = PART_EN[part.group(1).lower().replace("apres", "après")]
     # The LLM may say "teeth cleaning" or "détartrage": normalise to our treatment names
     if b.get("treatment"):
         b["treatment"] = find_treatment(b["treatment"]) or find_treatment(message) or b["treatment"]
@@ -436,6 +460,8 @@ def handle(message: str, state: ConversationState, llm: LLMRouter) -> dict:
     ack = []
     if b.get("patient_name") and not before["patient_name"]:
         ack.append(i18n.t("thanks_name", lang, name=b["patient_name"].split()[0]))
+    if carried:
+        ack.append(i18n.t("noted_treatment", lang, treatment=i18n.treatment(carried, lang)))
     if before["treatment"] and b.get("treatment") and b["treatment"] != before["treatment"]:
         ack.append(i18n.t("noted_treatment", lang, treatment=i18n.treatment(b["treatment"], lang)))
 
