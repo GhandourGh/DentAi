@@ -484,11 +484,8 @@ def test_closed_day_question_waits_for_a_day_not_a_name():
 
 def test_name_after_booking_updates_it_instead_of_rebooking():
     from dentai.tools import calendar
-    from datetime import date, timedelta
-    friday = date.today() + timedelta(days=(4 - date.today().weekday()) % 7 + 7)
-    slot = calendar.check_availability(friday)[0]          # the fake calendar fills slots by date: pick a free one
     bot = Receptionist()
-    bot.chat(f"Hi, I'm Sara Ali, can I book a cleaning on {friday:%A %d %B} at {slot}?")
+    bot.chat("Hi, I'm Sara Ali, can I book a cleaning next Friday at 3pm?")
     ref = bot.state.booking["reference"]
     out = bot.chat("My name is Eva Klein")
     assert ref in out["reply"] and calendar.find_booking(ref)["patient"] == "Eva Klein"
