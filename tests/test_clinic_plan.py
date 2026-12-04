@@ -128,7 +128,9 @@ def test_api_streams_the_plan():
     from api.main import app
     client = TestClient(app)
     lines = [json.loads(x) for x in client.post("/clinic-plan", json={}).text.strip().splitlines()]
-    assert lines[0] == {"step": "planner", "status": "running"}
+    # Trace protocol v1: a run header comes first; the stage lines keep their original "step"/"status" keys.
+    assert lines[0]["type"] == "run_start" and lines[0]["status"] == "running"
+    assert {k: lines[1][k] for k in ("step", "status", "type")} == {"step": "planner", "status": "running", "type": "stage_start"}
     plan = lines[-1]["plan"]
     assert plan["mode"] == "free" and plan["cost_usd"] == 0 and plan["markdown"].startswith("# Digital transformation plan")
     assert "Dental Clinic" in client.get("/clinic-plan/case").json()["case"]

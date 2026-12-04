@@ -35,7 +35,7 @@ def _parse(text: str):
             data = json.loads(m.group(0))
         except json.JSONDecodeError:
             return None
-    return data if isinstance(data, dict) else None
+    return data if isinstance(data, (dict, list)) else None
 
 
 def _match(name, options: list[str]) -> str | None:
@@ -73,11 +73,28 @@ def _call(llm: LLMRouter, agent: str, task: str, system: str, prompt: str, ref: 
     if res.tier == "mock" and not config.MOCK:
         # The model was busy or failed and the router gave the offline answer: treat it as "no answer",
         # so the step says it used the reference instead of passing it off as the model's work.
+        llm.trace("output_check", agent=agent, task=task, model=res.model, tier=res.tier, result="no_model_answer",
+                   detail="no model answered, so there is no model output to use; the reference data is used instead")
         return None, res
     data = _parse(res.text)
+    if isinstance(data, list):
+        # A bare list is accepted only where the step expects exactly one list ({"projects": [...]}, {"findings": [...]}).
+        lists = [k for k, v in ref.items() if isinstance(v, list)]
+        data = {lists[0]: data} if len(lists) == 1 else None
     if isinstance(data, dict) and len(data) == 1 and isinstance(next(iter(data.values())), dict):
         data = next(iter(data.values()))          # {"analysis": {...}} -> {...}
-    return ({str(k).lower(): v for k, v in data.items()} if isinstance(data, dict) else None), res
+    out = {str(k).lower(): v for k, v in data.items()} if isinstance(data, dict) else None
+    if res.tier == "mock":
+        llm.trace("output_check", agent=agent, task=task, model=res.model, tier=res.tier, result="mock",
+                   detail="mock mode: the reference data stands in for a model answer")
+    else:
+        llm.trace("output_check", agent=agent, task=task, model=res.model, tier=res.tier,
+                   result="valid_json" if out is not None else "invalid_json",
+                   detail=(f"JSON object with keys: {', '.join(sorted(out))[:200]}" if out is not None
+                           else f"not a JSON object ({len(res.text or '')} characters): {(res.text or '')[:160]!r}"))
+        if out is None:
+            llm.forget(res.model, prompt, system)       # a rejected answer must not come back from the cache
+    return out, res
 
 
 def _as_list(items, key: str) -> list:
@@ -401,6 +418,75 @@ def check(plan: dict, known_labels: set[str]) -> list[dict]:
     add("Citations point to retrieved papers", cites and not unknown,
         f"{len(cites)} citations" + (f"; unknown: {', '.join(unknown)}" if unknown else ""))
     return checks
+
+
+# ---------------------------------------------------------------- Critic (qualitative review, strong model)
+# The code checks above catch what rules can see (coverage, numbers, dates, budget). The Critic reads the finished
+# plan against the case like a demanding reviewer. It only comments: the plan is never changed by it.
+CRITIC = (
+    "You are the Critic of a digital transformation plan. Read the business case and the finished plan, then point out "
+    "what a demanding reviewer would: inconsistencies (parts that contradict each other or the case), omissions (goals, "
+    "constraints or facts of the case that the plan ignores), weak points (vague objectives, unrealistic timing or "
+    "budget, missing owners or dependencies) and risks the plan treats too lightly. Judge only from the case and the "
+    "plan given; name the project or section you mean. Do not rewrite the plan and do not praise it. Parts listed under "
+    "reference_parts were not generated from this case: say so if they do not fit it. "
+    'Return ONLY JSON: {"overall": "one or two sentences", "findings": [{"type": "inconsistency" | "omission" | '
+    '"weak_point" | "under_treated_risk", "severity": "high" | "medium" | "low", "section": "case" | "why" | "what" | '
+    '"how" | "action_fields" | "canvas" | "vision" | "projects" | "budget" | "kpis", "finding": str, "suggestion": str}]} '
+    "with at most 8 findings, most important first."
+)
+CRITIQUE_TYPES = ("inconsistency", "omission", "weak_point", "under_treated_risk")
+CRITIQUE_SECTIONS = ("case", "why", "what", "how", "action_fields", "canvas", "vision", "projects", "budget", "kpis")
+SEVERITY = ("high", "medium", "low")
+
+
+def _critic_brief(plan: dict, case_text: str, notes: list[str]) -> str:
+    """What the Critic reads: the case and a compact view of the plan (no paper text, to keep the prompt short)."""
+    brief = {
+        "organisation": plan["case"].get("organisation"), "goals": plan["case"].get("goals"),
+        "constraints": plan["case"].get("constraints"),
+        "why": plan["why"].get("summary"),
+        "what": [{k: w.get(k) for k in ("area", "today", "target")} for w in plan["what"]],
+        "canvas": [{"element": c["element"], "text": str(c.get("text", ""))[:200]} for c in plan["canvas"]],
+        "vision": plan["vision"],
+        "projects": [{"name": p["name"], "field": p["field"], "objective": p.get("objective"), "kpi": p.get("kpi"),
+                      "owner": p.get("owner"), "quarters": f"Q{p['start']}-Q{p['end']}", "investment_eur": p["investment"],
+                      "running_eur_per_year": p["running"], "milestones": [f"Q{m['quarter']} {m['label']}" for m in p["milestones"]]}
+                     for p in plan["projects"]],
+        "budget": plan["budget"], "kpis": plan["kpis"],
+        "code_checks": [f"{'OK' if c['ok'] else 'FAILED'}: {c['name']} ({c['detail']})" for c in plan.get("checks", [])],
+        "reference_parts": [n for n in notes if re.search(r"reference|by rule", n, re.I)],
+    }
+    return f"Business case:\n{case_text[:5000]}\n\nPlan:\n{json.dumps(brief, ensure_ascii=False)}"
+
+
+def critique(plan: dict, case_text: str, notes: list[str], llm: LLMRouter) -> dict:
+    """Qualitative review of the finished plan. Returns {status, model, tier, overall, findings, reason}.
+    status: done | invalid (the answer was not usable) | no_answer (no model answered) | mock (mock mode).
+    Never invents findings: without a model answer there is no critique, and the result says why."""
+    data, res = _call(llm, "Critic", "critique", CRITIC, _critic_brief(plan, case_text, notes), {"overall": "", "findings": []})
+    out = {"status": "done", "model": res.model, "tier": res.tier, "overall": "", "findings": [], "reason": None}
+    if res.tier == "mock":
+        return {**out, "status": "mock" if config.MOCK else "no_answer", "model": None,
+                "reason": "mock mode: no model was called, so the plan was not reviewed" if config.MOCK
+                else "no model answered, so the plan was not reviewed (see the model calls of this stage)"}
+    if data is None:
+        return {**out, "status": "invalid", "reason": f"{res.model} did not answer with a JSON object"}
+    findings = []
+    for f in data.get("findings", []) if isinstance(data.get("findings"), list) else []:
+        if not isinstance(f, dict) or not str(f.get("finding", "")).strip():
+            continue
+        kind = str(f.get("type", "")).lower().replace(" ", "_").replace("-", "_")
+        kind = kind if kind in CRITIQUE_TYPES else next((t for t in CRITIQUE_TYPES if t.split("_")[0] in kind), "weak_point")
+        sev = str(f.get("severity", "")).lower()
+        section = str(f.get("section", "")).lower().replace(" ", "_")
+        findings.append({"type": kind, "severity": sev if sev in SEVERITY else "medium",
+                         "section": section if section in CRITIQUE_SECTIONS else "plan",
+                         "finding": str(f["finding"]).strip()[:500], "suggestion": str(f.get("suggestion") or "").strip()[:400]})
+    findings.sort(key=lambda f: SEVERITY.index(f["severity"]))            # stable: keeps the model's order within a level
+    if not findings and not str(data.get("overall") or "").strip():
+        return {**out, "status": "invalid", "reason": f"{res.model} answered without any finding or overall judgement"}
+    return {**out, "overall": str(data.get("overall") or "").strip()[:600], "findings": findings[:8]}
 
 
 SECTION_PAPER = {"why": "Wade 2015", "what": "Wade 2015", "how": "Wade 2015",

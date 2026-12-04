@@ -13,6 +13,7 @@ import logging
 import math
 import re
 import shutil
+import time
 import zipfile
 from collections import Counter
 from functools import lru_cache
@@ -137,8 +138,10 @@ def _bm25(query: str, k1: float = 1.5, b: float = 0.75) -> list[tuple[str, float
     return sorted(scores, key=lambda x: -x[1])
 
 
-def retrieve(query: str, k: int = config.DT_TOP_K) -> list[dict]:
-    """Top-k chunks: [{id, text, source, label, heading, distance, bm25}]."""
+def retrieve(query: str, k: int = config.DT_TOP_K, detail: dict | None = None) -> list[dict]:
+    """Top-k chunks: [{id, text, source, label, heading, distance, bm25}].
+    detail (optional, for the clinic plan trace) receives every candidate the two searches considered, with its
+    vector rank, BM25 rank, fused RRF score and whether it made the top k. It does not change the result."""
     col = _collection()
     res = col.query(query_embeddings=[list(embed(query))], n_results=min(10, col.count()))
     dist = dict(zip(res["ids"][0], res["distances"][0]))
@@ -157,17 +160,56 @@ def retrieve(query: str, k: int = config.DT_TOP_K) -> list[dict]:
         hits.append({"id": i, "text": doc, "source": meta["source"], "label": SOURCES.get(meta["source"], meta["source"]),
                      "heading": meta["heading"], "distance": round(dist[i], 3) if i in dist else None,
                      "bm25": round(bm.get(i, 0.0), 2)})
+    if detail is not None:
+        chosen = {h["id"] for h in hits}
+        vrank = {i: r + 1 for r, i in enumerate(res["ids"][0])}
+        brank = {i: r + 1 for r, i in enumerate(bm)}
+        detail["candidates"] = [
+            {"id": i, "source": lookup[i][1]["source"], "label": SOURCES.get(lookup[i][1]["source"], lookup[i][1]["source"]),
+             "heading": lookup[i][1]["heading"], "text": lookup[i][0], "rrf": round(score, 5),
+             "distance": round(dist[i], 3) if i in dist else None, "bm25": round(bm.get(i, 0.0), 2),
+             "vector_rank": vrank.get(i), "bm25_rank": brank.get(i), "selected": i in chosen}
+            for i, score in rrf.most_common()]
+        detail["vector_candidates"], detail["bm25_candidates"], detail["k"] = len(vrank), len(brank), k
     return hits
 
 
-def retrieve_many(queries: list[str], k: int = config.DT_TOP_K) -> list[dict]:
-    """Union of the hits of several queries, best first, without duplicates."""
+def retrieve_many(queries: list[str], k: int = config.DT_TOP_K, on_query=None) -> list[dict]:
+    """Union of the hits of several queries, best first, without duplicates.
+    on_query(report) (optional, for the clinic plan trace) is called after each query with what it found."""
     seen, out = set(), []
-    for q in queries:
-        for h in retrieve(q, k):
+    for n, q in enumerate(queries, 1):
+        t0, detail = time.perf_counter(), {} if on_query else None
+        new = []
+        for h in retrieve(q, k, detail):
             if h["id"] not in seen:
                 seen.add(h["id"])
                 out.append(h)
+                new.append(h["id"])
+        if on_query:
+            on_query({"query": q, "index": n, "of": len(queries), "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1),
+                      "new_ids": new, **detail})
+    return out
+
+
+def corpus_inventory() -> list[dict]:
+    """Which framework documents the index can contain: the Markdown summaries in Git and, when supplied, the
+    original PDFs from corpus.zip. Used by the clinic plan trace to show missing documents."""
+    md = {p.name for p in config.DT_CORPUS_DIR.glob("*.md")}
+    try:
+        pdfs = set(_pdf_files())
+    except (OSError, zipfile.BadZipFile) as e:
+        pdfs, problem = set(), f"could not read the PDFs: {type(e).__name__}: {e}"
+    else:
+        problem = None
+    out = []
+    for name, label in SOURCES.items():
+        pdf = name.lower().endswith(".pdf")
+        present = name in (pdfs if pdf else md)
+        out.append({"source": name, "label": label, "kind": "original paper (PDF)" if pdf else "summary (Markdown)",
+                    "available": present, "problem": None if present else
+                    (problem or "not supplied: put corpus.zip in data/ to index the original papers") if pdf
+                    else "file missing from data/dt_corpus/"})
     return out
 
 
