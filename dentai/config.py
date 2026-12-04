@@ -45,9 +45,12 @@ OLLAMA_CONNECT_TIMEOUT = 3
 OLLAMA_SILENCE_TIMEOUT = 60
 OLLAMA_TOTAL_TIMEOUT = 90
 # The clinic plan steps write long JSON; a 7B model on a laptop needs a few minutes for them.
-OLLAMA_TOTAL_TIMEOUT_TASK = {"plan": 150, "canvas": 300, "strategy": 300, "roadmap": 360}
+OLLAMA_TOTAL_TIMEOUT_TASK = {"plan": 150, "canvas": 300, "strategy": 300, "roadmap": 360, "critique": 300}
 OLLAMA_QUEUE_TIMEOUT = 60
 GEMINI_TIMEOUT = 45
+# The clinic plan writes long JSON and the strong model thinks first: 45 s ended in "504 DEADLINE_EXCEEDED" (the
+# deadline is sent to Google with the request). Plan steps get longer; the patient chat keeps 45 s.
+GEMINI_TIMEOUT_TASK = {"plan": 60, "canvas": 120, "strategy": 120, "roadmap": 90, "critique": 120}
 
 # Saved answers are dropped after this long. They also stop matching as soon as a clinic document, the prompt,
 # the mode (Free/Gemini) or the model changes.
@@ -57,7 +60,11 @@ CACHE_TTL_S = int(os.getenv("CACHE_TTL_HOURS", "24")) * 3600
 # so it only stops runaway answers. Not applied to Gemini, whose limit would also count hidden thinking tokens.
 MAX_TOKENS = {"intent": 40, "rewrite": 40, "booking": 120, "chat": 120, "info": 220, "evaluate": 120,
               "triage": 400, "summary": 300,
-              "plan": 400, "canvas": 1400, "strategy": 1000, "roadmap": 1600}
+              "plan": 400, "canvas": 1400, "strategy": 1000, "roadmap": 1600, "critique": 900}
+
+# Clinic plan: after the code checks, a Critic agent (strong model) reviews the finished plan for inconsistencies,
+# omissions, weak points and under-treated risks. One extra call per plan; PLAN_CRITIQUE=0 turns it off.
+PLAN_CRITIQUE = os.getenv("PLAN_CRITIQUE", "1") == "1"
 
 # Mock mode = no API calls at all. Turned on automatically when there is no key.
 MOCK = os.getenv("DENTAI_MOCK", "0") == "1" or not GOOGLE_API_KEY
