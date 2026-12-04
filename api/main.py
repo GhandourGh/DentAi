@@ -150,8 +150,10 @@ def clinic_plan_stream(body: PlanIn):
     # takes one request at a time (providers._ollama_turn).
     def events():
         llm = LLMRouter(local_only=free)
+        run_id, t0 = None, time.time()
         try:
             for event in clinic_plan.run(llm, body.case):
+                run_id = event.get("run_id", run_id)
                 if event["step"] == "result":
                     plan = event["plan"]
                     plan["markdown"] = clinic_plan.to_markdown(plan)
@@ -160,6 +162,11 @@ def clinic_plan_stream(body: PlanIn):
                     plan["mock"] = config.MOCK
                 yield json.dumps(event, ensure_ascii=False) + "\n"
         except Exception as e:  # noqa: BLE001 - shown on the page instead of a broken stream
-            yield json.dumps({"step": "error", "error": f"{type(e).__name__}: {str(e)[:300]}"}) + "\n"
+            print(f"[DentAi] clinic plan failed: {type(e).__name__}: {e}")
+            # The trace events already sent stay valid; this line says where and why the run stopped.
+            yield json.dumps({"step": "error", "status": "failed", "type": "run_failed", "v": clinic_plan.PROTOCOL,
+                              "run_id": run_id, "ts": round(time.time(), 3), "t_ms": round((time.time() - t0) * 1000),
+                              "failed_stage": getattr(e, "dentai_stage", None), "error_type": type(e).__name__,
+                              "error": f"{type(e).__name__}: {str(e)[:300]}"}, ensure_ascii=False) + "\n"
 
     return StreamingResponse(events(), media_type="application/x-ndjson")

@@ -1,11 +1,13 @@
-import { useRef, useState } from 'react';
-import { AlertTriangle, BookOpen, Check, CircleDashed, Download, LoaderCircle, Menu, MessageCircle, Play } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, BookOpen, Check, CircleDashed, Download, LoaderCircle, Menu, MessageCircle, PanelRight, Play, Square } from 'lucide-react';
 import { useDentAi } from '../lib/useDentAi.jsx';
+import { usePlanRun } from '../lib/usePlanRun.js';
 import { Button, IconButton } from './ui.jsx';
 
 /* Clinic plan (staff view): the clinic's digital transformation roadmap through DentAi, built by four plan steps
    from the framework papers (Wade 2015, Peter 2018 and 2024, Elia et al. 2024). Talks to POST /clinic-plan, which
-   streams one JSON line per step. English only: the plan itself is written in English. */
+   streams one JSON line per event (src/live/planRun.js reads it; the "Behind the scenes" panel shows the trace).
+   English only: the plan itself is written in English. */
 const API = import.meta.env?.VITE_DENTAI_API || '/api';
 const STEPS = [
   ['planner', 'Planner', 'Reads the clinic case, lists what to look up'],
@@ -13,21 +15,17 @@ const STEPS = [
   ['canvas', 'Canvas Analysis', 'Why/What/How, 7 action fields, Elia canvas'],
   ['strategist', 'Strategist', 'Vision, projects and KPIs'],
   ['roadmap', 'Roadmap Generator', 'Budget, quarters and milestones'],
-  ['checks', 'Checks', 'Coverage, KPIs, dates, budget, citations'],
+  ['checks', 'Checks', 'Coverage, KPIs, dates, budget, citations, then the Critic’s review'],
 ];
 const eur = (n) => `${Math.round(n).toLocaleString('en-GB')} €`;
 const QUARTERS = Array.from({ length: 12 }, (_, i) => i + 1);
 
-export function ClinicPlan({ narrow, onMenu, onChat }) {
+export function ClinicPlan({ narrow, onMenu, onChat, inspecting, onToggleInspector }) {
   const { state } = useDentAi();
   const mode = state.mode;
-  const [steps, setSteps] = useState({});
-  const [plan, setPlan] = useState(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { run, busy, plan, error, trace } = usePlanRun();
   const [caseText, setCaseText] = useState(null);
   const [showCase, setShowCase] = useState(false);
-  const started = useRef(0);
 
   const openCase = async () => {
     setShowCase(!showCase);
@@ -36,34 +34,7 @@ export function ClinicPlan({ narrow, onMenu, onChat }) {
     }
   };
 
-  const generate = async () => {
-    setBusy(true); setError(''); setPlan(null); setSteps({}); started.current = Date.now();
-    try {
-      const r = await fetch(`${API}/clinic-plan`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, case: showCase ? caseText : null }) });
-      if (!r.ok || !r.body) throw new Error(`The server answered ${r.status}.`);
-      const reader = r.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop();
-        for (const line of lines.filter(Boolean)) {
-          const ev = JSON.parse(line);
-          if (ev.step === 'result') setPlan(ev.plan);
-          else if (ev.step === 'error') setError(ev.error);
-          else setSteps((s) => ({ ...s, [ev.step]: ev }));
-        }
-      }
-    } catch (e) {
-      setError(`Could not reach the DentAi API (${e.message}). Is uvicorn running?`);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const generate = () => run.generate({ mode, caseText: showCase ? caseText : null });
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([plan.markdown], { type: 'text/markdown' }));
@@ -81,6 +52,7 @@ export function ClinicPlan({ narrow, onMenu, onChat }) {
           <p className="truncate text-[13px] leading-[18px] text-slate">Staff view · the clinic's digital transformation through DentAi</p>
         </div>
         <Button icon={MessageCircle} onClick={onChat} className="!min-h-9 max-sm:hidden">Back to chat</Button>
+        <IconButton icon={PanelRight} label={inspecting ? 'Hide Behind the scenes' : 'Show Behind the scenes'} aria-expanded={inspecting} onClick={onToggleInspector} />
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -94,6 +66,7 @@ export function ClinicPlan({ narrow, onMenu, onChat }) {
             </p>
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" icon={busy ? LoaderCircle : Play} disabled={busy} onClick={generate}>{busy ? 'Building the plan…' : plan ? 'Build again' : 'Build the plan'}</Button>
+              {busy && <Button icon={Square} onClick={run.stop}>Stop</Button>}
               <Button icon={BookOpen} onClick={openCase} aria-expanded={showCase}>{showCase ? 'Hide the case' : 'Edit the business case'}</Button>
               {plan && <Button icon={Download} onClick={download}>Download Markdown</Button>}
             </div>
@@ -103,32 +76,41 @@ export function ClinicPlan({ narrow, onMenu, onChat }) {
             )}
           </section>
 
-          {(busy || Object.keys(steps).length > 0) && <Progress steps={steps} />}
-          {error && <p role="alert" className="flex items-center gap-2 rounded-xl bg-red-tint px-4 py-3 text-red"><AlertTriangle size={17} aria-hidden="true" />{error}</p>}
-          {plan && <PlanView plan={plan} />}
+          {trace.status !== 'idle' && <Progress trace={trace} onOpen={inspecting ? null : onToggleInspector} />}
+          {error && <p role="alert" className="flex items-center gap-2 rounded-xl bg-red-tint px-4 py-3 text-red"><AlertTriangle size={17} aria-hidden="true" className="shrink-0" />{error}</p>}
+          {plan && <PlanView plan={plan} trace={trace} />}
         </div>
       </div>
     </>
   );
 }
 
-function Progress({ steps }) {
+const STEP_ICON = { done: Check, running: LoaderCircle, failed: AlertTriangle, interrupted: Square };
+const STEP_LOOK = { done: 'border-teal/40 bg-teal-tint', failed: 'border-red/40 bg-red-tint', skipped: 'border-amber/40 bg-amber-tint',
+  interrupted: 'border-amber/40 bg-amber-tint', not_reached: 'border-line bg-sand' };
+const STEP_WORD = { failed: 'failed', skipped: 'skipped', interrupted: 'interrupted', not_reached: 'not reached' };
+
+function Progress({ trace, onOpen }) {
   return (
-    <section aria-label="Steps" className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
-      {STEPS.map(([id, name, what]) => {
-        const s = steps[id];
-        const done = s?.status === 'done';
-        const Icon = done ? Check : s ? LoaderCircle : CircleDashed;
-        const model = s?.calls?.at(-1);
-        return (
-          <div key={id} className={`flex flex-col gap-1 rounded-xl border p-3 ${done ? 'border-teal/40 bg-teal-tint' : 'border-line bg-white'}`}>
-            <span className="flex items-center gap-1.5 font-semibold"><Icon size={15} aria-hidden="true" className={s && !done ? 'animate-spin' : ''} />{name}</span>
-            <span className="text-xs leading-4 text-slate">{what}</span>
-            {done && <span className="num text-[11px] text-quiet">{(s.elapsed_ms / 1000).toFixed(1)} s{model ? ` · ${model.cached ? 'cache' : model.model}` : ' · code'}</span>}
-            {done && s.notes?.length > 0 && <span className="text-[11px] leading-4 text-amber">{s.notes.length} repaired</span>}
-          </div>
-        );
-      })}
+    <section aria-label="Steps" className="flex flex-col gap-2">
+      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {STEPS.map(([id, name, what]) => {
+          const s = trace.stages[id];
+          const Icon = STEP_ICON[s.status] || CircleDashed;
+          const answered = s.models?.filter((m) => m.tier !== 'mock').map((m) => m.model) ?? [];
+          const mocked = s.models?.some((m) => m.tier === 'mock');
+          return (
+            <div key={id} className={`flex flex-col gap-1 rounded-xl border p-3 ${STEP_LOOK[s.status] || 'border-line bg-white'}`}>
+              <span className="flex items-center gap-1.5 font-semibold"><Icon size={15} aria-hidden="true" className={s.status === 'running' ? 'animate-spin' : ''} />{name}</span>
+              <span className="text-xs leading-4 text-slate">{what}</span>
+              {s.elapsedMs != null && <span className="num text-[11px] text-quiet">{(s.elapsedMs / 1000).toFixed(1)} s · {s.engine === 'python' ? 'code' : answered.length ? answered.join(', ') : mocked ? 'no model (reference data)' : 'no model'}</span>}
+              {STEP_WORD[s.status] && <span className="text-[11px] leading-4 font-semibold text-red">{STEP_WORD[s.status]}</span>}
+              {s.warnings?.length > 0 && <span className="text-[11px] leading-4 text-amber">{s.warnings.length} repaired or replaced</span>}
+            </div>
+          );
+        })}
+      </div>
+      {onOpen && <button type="button" onClick={onOpen} className="self-start text-[13px] font-medium text-teal hover:underline">See what happened in Behind the scenes</button>}
     </section>
   );
 }
@@ -166,11 +148,29 @@ function Gap({ today, target }) {
   );
 }
 
-function PlanView({ plan }) {
+function PlanView({ plan, trace }) {
   const b = plan.budget;
   const failed = plan.checks.filter((c) => !c.ok);
+  const replaced = plan.notes.filter((n) => /reference|by rule/i.test(n));
+  const plannerFailed = trace.stages.planner?.warnings?.some((w) => w.kind === 'reference_fallback');
   return (
     <>
+      {plan.mock && (
+        <p role="status" className="flex items-start gap-2 rounded-xl bg-amber-tint px-4 py-3 text-amber">
+          <AlertTriangle size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
+          <span><b>Mock mode: no model was called.</b> This plan is the team's offline reference plan, not an analysis of the business case. {trace.mockReason}</span>
+        </p>
+      )}
+      {!plan.mock && replaced.length > 0 && (
+        <div role="status" className="flex items-start gap-2 rounded-xl bg-amber-tint px-4 py-3 text-amber">
+          <AlertTriangle size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
+          <div>
+            <p><b>Parts of this plan come from DentAi's reference plan, not from the business case.</b>
+              {plannerFailed ? ' The Planner could not read the case, so the organisation and goals below are the reference clinic’s.' : ''}</p>
+            <ul className="mt-1 list-disc pl-5 text-[13px]">{replaced.map((n) => <li key={n}>{n}</li>)}</ul>
+          </div>
+        </div>
+      )}
       <section className="grid gap-3 sm:grid-cols-4">
         {[['One-off budget', eur(b.investment)], ['Running cost per year', eur(b.running_per_year)], ['Total over 3 years', eur(b.three_year_total)],
           ['Checks passed', `${plan.checks.length - failed.length} / ${plan.checks.length}`]].map(([k, v]) => (
@@ -225,7 +225,7 @@ function PlanView({ plan }) {
         <Table head={['KPI', 'Baseline', 'Year 1', 'Year 3', 'Measured from']} rows={plan.kpis.map((k) => [<b key="n">{k.name}</b>, k.baseline, k.year1, k.year3, k.source])} />
       </Card>
 
-      <Card title="Checks" source="code, like the Evaluator">
+      <Card title="Checks and critique" source="code checks, then the Critic agent">
         <ul className="flex flex-col gap-1.5">
           {plan.checks.map((c) => (
             <li key={c.name} className="flex items-start gap-2 text-[13px]">
@@ -235,6 +235,7 @@ function PlanView({ plan }) {
           ))}
         </ul>
         {plan.notes.length > 0 && <p className="text-[13px] text-amber">Repaired: {plan.notes.join('; ')}</p>}
+        <Critique critique={plan.critique} />
       </Card>
 
       <Card title="Sources" source={`${plan.mode === 'free' ? 'Free mode' : 'Gemini'}${plan.mock ? ' (offline rules)' : ''} · ${(plan.elapsed_ms / 1000).toFixed(1)} s · $${plan.cost_usd.toFixed(4)}`}>
@@ -243,6 +244,33 @@ function PlanView({ plan }) {
         </ul>
       </Card>
     </>
+  );
+}
+
+const CRITIQUE_TYPE = { inconsistency: 'Inconsistency', omission: 'Omission', weak_point: 'Weak point', under_treated_risk: 'Under-treated risk' };
+const SEVERITY_LOOK = { high: 'bg-red-tint text-red', medium: 'bg-amber-tint text-amber', low: 'bg-mist text-slate' };
+
+/* The Critic agent's review: advisory only, the plan above is not changed by it. */
+export function Critique({ critique, compact = false }) {
+  if (!critique) return null;
+  if (critique.status !== 'done') {
+    return <p className="text-[13px] text-quiet">Critic: no review of this plan ({critique.reason}).</p>;
+  }
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <p className="text-[13px]"><b>Critic</b> <span className="text-quiet">· {critique.model} · advisory, the plan is unchanged</span></p>
+      {critique.overall && <p className="text-[13px] leading-[19px] text-slate">{critique.overall}</p>}
+      {critique.findings.length === 0 && <p className="text-[13px] text-slate">No findings.</p>}
+      <ul className="flex flex-col gap-1.5">
+        {critique.findings.map((f, i) => (
+          <li key={i} className="flex items-start gap-2 text-[13px] leading-[19px]">
+            <span className={`mt-px shrink-0 rounded px-1.5 text-[11px] font-semibold uppercase ${SEVERITY_LOOK[f.severity]}`}>{f.severity}</span>
+            <span><b>{CRITIQUE_TYPE[f.type] || f.type}</b> <span className="text-quiet">({f.section})</span> · {f.finding}
+              {f.suggestion && !compact && <span className="text-slate"> <i>Suggestion:</i> {f.suggestion}</span>}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

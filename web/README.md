@@ -42,6 +42,8 @@ Components import `../mock/clinic.js`, `../mock/planner.js` and `../mock/store.j
 - `src/live/planner.js`: model names (filled from `/api/health`), demo scenarios (the same messages as the Streamlit sidebar), and the estimate used for the mode a message did not run in.
 - `src/live/text.js`: interface text that described the simulation.
 
+The **Clinic plan** page has its own **Behind the scenes** panel (`src/components/plan/PlanInspector.jsx`): the execution trace of the six stages, the model that actually answered each one, the retrieved and rejected passages, and measured timings, tokens and cost. It is built live from the events `POST /api/clinic-plan` streams (`src/live/planRun.js` reads them, `src/live/planTrace.js` turns them into panel state). The event format is in `docs/clinic_plan_trace.md`.
+
 Limits: replies aren't streamed yet (the text is revealed once the full reply arrives), the router doesn't report a confidence, and "Python" time on the timeline is server time not spent in model calls.
 
 ## Simulated backend (`npm run dev:mock`)

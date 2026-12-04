@@ -42,6 +42,11 @@ def put(model: str, prompt: str, value: str, scope: str = "") -> None:
             _next_cleanup = now + 3600
 
 
+def delete(model: str, prompt: str, scope: str = "") -> None:
+    with _lock, closing(_conn()) as c, c:
+        c.execute("DELETE FROM responses WHERE key=?", (_key(model, prompt, scope),))
+
+
 def clear() -> None:
     with _lock, closing(_conn()) as c, c:
         c.execute("DELETE FROM responses")
