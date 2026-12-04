@@ -8,9 +8,9 @@ DentAi is a multi-agent, multi-LLM RAG system for a dental clinic, in two parts:
    digitization piano, the **7 action fields** and the **strategic purpose / operational pillars / value / pitfalls**
    canvas, and generates a **digital transformation roadmap**: objectives, projects, quarters, milestones, budget
    and KPIs. Its agents: **Planner → Canvas Analysis → Strategist → Roadmap Generator**, with an
-   **Evaluator** (code checks). See [Clinic plan](#clinic-plan-staff-view-the-transformation-frameworks-applied-to-dentai).
+   **Evaluator** (code checks) and a **Critic** (strong model, advisory review). See [Clinic plan](#clinic-plan-staff-view-the-transformation-frameworks-applied-to-dentai).
 2. **The AI receptionist that the roadmap is about.** It answers patients from the clinic's own documents, books
-   real slots, recognises dental emergencies and hands them to a human, and writes a summary for staff.
+   real slots, recognises dental emergencies and tells the patient who to call, and writes a summary for staff.
 
 Both are built as small agents with explicit routing between a cheap and a strong LLM (plus a free local model), and
 every claim below is measured by the tests and the evaluation in `eval/`.
@@ -23,8 +23,9 @@ every claim below is measured by the tests and the evaluation in `eval/`.
 | Strategist | `strategist` | strong | digital vision, projects (one action field each), KPIs |
 | Roadmap Generator | `roadmap_generator` | cheap, strong retry | Peter (2024) roadmap: quarters, milestones, budget |
 | Evaluator | `check` (code) | none | 7 fields covered, measurable KPIs, dates, budget, privacy first, citations |
+| Critic | `critique` | strong | advisory review: inconsistencies, omissions, weak points, overlooked risks (never edits the plan) |
 
-ECE MSc AI (M2), *Multi-LLM Architectures & Eco-Responsible AI*. Runs entirely on free tiers.
+ECE MSc AI (M2), *Multi-LLM Architectures & Eco-Responsible AI*. Runs on the Gemini free tier, or fully offline with a local model.
 
 ## Architecture
 
