@@ -43,29 +43,7 @@ TASK_TIER = {
     "canvas": "strong",    # Canvas Analysis: judging gaps against the frameworks needs reasoning
     "strategy": "strong",  # Strategist: choosing the projects is the key decision
     "roadmap": "cheap",    # Roadmap Generator: lays the chosen projects into the template (escalated if it fails)
-    "critique": "strong",  # Critic: judging a whole plan for gaps and contradictions needs the best reasoning
 }
-
-
-PROVIDER = {"local": "Ollama", "cheap": "Google Gemini", "strong": "Google Gemini", "mock": "Mock (offline rules)"}
-
-
-def error_kind(err: Exception) -> str:
-    """A short, stable name for a provider failure, for the clinic plan trace."""
-    text = f"{type(err).__name__}: {err}".lower()
-    if isinstance(err, providers.GeminiBlocked):
-        return "blocked"
-    if isinstance(err, providers.OllamaBusy):
-        return "busy"
-    if isinstance(err, TimeoutError) or "timeout" in text or "timed out" in text:
-        return "timeout"
-    if "not found" in text and ("model" in text or "404" in text):
-        return "model_not_installed"
-    if "connection" in text or "refused" in text or "max retries" in text:
-        return "unavailable"
-    if "perday" in text or "resource_exhausted" in text or "429" in text:
-        return "quota"
-    return "error"
 
 
 @dataclass
@@ -90,10 +68,6 @@ class LLMRouter:
     request_id: str = ""                                                     # one per message (set by the orchestrator)
     # on_event("status", text) / on_event("text", reply so far): set by the orchestrator for the current message
     on_event: Callable[[str, str], None] | None = field(default=None, repr=False)
-    # on_call(event): one dict per provider attempt (start, end, or skipped because the provider is unavailable).
-    # Set by the clinic plan pipeline for its "Behind the scenes" trace; the receptionist leaves it empty.
-    on_call: Callable[[dict], None] | None = field(default=None, repr=False)
-    _calls_made: int = field(default=0, repr=False)
 
     @property
     def scope(self) -> str:
@@ -105,11 +79,6 @@ class LLMRouter:
     def emit(self, kind: str, value: str) -> None:
         if self.on_event:
             self.on_event(kind, value)
-
-    def trace(self, kind: str, **fields) -> None:
-        """Reports one provider attempt to on_call. Only facts known at this point: nothing is estimated here."""
-        if self.on_call:
-            self.on_call({"type": kind, **fields})
 
     def choose(self, task: str, escalate: bool = False) -> tuple[str, str, str]:
         """Return (tier, model_name, reason)."""
@@ -148,23 +117,11 @@ class LLMRouter:
         tier, model, reason = self.choose(task, escalate)
         use_cache = use_cache and self.cache_enabled
         full_prompt = f"{system}\n---\n{prompt}"
-        self._calls_made += 1
-        call_id = f"{task}-{self._calls_made}"
-        base = {"call_id": call_id, "agent": agent, "task": task, "planned_tier": tier, "planned_model": model,
-                "route_reason": reason, "escalated": escalate, "json_mode": json_mode}
 
         if use_cache and tier != "mock":
             hit = cache.get(model, full_prompt, self.scope)
             if hit is not None and guardrails.can_be_saved(hit):
-                self.trace("llm_start", **base, attempt=1, tier=tier, model=model, provider=PROVIDER[tier],
-                            fallback=False, cache="hit")
-                res = self._record(agent, task, model, tier, full_prompt, hit, True, 0.0, reason + " (cache hit)")
-                rec = self.session_log[-1]
-                self.trace("llm_end", **base, attempt=1, tier=tier, model=model, provider=PROVIDER[tier],
-                            fallback=False, cache="hit", outcome="cache_hit", latency_s=0.0,
-                            input_tokens=rec.input_tokens, output_tokens=rec.output_tokens, tokens_measured=False,
-                            cost_usd=0.0, output_chars=len(hit))
-                return res
+                return self._record(agent, task, model, tier, full_prompt, hit, True, 0.0, reason + " (cache hit)")
 
         # Fallback chain: chosen tier -> the other Gemini model -> local Ollama -> offline rules
         order = [tier] + [t for t in ("strong", "cheap", "local", "mock") if t != tier]
@@ -173,42 +130,16 @@ class LLMRouter:
         if self.local_only:
             order = ["local", "mock"]  # a failing or missing Ollama falls back to offline rules, never to Gemini
         last_err = None
-        skip_note = ""      # why a provider was not even tried (no request sent), for the fallback note
-        attempt = 0
-        cache_state = ("miss" if use_cache and tier != "mock" else "off")
         for t in order:
             t0, stats = time.time(), {}
-            attempt += 1
-            fallback = t != tier
-            if t == "local":
-                model = config.FREE_MODEL if self.local_only else config.LOCAL_MODEL
-                why_not = ("local model not allowed for this task" if not allow_local
-                           else f"{model or 'local model'} marked unavailable after a recent failure (cool-down)" if _is_down(model)
-                           else None if providers.ollama_available(model)
-                           # the precise reason costs one more request to Ollama: only when a trace is listening
-                           else providers.ollama_problem(model) if self.on_call else "local model unavailable")
-                if why_not:
-                    skip_note = skip_note or why_not
-                    self.trace("llm_unavailable", **base, attempt=attempt, tier="local", model=model or None,
-                                provider=PROVIDER["local"], fallback=fallback, reason=why_not)
-                    continue
-            elif t in ("cheap", "strong"):
-                model = config.STRONG_MODEL if t == "strong" else config.CHEAP_MODEL
-                if _is_down(model):
-                    why_not = f"{model} marked unavailable after a recent failure (cool-down)"
-                    skip_note = skip_note or why_not
-                    self.trace("llm_unavailable", **base, attempt=attempt, tier=t, model=model,
-                                provider=PROVIDER[t], fallback=fallback, reason=why_not)
-                    continue
-            else:
-                model = "mock"
-            self.trace("llm_start", **base, attempt=attempt, tier=t, model=model, provider=PROVIDER[t],
-                        fallback=fallback, cache=cache_state if t != "mock" else "off",
-                        fallback_from=(str(last_err)[:200] if last_err else skip_note) if fallback else None)
             try:
                 if t == "mock":
                     text, tin, tout = mock(), 0, 0
+                    model = "mock"
                 elif t == "local":
+                    model = config.FREE_MODEL if self.local_only else config.LOCAL_MODEL
+                    if not allow_local or _is_down(model) or not providers.ollama_available(model):
+                        continue
                     text, tin, tout = providers.call_ollama(
                         model, prompt, system, json_mode, temperature, max_tokens=config.MAX_TOKENS.get(task),
                         total_timeout=config.OLLAMA_TOTAL_TIMEOUT_TASK.get(task),
@@ -216,44 +147,26 @@ class LLMRouter:
                         on_wait=lambda: self.emit("status", "busy"))
                     stats = providers.last_ollama_stats()
                 else:
-                    with providers.gemini_deadline(config.GEMINI_TIMEOUT_TASK.get(task)):
-                        text, tin, tout = providers.call_gemini(model, prompt, system, json_mode, temperature)
+                    model = config.STRONG_MODEL if t == "strong" else config.CHEAP_MODEL
+                    if _is_down(model):
+                        continue
+                    text, tin, tout = providers.call_gemini(model, prompt, system, json_mode, temperature)
             except (providers.GeminiBlocked, providers.OllamaBusy) as e:   # the model itself is fine: do not skip it later
                 last_err = e
                 print(f"[DentAi] {type(e).__name__}: {e}")
-                self.trace("llm_end", **base, attempt=attempt, tier=t, model=model, provider=PROVIDER[t],
-                            fallback=fallback, outcome="error", error_kind=error_kind(e),
-                            error=guardrails.mask_pii(f"{type(e).__name__}: {str(e)[:300]}"), latency_s=round(time.time() - t0, 3))
                 continue
             except Exception as e:  # noqa: BLE001 - we want the fallback for any provider error
                 last_err = e
                 _mark_down(model, e, t)
                 self.last_error = guardrails.mask_pii(f"{model}: {type(e).__name__}: {str(e)[:300]}")
                 print(f"[DentAi] {self.last_error}")  # visible in the terminal running streamlit
-                self.trace("llm_end", **base, attempt=attempt, tier=t, model=model, provider=PROVIDER[t],
-                            fallback=fallback, outcome="error", error_kind=error_kind(e),
-                            error=self.last_error, latency_s=round(time.time() - t0, 3))
                 continue
             if use_cache and t != "mock" and guardrails.can_be_saved(text):
                 cache.put(model, full_prompt, text, self.scope)
-            cause = str(last_err)[:120] if last_err else skip_note
-            note = reason if t == tier else f"{reason} -> fell back to {t} ({cause})"
-            measured = bool(tin) and t != "mock"        # the provider reported token counts (else chars / 4)
+            note = reason if t == tier else f"{reason} -> fell back to {t} ({str(last_err)[:120]})"
             rec = self._record(agent, task, model, t, full_prompt, text, False, time.time() - t0, note, tin, tout, stats)
-            last = self.session_log[-1]
-            self.trace("llm_end", **base, attempt=attempt, tier=t, model=model, provider=PROVIDER[t],
-                        fallback=fallback, cache=cache_state if t != "mock" else "off",
-                        outcome="mock" if t == "mock" else "ok", latency_s=last.latency_s,
-                        input_tokens=last.input_tokens, output_tokens=last.output_tokens, tokens_measured=measured,
-                        cost_usd=last.cost_usd, output_chars=len(text or ""), note=note,
-                        timings={k: getattr(last, k) for k in ("queue_s", "first_token_s", "load_s", "read_s", "write_s")}
-                        if t == "local" else None)
             return rec
         raise RuntimeError(f"All providers failed: {last_err}")
-
-    def forget(self, model: str, prompt: str, system: str = "") -> None:
-        """Drop a cached answer the caller rejected (e.g. not JSON), so the next try asks the model again."""
-        cache.delete(model, f"{system}\n---\n{prompt}", self.scope)
 
     def log_cache_hit(self, agent: str, task: str, reason: str) -> None:
         rec = costs.CallRecord(agent, task, "cache", "cache", 0, 0, 0.0, True, 0.0, reason, **self._ids())

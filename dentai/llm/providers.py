@@ -11,20 +11,8 @@ import requests
 
 from dentai import config
 
-_gemini_client = None                          # the client with the default deadline (GEMINI_TIMEOUT)
-_gemini_clients: dict[int, object] = {}       # clients with a longer deadline (clinic plan steps), by seconds
+_gemini_client = None
 _gemini_blocked: ContextVar[bool] = ContextVar("gemini_blocked", default=False)
-_gemini_deadline: ContextVar[int | None] = ContextVar("gemini_deadline", default=None)
-
-
-@contextmanager
-def gemini_deadline(seconds: int | None):
-    """Longer Gemini deadline for the calls inside this block (clinic plan steps). None keeps GEMINI_TIMEOUT."""
-    token = _gemini_deadline.set(seconds)
-    try:
-        yield
-    finally:
-        _gemini_deadline.reset(token)
 
 
 class GeminiBlocked(RuntimeError):
@@ -53,17 +41,9 @@ def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = Fal
     from google import genai
     from google.genai import types
 
-    timeout = _gemini_deadline.get()
-    if not timeout or timeout == config.GEMINI_TIMEOUT:
-        if _gemini_client is None:
-            _gemini_client = genai.Client(api_key=config.GOOGLE_API_KEY,
-                                          http_options=types.HttpOptions(timeout=config.GEMINI_TIMEOUT * 1000))
-        client = _gemini_client
-    else:
-        if timeout not in _gemini_clients:
-            _gemini_clients[timeout] = genai.Client(api_key=config.GOOGLE_API_KEY,
-                                                    http_options=types.HttpOptions(timeout=timeout * 1000))
-        client = _gemini_clients[timeout]
+    if _gemini_client is None:
+        _gemini_client = genai.Client(api_key=config.GOOGLE_API_KEY,
+                                      http_options=types.HttpOptions(timeout=config.GEMINI_TIMEOUT * 1000))
     cfg = types.GenerateContentConfig(
         system_instruction=system or None,
         temperature=temperature,
@@ -71,7 +51,7 @@ def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = Fal
     )
     for attempt in range(3):  # two short retries for busy / rate-limited calls, then the router's next model answers
         try:
-            resp = client.models.generate_content(model=model, contents=prompt, config=cfg)
+            resp = _gemini_client.models.generate_content(model=model, contents=prompt, config=cfg)
             break
         except Exception as e:  # noqa: BLE001
             code = getattr(e, "code", None)
@@ -223,25 +203,3 @@ def ollama_available(model: str = "") -> bool:
         ok = False
     _ollama_checked[model] = (time.time(), ok)
     return ok
-
-
-def ollama_problem(model: str = "") -> str:
-    """Why the local model cannot be used, in words for the clinic plan trace. Asks Ollama once (3 s timeout);
-    only called after ollama_available() said no."""
-    model = model or config.LOCAL_MODEL
-    if not model:
-        return "no local model configured (set FREE_MODEL or LOCAL_MODEL in .env)"
-    try:
-        r = requests.get(f"{config.OLLAMA_URL}/api/tags", timeout=3)
-    except requests.RequestException as e:
-        return f"Ollama is not reachable at {config.OLLAMA_URL} ({type(e).__name__})"
-    if not r.ok:
-        return f"Ollama at {config.OLLAMA_URL} answered HTTP {r.status_code}"
-    try:
-        names = sorted(m["name"] for m in r.json().get("models", []))
-    except (ValueError, KeyError, TypeError):
-        return f"Ollama at {config.OLLAMA_URL} sent an unreadable model list"
-    if model in names or f"{model}:latest" in names:
-        return f"{model} was reported unavailable a moment ago (rechecked after 5 s)"
-    shown = ", ".join(names[:6]) + (" …" if len(names) > 6 else "") if names else "none"
-    return f"model '{model}' is not installed in Ollama (installed: {shown}); run: ollama pull {model}"

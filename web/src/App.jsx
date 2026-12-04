@@ -4,7 +4,6 @@ import { ClinicPlan } from './components/ClinicPlan.jsx';
 import { Conversation, Header } from './components/Conversation.jsx';
 import { DialDialog, PrivacyDialog, ResetDialog, SummaryDialog } from './components/Dialogs.jsx';
 import { Inspector } from './components/inspector/Inspector.jsx';
-import { PlanInspector } from './components/plan/PlanInspector.jsx';
 import { Rail, Sidebar } from './components/Sidebar.jsx';
 import { DentAiProvider, useDentAi } from './lib/useDentAi.jsx';
 import { useWidth } from './lib/useWidth.js';
@@ -19,10 +18,9 @@ function Shell() {
   const width = useWidth();
   const narrow = width < 900;
   const overlay = width < 1200;
-  const [docked, setDocked] = useState({ side: true, inspector: true, plan: true });
+  const [docked, setDocked] = useState({ side: true, inspector: true });
   const [drawer, setDrawer] = useState(null);
   const [tab, setTab] = useState(0);
-  const [planTab, setPlanTab] = useState(0);   // Clinic plan's own Behind the scenes tab, kept while it is closed
   const [agent, setAgent] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [view, setView] = useState('chat');   // 'chat' | 'plan' (Clinic plan, staff view)
@@ -31,7 +29,6 @@ function Shell() {
   useEffect(() => { setAgent(null); }, [conv.id]);
 
   const inspecting = overlay ? drawer === 'inspector' : docked.inspector;
-  const planInspecting = overlay ? drawer === 'plan' : docked.plan;
   const toggle = (panel, floating) => {
     if (floating) setDrawer(drawer === panel ? null : panel);
     else setDocked({ ...docked, [panel]: !docked[panel] });
@@ -48,7 +45,6 @@ function Shell() {
   const inspector = (
     <Inspector tab={tab} onTab={setTab} agent={agent} onAgent={setAgent} overlay={overlay} onClose={() => toggle('inspector', overlay)} />
   );
-  const planInspector = <PlanInspector tab={planTab} onTab={setPlanTab} overlay={overlay} onClose={() => toggle('plan', overlay)} />;
 
   return (
     <div className="relative flex h-dvh min-h-[480px] overflow-hidden">
@@ -58,8 +54,7 @@ function Shell() {
 
       {view === 'plan' ? (
         <main className="flex min-w-0 flex-1 flex-col">
-          <ClinicPlan narrow={narrow} onMenu={() => toggle('side', true)} onChat={() => setView('chat')}
-            inspecting={planInspecting} onToggleInspector={() => toggle('plan', overlay)} />
+          <ClinicPlan narrow={narrow} onMenu={() => toggle('side', true)} onChat={() => setView('chat')} />
         </main>
       ) : (
       <main className="flex min-w-0 flex-1 flex-col">
@@ -75,17 +70,11 @@ function Shell() {
             <div className="h-full w-[400px] border-l border-line">{inspector}</div>
           </motion.aside>
         )}
-        {view === 'plan' && !overlay && docked.plan && (
-          <motion.aside key="plan-docked" aria-label="Behind the scenes, clinic plan" initial={{ width: 0 }} animate={{ width: 420 }} exit={{ width: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }} className="shrink-0 overflow-hidden">
-            <div className="h-full w-[420px] border-l border-line">{planInspector}</div>
-          </motion.aside>
-        )}
       </AnimatePresence>
 
       <AnimatePresence>
         {narrow && drawer === 'side' && <Drawer key="side" side="left" label={t.navigation} closeLabel={t.close} onClose={() => setDrawer(null)}>{sidebar}</Drawer>}
         {view === 'chat' && overlay && drawer === 'inspector' && <Drawer key="inspector" side="right" label={t.inspector} closeLabel={t.close} onClose={() => setDrawer(null)}>{inspector}</Drawer>}
-        {view === 'plan' && overlay && drawer === 'plan' && <Drawer key="plan" side="right" label="Behind the scenes, clinic plan" closeLabel={t.close} onClose={() => setDrawer(null)}>{planInspector}</Drawer>}
       </AnimatePresence>
 
       {state.summary && <SummaryDialog />}
