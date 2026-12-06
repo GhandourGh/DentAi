@@ -1,14 +1,12 @@
-/* Real-backend store: same methods and state shape as src/mock/store.js, but every message goes to the
-   DentAi FastAPI backend (api/main.py) through the /api proxy in vite.config.js. The components are the
-   ones from the design; only the data behind them is real. */
+/* Conversation store: every message goes to the DentAi API (api/main.py), through the /api proxy in
+   vite.config.js in development. Each reply becomes a "run" that the chat renders and, when the server has
+   developer tools on, the inspector draws. */
 import { UI, fill, setCurrency } from '../lib/i18n.js';
 import { AGENTS, CLINIC, KB, L } from './clinic.js';
-import { MODELS, SCENARIOS, profile, usesLlm } from './planner.js';
-import { applyLiveText } from './text.js';
+import { MODELS, usesLlm } from './models.js';
 
 const API = import.meta.env?.VITE_DENTAI_API || '/api';
 
-applyLiveText(UI);
 setCurrency('USD');
 
 /* Which inspector agent a backend call or reply belongs to. */
@@ -98,8 +96,7 @@ function buildPlan(text, data, mode) {
   const exactFact = trace.some((x) => x.startsWith('Exact fact'));
   const routerLine = trace.find((x) => x.startsWith('Router -> '));
   const intentKey = data.intent || 'other';
-  const triageLine = trace.find((x) => x.startsWith('Triage level:'));
-  const level = triageLine ? (triageLine.match(/Triage level: ([\w-]+)/) || [])[1] : null;
+  const level = data.triage_level ?? null;
 
   const io = (id) => {
     if (id === 'router') return { input: { message: text, language: (trace[0] || '').replace('Language: ', '') }, output: { intent: intentKey, decided_by: routerLine ? routerLine.replace(/^.*\(by /, '').replace(/\)$/, '') : trace.at(-1) } };
@@ -163,8 +160,10 @@ function createStore(options) {
     try {
       const h = await api('/health');
       state.health = h;
-      if (h.free_model) MODELS.local.name = MODELS.local.tag = h.free_model;
-      MODELS.cloud.name = h.mock ? 'Offline rules (no API key)' : `${h.cheap_model} / ${h.strong_model}`;
+      state.mode = h.mode === 'cloud' ? 'cloud' : 'local';
+      state.devTools = !!h.dev_tools;
+      if (h.local_model) MODELS.local.name = MODELS.local.tag = h.local_model;
+      if (h.cheap_model) MODELS.cloud.name = h.mock ? 'Offline rules (no API key)' : `${h.cheap_model} / ${h.strong_model}`;
       target.local = h.local_ready ? 'connected' : 'offline';
       target.cloud = h.mock ? 'offline' : 'connected';
       state.apiDown = false;
@@ -206,11 +205,11 @@ function createStore(options) {
     const ticker = setInterval(() => { if (stage < STAGES.length - 1) { message.stage = STAGES[++stage]; notify(); } }, 1600);
     let data;
     try {
-      data = await api('/chat', { method: 'POST', body: JSON.stringify({ message: text, session_id: c.sessionId, mode }), signal: token.controller.signal });
+      data = await api('/chat', { method: 'POST', body: JSON.stringify({ message: text, session_id: c.sessionId }), signal: token.controller.signal });
     } catch (e) {
       clearInterval(ticker);
       if (token.stopped) return halt(token, run, message, 'stopped');
-      run.error = label(`Couldn’t reach the DentAi API (${e.message}). Start it with: uvicorn api.main:app --reload`);
+      run.error = label(`Couldn’t reach DentAi (${e.message}).`);
       message.retry = { type: 'text', text };
       state.apiDown = true;
       checkHealth();
@@ -261,10 +260,10 @@ function createStore(options) {
     if (active === token) { active = null; state.busy = null; }
   }
 
-  function init(lang, mode) {
+  function init(lang) {
     state = {
-      lang, mode, connection: { local: 'connecting', cloud: 'connecting' }, conversations: [], activeId: null,
-      bookings: {}, cacheKeys: new Set(), busy: null, summary: null, live: true, health: null, apiDown: false,
+      lang, mode: 'local', devTools: false, connection: { local: 'connecting', cloud: 'connecting' }, conversations: [],
+      activeId: null, busy: null, summary: null, live: true, health: null, apiDown: false,
     };
     const fresh = newConversation();
     state.conversations.push(fresh);
@@ -331,13 +330,6 @@ function createStore(options) {
     notify();
   }
 
-  function runScenario(sid) {
-    const scenario = SCENARIOS.find((s) => s.id === sid);
-    if (!scenario || state.busy) return;
-    startNew();
-    send(scenario.text);
-  }
-
   async function requestSummary() {
     const c = conv();
     if (state.busy) return;
@@ -347,7 +339,7 @@ function createStore(options) {
     state.busy = c.id;
     notify();
     try {
-      const data = await api(`/summary/${c.sessionId}?mode=${state.mode}`);
+      const data = await api(`/summary/${c.sessionId}`);
       const fake = buildPlan('(staff summary request)', { agent: 'Summary', intent: 'summary', reply: data.summary, trace: ['Staff asked for a summary'], calls: data.calls, elapsed_ms: data.elapsed_ms }, state.mode);
       fake.title = TITLE.summary;
       fake.kind = 'staff';
@@ -364,34 +356,17 @@ function createStore(options) {
   }
 
   function closeSummary() { state.summary = null; notify(); }
-  function setMode(mode) { state.mode = mode; notify(); }
   function setLang(lang) { state.lang = lang; notify(); }
-  function disconnect() { checkHealth(); }
   function reconnect() { checkHealth(); }
   function selectRun(runId) { conv().selectedRunId = runId; notify(); }
 
-  function reset() {
-    stop();
-    state.conversations.forEach(forget);
-    active = null;
-    init(state.lang, 'local');
-    notify();
-  }
-
   /* --------------------------------------------------------- selectors */
-  function runTotals(r, mode) {
-    const p = !mode || mode === r.mode ? r.prof : profile(r.plan, mode);
-    return { ...p, steps: p.steps };
-  }
+  const runTotals = (r) => r.prof;
 
-  function sessionTotals(c, mode) {
-    return c.runs.reduce((a, r) => {
-      const t = runTotals(r, mode);
-      return { cost: a.cost + t.cost, calls: a.calls + t.calls, tin: a.tin + t.tin, tout: a.tout + t.tout };
-    }, { cost: 0, calls: 0, tin: 0, tout: 0 });
+  function sessionTotals(c) {
+    return c.runs.reduce((a, r) => ({ cost: a.cost + r.prof.cost, calls: a.calls + r.prof.calls, tin: a.tin + r.prof.tin, tout: a.tout + r.prof.tout }),
+      { cost: 0, calls: 0, tin: 0, tout: 0 });
   }
-
-  const totalCost = () => state.conversations.reduce((a, c) => a + sessionTotals(c).cost, 0);
 
   function agentStates(r) {
     return AGENTS.map((agent) => {
@@ -407,7 +382,7 @@ function createStore(options) {
     });
   }
 
-  init(opts.lang || 'en', opts.mode || 'local');
+  init(opts.lang || 'en');
 
   return {
     live: true,
@@ -416,9 +391,9 @@ function createStore(options) {
     getVersion: () => version,
     getState: () => state,
     conversation: conv,
-    send, act, retry, stop, startNew, openConversation, deleteConversation, runScenario,
-    requestSummary, closeSummary, setMode, setLang, disconnect, reconnect, selectRun, reset,
-    runTotals, sessionTotals, totalCost, agentStates, usesLlm,
+    send, act, retry, stop, startNew, openConversation, deleteConversation,
+    requestSummary, closeSummary, setLang, reconnect, selectRun,
+    runTotals, sessionTotals, agentStates, usesLlm,
   };
 }
 

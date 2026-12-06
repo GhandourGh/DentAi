@@ -2,7 +2,7 @@ import { Suspense, lazy, useId, useRef } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { fill, tr } from '../../lib/i18n.js';
 import { useDentAi } from '../../lib/useDentAi.jsx';
-import { MODELS } from '../../mock/planner.js';
+import { MODELS } from '../../api/models.js';
 import { IconButton } from '../ui.jsx';
 import { RagTab } from './RagTab.jsx';
 import { TraceTab } from './TraceTab.jsx';
@@ -27,7 +27,7 @@ export function Inspector({ tab, onTab, agent, onAgent, overlay, onClose }) {
       <div className="flex min-h-16 shrink-0 items-center justify-between border-b border-line pr-2.5 pl-4">
         <div>
           <h2 className="text-base font-semibold tracking-[-0.01em]">{t.inspector}</h2>
-          <p className="text-xs text-quiet">{t.demoData} · {state.mode === 'local' ? t.localProcessing : t.cloudProcessing}</p>
+          <p className="text-xs text-quiet">{state.mode === 'local' ? t.localProcessing : t.cloudProcessing}</p>
         </div>
         <IconButton icon={X} label={t.closeInspector} autoFocus={overlay} onClick={onClose} />
       </div>

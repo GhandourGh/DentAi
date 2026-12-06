@@ -1,7 +1,5 @@
 """Booking keeps what the patient just said: 'book me one' after asking about a cleaning (real chat, 2 Dec 2026)."""
-import os
 
-os.environ["DENTAI_MOCK"] = "1"
 
 from dentai.orchestrator import Receptionist  # noqa: E402
 

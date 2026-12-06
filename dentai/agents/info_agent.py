@@ -105,12 +105,13 @@ def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: boo
         return {"reply": idk(state.lang), "sources": [], "context": "", "model": "-"}
     # Pin the basic clinic card (address, team, access, languages) to every answer's context: small models
     # invented an address ("14 Rue Oberkampf") when the retriever happened to return only the parking line.
-    if free:
+    card = clinic_card() if not prior else None
+    if free and card:
         # Always first, so the start of the prompt never changes and Ollama can reuse it. The card is the whole
         # document, so chunks of the same document would only repeat it.
-        hits = [CLINIC_CARD] + [h for h in hits if h["source"] != CLINIC_CARD["source"]]
-    elif not any(h["source"] == CLINIC_CARD["source"] for h in hits):
-        hits = hits + [CLINIC_CARD]
+        hits = [card] + [h for h in hits if h["source"] != card["source"]]
+    elif card and not any(h["source"] == card["source"] for h in hits):
+        hits = hits + [card]
     context = format_context(hits)
     recent = state.earlier(original, 2 if free else 3)
     prompt = (f"Clinic documents:\n{context}\n\n" + (f"Conversation:\n{recent}\n\n" if recent else "")
@@ -128,10 +129,20 @@ def answer(message: str, state: ConversationState, llm: LLMRouter, escalate: boo
 
 
 LANG_RULE = i18n.LANG_RULE
-CLINIC_CARD = {"source": "01_clinic_info.md", "title": "About us", "distance": 0.0, "bm25": 0.0,
-               "text": re.sub(r"<!--.*?-->", "", (config.CORPUS_DIR / "01_clinic_info.md").read_text(encoding="utf-8"),
-                              flags=re.S).strip()}
-LOCAL_PROMPT_START = f"Clinic documents:\n{format_context([CLINIC_CARD])}\n\n"   # same start as in answer(), Free mode
+
+
+def clinic_card() -> dict | None:
+    try:
+        text = facts.document_text(facts.INFO_DOC).strip()
+    except FileNotFoundError:
+        return None
+    return {"source": facts.INFO_DOC, "title": SOURCE_TITLES[facts.INFO_DOC], "distance": 0.0, "bm25": 0.0,
+            "text": text}
+
+
+def local_prompt_start() -> str:
+    card = clinic_card()
+    return "Clinic documents:\n" + (format_context([card]) + "\n\n" if card else "")
 
 
 def language(message: str) -> str:

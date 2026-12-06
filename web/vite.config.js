@@ -1,16 +1,14 @@
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-/* Default: the components talk to the real DentAi backend (src/live/), through /api -> FastAPI.
-   `--mode mock` keeps the original simulated backend (src/mock/), which needs no server. */
-const live = fileURLToPath(new URL('./src/live/', import.meta.url));
-const api = { '/api': { target: process.env.DENTAI_API || 'http://127.0.0.1:8000', changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, '') } };
+/* In development the web app calls /api, which Vite forwards to the FastAPI server (DENTAI_API, default port 8000).
+   Knowledge Base requests also carry X-Forwarded-For, so the API can check they come from this computer. */
+const upstream = { target: process.env.DENTAI_API || 'http://127.0.0.1:8000', changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, '') };
+const api = { '/api/knowledge': { ...upstream, xfwd: true }, '/api': upstream };
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: { alias: mode === 'mock' ? [] : [{ find: /^(?:\.\.\/)+mock\/(.*)$/, replacement: `${live}$1` }] },
   server: { proxy: api },
   preview: { proxy: api },
-}));
+});

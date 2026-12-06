@@ -158,7 +158,7 @@ class Receptionist:
         intent = r["intent"]
         s.intents.append(intent)
         trace.append(f"Router -> {intent} (by {r['by']})")
-        sources, choices, citations, checked, appointment = [], None, [], False, None
+        sources, choices, citations, checked, appointment, triage_level = [], None, [], False, None, None
 
         in_emergency = s.urgency in ("urgent", "life-threatening")
         small_talk = router_agent.SMALL_TALK.fullmatch(message.lower().strip(" !.?"))
@@ -180,6 +180,7 @@ class Receptionist:
                 elif human or complaint:
                     s.handoff = True
                     reply += " " + i18n.t("call_clinic", s.lang)
+            triage_level = res["level"]
             trace.append(f"Triage level: {res['level']}, human handoff: {s.handoff}")
         elif intent == "booking":
             self._status("booking")
@@ -199,7 +200,8 @@ class Receptionist:
             first_question = len(s.history) == 1
             use_cache = first_question and self.llm.cache_enabled and s.lang == "en"   # cache holds English answers
             scope = self.llm.scope
-            hit = semantic_cache.lookup(message, scope) if use_cache and not fact else None
+            source_version = semantic_cache.version() if use_cache and not fact else None
+            hit = semantic_cache.lookup(message, scope, source_version=source_version) if source_version else None
             if fact:
                 agent, reply, sources, citations = "Info", fact["reply"], fact["sources"], fact["citations"]
             elif hit:
@@ -236,8 +238,8 @@ class Receptionist:
                                      f"Evaluator: passed={verdict['passed']} ({verdict.get('reason', '')})")
                         reply = res["reply"] if verdict["passed"] else info_agent.idk(s.lang)
                         citations = res.get("citations", []) if verdict["passed"] else []
-                if passed and use_cache and not info_agent.is_idk(reply):
-                    semantic_cache.store_later(message, reply, scope)   # the patient does not wait for the write
+                if passed and source_version and not info_agent.is_idk(reply):
+                    semantic_cache.store_later(message, reply, scope, source_version=source_version)
         else:
             pending = s.booking.get("_awaiting", "") if not s.booking_done else ""
             question = booking_agent.question(pending, s.lang) if pending else ""
@@ -263,7 +265,8 @@ class Receptionist:
         if citations:
             trace.append(f"Sources (chosen by code, not the model): {', '.join(citations)}")
         return {"reply": reply, "agent": agent, "intent": intent, "sources": sources, "trace": trace,
-                "choices": choices, "citations": citations, "agents": agents, "appointment": appointment}
+                "choices": choices, "citations": citations, "agents": agents, "appointment": appointment,
+                "triage_level": triage_level}
 
     def summary(self) -> str:
         self.llm.request_id = uuid.uuid4().hex[:12]

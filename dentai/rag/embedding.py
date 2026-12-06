@@ -10,6 +10,7 @@ from functools import lru_cache
 
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
+EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 _lock = threading.Lock()   # background cache writes and searches share the session
 
 
@@ -22,3 +23,11 @@ def _model() -> ONNXMiniLM_L6_V2:
 def embed(text: str) -> tuple[float, ...]:
     with _lock:
         return tuple(float(x) for x in _model()([text])[0])
+
+
+def embed_batch(texts: list[str]) -> list[list[float]]:
+    vectors = []
+    for start in range(0, len(texts), 32):
+        with _lock:
+            vectors.extend(vector.tolist() for vector in _model()(texts[start:start + 32]))
+    return vectors

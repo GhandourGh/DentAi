@@ -1,6 +1,6 @@
 # DentAi Dental Clinic: About Us
 
-<!-- Assumption: all clinic facts below are invented for the demo. The RAG lead can edit them freely. -->
+<!-- Sample data: every clinic fact below is invented. Replace it with the clinic's own details (staff can edit it in the Knowledge Base). -->
 
 DentAi Dental Clinic is a family dental clinic at 12 Rue des Sourires, 75011 Paris, France.
 Phone: +33 1 23 45 67 89. Email: hello@dentai-clinic.example.

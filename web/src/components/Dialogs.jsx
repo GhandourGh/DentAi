@@ -15,19 +15,6 @@ export function DialDialog({ number, sms, onClose }) {
   );
 }
 
-export function ResetDialog({ onClose, onReset }) {
-  const { t } = useDentAi();
-  return (
-    <Dialog title={t.resetTitle} onClose={onClose}>
-      <p className="text-[15px] leading-[23px] text-slate">{t.resetBody}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={onReset}>{t.resetConfirm}</Button>
-        <Button onClick={onClose}>{t.goBack}</Button>
-      </div>
-    </Dialog>
-  );
-}
-
 export function PrivacyDialog({ onClose, onDelete }) {
   const { t } = useDentAi();
   return (

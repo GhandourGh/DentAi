@@ -1,7 +1,6 @@
 """Smoke tests. They run fully offline in mock mode:  pytest -q"""
 import os
 
-os.environ["DENTAI_MOCK"] = "1"
 
 from dentai.agents import triage_agent  # noqa: E402
 from dentai.orchestrator import Receptionist  # noqa: E402
@@ -599,16 +598,6 @@ def test_free_mode_never_calls_gemini(monkeypatch):
     assert llm.complete("X", "triage", "q", mock=lambda: "rules").text == "rules"
     assert gemini_calls == []
     router._UNAVAILABLE.clear()
-
-
-def test_app_starts_in_free_mode_and_the_switch_controls_the_router():
-    from pathlib import Path
-    from streamlit.testing.v1 import AppTest
-    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app" / "streamlit_app.py"), default_timeout=60).run()
-    assert not at.exception
-    assert at.toggle(key="free_mode").value is True and at.session_state["bot"].llm.local_only is True
-    at.toggle(key="free_mode").set_value(False).run()
-    assert at.session_state["bot"].llm.local_only is False
 
 
 def test_non_urgent_reply_gives_the_after_hours_number():

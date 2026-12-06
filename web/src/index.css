@@ -63,3 +63,8 @@
     transition-duration: 0s !important;
   }
 }
+
+/* Knowledge Base workbench uses DentAi's Instrument Sans, IBM Plex Mono and teal tokens. */
+html:has([data-view="knowledge"]), body:has([data-view="knowledge"]) {
+  overflow-x: clip;
+}

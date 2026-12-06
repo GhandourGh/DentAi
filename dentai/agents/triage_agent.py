@@ -46,7 +46,7 @@ def straight(text: str) -> str:
     return text.replace("’", "'").replace("‘", "'").replace("ʼ", "'")
 
 
-# Approved by the project owner on 29 November 2026 (option A in proposals/emergency_templates.md). It promises nothing
+# Approved by the project owner on 29 November 2026 (option A in docs/decisions/emergency-replies.md). It promises nothing
 # DentAi cannot do: it never says that staff were contacted. A dentist should review it before any real use.
 EMERGENCY = {
     "life-threatening": {

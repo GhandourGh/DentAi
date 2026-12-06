@@ -1,5 +1,5 @@
 import { useContext, useState, useSyncExternalStore } from 'react';
-import { createStore } from '../mock/store.js';
+import { createStore } from '../api/store.js';
 import { Context } from './context.js';
 import { UI } from './i18n.js';
 

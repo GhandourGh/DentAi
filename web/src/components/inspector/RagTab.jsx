@@ -1,7 +1,7 @@
 import { Check, X } from 'lucide-react';
 import { number, tr } from '../../lib/i18n.js';
 import { useDentAi } from '../../lib/useDentAi.jsx';
-import { KB, RETRIEVAL_THRESHOLD } from '../../mock/clinic.js';
+import { KB, RETRIEVAL_THRESHOLD } from '../../api/clinic.js';
 import { Empty, Section } from './parts.jsx';
 
 export function RagTab({ run }) {

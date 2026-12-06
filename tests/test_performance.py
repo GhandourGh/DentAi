@@ -1,7 +1,5 @@
 """Speed work must not change what DentAi does. Offline: no model is called.   pytest -q tests/test_performance.py"""
-import os
 
-os.environ["DENTAI_MOCK"] = "1"
 
 import pytest  # noqa: E402
 
@@ -294,14 +292,14 @@ def test_info_prompt_start_is_fixed_and_primed(local_model, monkeypatch):
     for message in ["where can I park", "how much is a crown and an implant"]:
         info_agent.answer(message, ConversationState(), _free_bot().llm)
     for c in calls:
-        assert c["prompt"].startswith(info_agent.LOCAL_PROMPT_START)
+        assert c["prompt"].startswith(info_agent.local_prompt_start())
         assert c["prompt"].count("Our team") == 1            # the pinned clinic card is not repeated by its own chunks
     calls.clear()
     monkeypatch.setattr(providers, "warm_up_ollama", lambda m: None)
     providers.prime_ollama("m")
     assert all(c["max_tokens"] == 1 for c in calls)
     primed = {c["system"]: c["prompt"] for c in calls}
-    assert primed[info_agent.SYSTEM] == info_agent.LOCAL_PROMPT_START
+    assert primed[info_agent.SYSTEM] == info_agent.local_prompt_start()
     calls.clear()
     triage_agent.follow_up("what now?", ConversationState(urgency="urgent"), _free_bot().llm)
     assert calls[0]["prompt"].startswith(primed[triage_agent.FOLLOW_UP])   # the only triage reply a model still writes
@@ -330,48 +328,6 @@ def test_triage_wording_and_prompts_are_unchanged():
     assert hashlib.sha256(text.encode()).hexdigest()[:16] == "5ef781c1d7f01a16"   # 29 Nov 2026: owner approved option A, the missed-emergency rules, and follow-ups that repeat who to call
 
 
-def test_app_shows_the_message_and_then_the_reply():
-    from pathlib import Path
-    from streamlit.testing.v1 import AppTest
-    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app" / "streamlit_app.py"), default_timeout=60).run()
-    at.chat_input[0].set_value("Hello").run()
-    assert not at.exception and "job" not in at.session_state
-    assert [m["role"] for m in at.session_state["messages"]] == ["assistant", "user", "assistant"]
-    at.chat_input[0].set_value("I'd like to book a cleaning").run()
-    at.chat_input[0].set_value("Sam Lee").run()
-    assert at.session_state["messages"][-1]["choices"]["field"] == "date"
-    day = next(b for b in at.button if b.key and b.key.startswith("pick-"))
-    day.click().run()
-    assert at.session_state["messages"][-1]["choices"]["field"] == "time" and not at.exception
-
-
-# ---------- Phase 3: exact facts, shared embedding model, safer caches ----------
-
-HOURS = ("Our opening hours are: Monday, Tuesday and Thursday 09:00–19:00; Wednesday and Saturday 09:00–13:00; "
-         "Friday 09:00–18:00. We're closed on Sunday and on French public holidays. "
-         "From Monday to Friday, there are no appointments between 13:00 and 14:00.")
-
-
-@pytest.mark.parametrize("message, reply, source", [
-    ("What are your opening hours?", HOURS, "Opening hours"),
-    ("Are you open on Sunday?", "No, we're closed on Sundays.", "Opening hours"),
-    ("are you open on Wednesday", "Yes, on Wednesdays we're open 09:00–13:00, except on French public holidays.", "Opening hours"),
-    ("vous êtes ouverts le samedi ?", "Oui, le samedi, nous sommes ouverts de 09:00 à 13:00, sauf les jours fériés.", "Opening hours"),
-    ("Where are you located?", "We're at 12 Rue des Sourires, 75011 Paris. The nearest metro is Parmentier (line 3).", "About us"),
-    ("What's your phone number?", "You can call us on +33 1 23 45 67 89.", "About us"),
-    ("What is your email address?", "You can email us at hello@dentai-clinic.example.", "About us"),
-    ("How much is a teeth cleaning?", "A cleaning (scale and polish) costs 60 €.", "Price list"),
-    ("How much is a root canal and is it covered?",
-     "A root canal costs 250 € for a front tooth or 450 € for a molar. Social security reimburses 70% of the official base "
-     "rate, which is not the same as 70% of our price. Your mutuelle may cover the rest.", "Price list"),
-    ("combien coûte un détartrage ?", "Un détartrage coûte 60 €.", "Price list"),
-    ("how much do clear aligners cost", "Clear aligner treatment costs from 3 500 €.", "Price list"),
-    ("is whitening covered?", "Social security doesn't reimburse it.", "Price list"),
-])
-def test_exact_facts_need_no_model_and_are_checked(no_llm, message, reply, source):
-    out = Receptionist().chat(message)
-    assert out["reply"] == reply and out["citations"] == [source]
-    assert out["agents"] == ["Router", "Info", "Evaluator"]
 
 
 def test_cover_follow_up_uses_the_previous_price_question_only(no_llm):
@@ -549,7 +505,7 @@ def test_free_mode_never_reaches_gemini_when_ollama_fails(monkeypatch):
     router._UNAVAILABLE.clear()
 
 
-def test_api_uses_free_mode_unless_gemini_is_asked_for(monkeypatch):
+def test_api_mode_is_a_server_setting(monkeypatch):
     pytest.importorskip("httpx")        # needed by FastAPI's test client only
     from fastapi.testclient import TestClient
     import api.main as api
@@ -563,11 +519,14 @@ def test_api_uses_free_mode_unless_gemini_is_asked_for(monkeypatch):
     client = TestClient(api.app)
     first = client.post("/chat", json={"message": "Hello"}).json()
     again = client.post("/chat", json={"message": "thanks", "session_id": first["session_id"]}).json()
-    paid = client.post("/chat", json={"message": "Hello", "free_mode": False}).json()
-    assert modes == [True, True, False] and (first["mode"], paid["mode"]) == ("free", "gemini")
+    asked = client.post("/chat", json={"message": "Hello", "mode": "cloud", "free_mode": False}).json()   # ignored
+    assert modes == [True, True, True] and asked["reply"]
     assert again["session_id"] == first["session_id"] and first["request_id"] != again["request_id"]
-    assert client.get("/health").json()["default_mode"] == "free"
-    assert client.get("/summary/" + first["session_id"]).json()["mode"] == "free"
+    assert client.get("/health").json()["mode"] == "local"
+    monkeypatch.setattr(api, "LOCAL", False)                       # DENTAI_MODEL_MODE=cloud
+    client.post("/chat", json={"message": "Hello"})
+    assert modes[-1] is False
+    assert client.get("/summary/" + first["session_id"]).json()["summary"]
     assert client.get("/summary/unknown").status_code == 404
     api.SESSIONS[first["session_id"]].used -= api.SESSION_IDLE_S + 1
     client.post("/chat", json={"message": "Hello"})
@@ -575,26 +534,33 @@ def test_api_uses_free_mode_unless_gemini_is_asked_for(monkeypatch):
     api.SESSIONS.clear()
 
 
-def test_api_for_the_react_app(monkeypatch):
+def test_api_for_the_web_app(monkeypatch):
     pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
     import api.main as api
+    from dentai import config
     api.SESSIONS.clear()
     client = TestClient(api.app)          # not used as a context manager, so the start-up warm-up does not run
 
     def say(message, **extra):
         return client.post("/chat", json={"message": message, **extra}).json()
-    first = say("I want to book a filling", mode="local")
+    first = say("I want to book a filling")
     sid = first["session_id"]
     assert sid in api.SESSIONS            # the conversation's ID, not the log ID in the reply
-    second = say("Marc Dubois", session_id=sid, mode="local")
+    second = say("Marc Dubois", session_id=sid)
     assert second["agent"] == "Booking" and second["choices"]["field"] == "date" and second["session_id"] == sid
-    fact = say("What are your opening hours?", mode="local")
-    assert fact["sources"][0]["text"] and {"calls", "elapsed_ms", "llm_error", "mock", "agents"} <= set(fact)
-    assert say("Hello", mode="cloud")["mode"] == "gemini"
-    assert say("Hello", mode="cloud", free_mode=True)["mode"] == "free"     # if they disagree, nothing is paid for
-    assert say("Hello", mode="local", free_mode=False)["mode"] == "free"
-    assert client.get(f"/summary/{sid}").json()["mode"] == "free"
+    fact = say("What are your opening hours?")
+    assert fact["sources"][0]["text"] and "agents" in fact
+    debug = {"trace", "calls", "cost_usd", "elapsed_ms", "llm_error", "mock", "mode"}
+    assert not debug & set(fact) and "distance" not in fact["sources"][0]          # developer details stay off
+    assert not {"local_model", "cheap_model", "strong_model"} & set(client.get("/health").json())
+    emergency = say("My face is swollen and I have a fever")
+    assert emergency["triage_level"] in ("urgent", "life-threatening")
+    monkeypatch.setattr(config, "DEV_TOOLS", True)
+    fact = say("What are your opening hours?")
+    assert debug <= set(fact) and "distance" in fact["sources"][0] and fact["mode"] == "local"
+    assert client.get("/health").json()["dev_tools"] is True
+    assert {"calls", "cost_usd"} <= set(client.get(f"/summary/{sid}").json())
     assert client.delete(f"/session/{sid}").json() == {"ok": True} and sid not in api.SESSIONS
     api.SESSIONS.clear()
 

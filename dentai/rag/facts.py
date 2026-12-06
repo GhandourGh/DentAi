@@ -9,6 +9,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
+from pathlib import Path
 
 from dentai import config, i18n
 from dentai.agents import schedule
@@ -27,29 +28,30 @@ class Fact:
 
 # ---------- Reading the documents (cached until a file changes) ----------
 
-_docs: dict[str, tuple[int, str]] = {}
+_docs: dict[Path, tuple[int, str]] = {}
 
 
-def _doc(name: str) -> str:
+def document_text(name: str) -> str:
     path = config.CORPUS_DIR / name
     stamp = path.stat().st_mtime_ns
-    if _docs.get(name, (0, ""))[0] != stamp:
-        _docs[name] = (stamp, re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S))
-    return _docs[name][1]
+    cached = _docs.get(path)
+    if cached is None or cached[0] != stamp:
+        cached = _docs[path] = (stamp, re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S))
+    return cached[1]
 
 
 def corpus_version() -> str:
     """Changes whenever any clinic document changes; saved answers from older documents are then ignored."""
     h = hashlib.sha256()
     for path in sorted(config.CORPUS_DIR.glob("*.md")):
-        h.update(path.name.encode() + _doc(path.name).encode())
+        h.update(path.name.encode() + document_text(path.name).encode())
     return h.hexdigest()[:12]
 
 
 def _rows(name: str) -> dict[str, list[str]]:
     """Markdown table rows: first cell -> the other cells."""
     out = {}
-    for line in _doc(name).splitlines():
+    for line in document_text(name).splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if line.startswith("|") and len(cells) >= 2 and not set(cells[0]) <= set("-: "):
             out[cells[0]] = cells[1:]
@@ -57,7 +59,7 @@ def _rows(name: str) -> dict[str, list[str]]:
 
 
 def _line(name: str, pattern: str) -> re.Match | None:
-    return re.search(pattern, _doc(name))
+    return re.search(pattern, document_text(name))
 
 
 # ---------- Opening hours ----------

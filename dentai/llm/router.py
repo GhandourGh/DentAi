@@ -1,11 +1,11 @@
 """Multi-LLM routing: pick the cheapest model that is good enough for each task.
 
-Rules (Routing/cost lead: this is the place to explain and tune in the report):
+Rules:
   - intent detection            -> rules for clear cases, else CHEAP model (local if LOCAL_ROLE=intent)
   - FAQ / info answers, booking -> CHEAP model (fast, low cost)
   - triage, summary, evaluation -> STRONG model (safety-critical or needs reasoning)
   - escalate=True               -> STRONG model (e.g. the Evaluator rejected a cheap answer)
-If a call fails, we fall back: strong -> cheap -> local -> mock, so the demo never crashes.
+If a call fails, we fall back: strong -> cheap -> local -> mock, so a patient always gets a reply.
 """
 import time
 import uuid
@@ -38,12 +38,6 @@ TASK_TIER = {
     "triage": "strong",
     "summary": "strong",
     "evaluate": "strong",
-    # Clinic plan page (digital transformation roadmap, staff view)
-    "plan": "cheap",       # Planner: reads the case and lists what to look up
-    "canvas": "strong",    # Canvas Analysis: judging gaps against the frameworks needs reasoning
-    "strategy": "strong",  # Strategist: choosing the projects is the key decision
-    "roadmap": "cheap",    # Roadmap Generator: lays the chosen projects into the template (escalated if it fails)
-    "critique": "strong",  # Critic: judging a whole plan for gaps and contradictions needs the best reasoning
 }
 
 
@@ -51,7 +45,7 @@ PROVIDER = {"local": "Ollama", "cheap": "Google Gemini", "strong": "Google Gemin
 
 
 def error_kind(err: Exception) -> str:
-    """A short, stable name for a provider failure, for the clinic plan trace."""
+    """A short, stable name for a provider failure, for traces and logs."""
     text = f"{type(err).__name__}: {err}".lower()
     if isinstance(err, providers.GeminiBlocked):
         return "blocked"
@@ -85,13 +79,13 @@ class LLMRouter:
     # "routed" (default) | "always_strong" | "always_cheap": baselines for the evaluation
     strategy: str = "routed"
     cache_enabled: bool = True
-    local_only: bool = False      # free mode: Ollama or offline rules only, never a paid Gemini call
+    local_only: bool = False      # local mode: Ollama or offline rules only, never a paid Gemini call
     session_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])   # one per conversation
     request_id: str = ""                                                     # one per message (set by the orchestrator)
     # on_event("status", text) / on_event("text", reply so far): set by the orchestrator for the current message
     on_event: Callable[[str, str], None] | None = field(default=None, repr=False)
     # on_call(event): one dict per provider attempt (start, end, or skipped because the provider is unavailable).
-    # Set by the clinic plan pipeline for its "Behind the scenes" trace; the receptionist leaves it empty.
+    # Optional hook for detailed tracing; the receptionist leaves it empty.
     on_call: Callable[[dict], None] | None = field(default=None, repr=False)
     _calls_made: int = field(default=0, repr=False)
 
@@ -211,7 +205,6 @@ class LLMRouter:
                 elif t == "local":
                     text, tin, tout = providers.call_ollama(
                         model, prompt, system, json_mode, temperature, max_tokens=config.MAX_TOKENS.get(task),
-                        total_timeout=config.OLLAMA_TOTAL_TIMEOUT_TASK.get(task),
                         on_text=(lambda text: self.emit("text", text)) if stream and self.on_event else None,
                         on_wait=lambda: self.emit("status", "busy"))
                     stats = providers.last_ollama_stats()
@@ -229,7 +222,7 @@ class LLMRouter:
                 last_err = e
                 _mark_down(model, e, t)
                 self.last_error = guardrails.mask_pii(f"{model}: {type(e).__name__}: {str(e)[:300]}")
-                print(f"[DentAi] {self.last_error}")  # visible in the terminal running streamlit
+                print(f"[DentAi] {self.last_error}")  # visible in the server's terminal
                 self.trace("llm_end", **base, attempt=attempt, tier=t, model=model, provider=PROVIDER[t],
                             fallback=fallback, outcome="error", error_kind=error_kind(e),
                             error=self.last_error, latency_s=round(time.time() - t0, 3))

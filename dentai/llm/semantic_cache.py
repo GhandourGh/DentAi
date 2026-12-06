@@ -54,13 +54,13 @@ def entities(question: str) -> str:
     return " ".join(sorted(keep))
 
 
-def lookup(question: str, scope: str = "default") -> dict | None:
+def lookup(question: str, scope: str = "default", *, source_version: str | None = None) -> dict | None:
     with _lock:
         col = _col()
         if col.count() == 0:
             return None
         res = col.query(query_embeddings=[list(embed(question))], n_results=1,
-                        where={"$and": [{"scope": scope}, {"version": version()},
+                        where={"$and": [{"scope": scope}, {"version": source_version or version()},
                                         {"created_at": {"$gte": time.time() - config.CACHE_TTL_S}}]})
     if not res["ids"][0]:
         return None
@@ -70,11 +70,11 @@ def lookup(question: str, scope: str = "default") -> dict | None:
     return None
 
 
-def store(question: str, answer: str, scope: str = "default") -> None:
+def store(question: str, answer: str, scope: str = "default", *, source_version: str | None = None) -> None:
     if not guardrails.can_be_saved(answer):
         return
     q = guardrails.mask_pii(question)
-    ver, now = version(), time.time()
+    ver, now = source_version or version(), time.time()
     key = hashlib.sha256(f"{scope}|{ver}|{q.lower()}".encode()).hexdigest()[:32]   # stable across restarts
     with _lock:
         col = _col()
@@ -84,11 +84,13 @@ def store(question: str, answer: str, scope: str = "default") -> None:
         col.delete(where={"created_at": {"$lt": now - config.CACHE_TTL_S}})
 
 
-def store_later(question: str, answer: str, scope: str = "default") -> None:
+def store_later(question: str, answer: str, scope: str = "default", *, source_version: str | None = None) -> None:
     """store() in the background. A failed write is only a missed speed-up, so it is logged and ignored."""
+    source_version = source_version or version()
+
     def work():
         try:
-            store(question, answer, scope)
+            store(question, answer, scope, source_version=source_version)
         except Exception as e:  # noqa: BLE001
             print(f"[DentAi] saved-answer write skipped: {type(e).__name__}")
     _pending[:] = [f for f in _pending if not f.done()] + [_writer.submit(work)]

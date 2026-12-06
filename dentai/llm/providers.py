@@ -12,14 +12,14 @@ import requests
 from dentai import config
 
 _gemini_client = None                          # the client with the default deadline (GEMINI_TIMEOUT)
-_gemini_clients: dict[int, object] = {}       # clients with a longer deadline (clinic plan steps), by seconds
+_gemini_clients: dict[int, object] = {}       # clients with a longer deadline (GEMINI_TIMEOUT_TASK), by seconds
 _gemini_blocked: ContextVar[bool] = ContextVar("gemini_blocked", default=False)
 _gemini_deadline: ContextVar[int | None] = ContextVar("gemini_deadline", default=None)
 
 
 @contextmanager
 def gemini_deadline(seconds: int | None):
-    """Longer Gemini deadline for the calls inside this block (clinic plan steps). None keeps GEMINI_TIMEOUT."""
+    """Longer Gemini deadline for the calls inside this block. None keeps GEMINI_TIMEOUT."""
     token = _gemini_deadline.set(seconds)
     try:
         yield
@@ -28,7 +28,7 @@ def gemini_deadline(seconds: int | None):
 
 
 class GeminiBlocked(RuntimeError):
-    """Free mode tried to reach the paid API. This is a bug, so it is refused here as well as in LLMRouter."""
+    """Local mode tried to reach the paid API. This is a bug, so it is refused here as well as in LLMRouter."""
 
 
 class OllamaBusy(RuntimeError):
@@ -37,7 +37,7 @@ class OllamaBusy(RuntimeError):
 
 @contextmanager
 def block_gemini(active: bool = True):
-    """Second lock for Free mode: inside this block, call_gemini refuses to run whatever asked for it."""
+    """Second lock for local mode: inside this block, call_gemini refuses to run whatever asked for it."""
     token = _gemini_blocked.set(active or _gemini_blocked.get())
     try:
         yield
@@ -183,7 +183,7 @@ def prime_ollama(model: str) -> None:
     warm_up_ollama(model)
     for system, start in (
         (triage_agent.FOLLOW_UP, f"Triage script:\n{templates.load('triage_script')}\n\nUrgency level already decided: "),
-        (info_agent.SYSTEM, info_agent.LOCAL_PROMPT_START),
+        (info_agent.SYSTEM, info_agent.local_prompt_start()),
         (router_agent.SYSTEM, "Conversation so far:\npatient: "),
         (chat_agent.SYSTEM, "Patient's last message: "),
     ):
@@ -226,7 +226,7 @@ def ollama_available(model: str = "") -> bool:
 
 
 def ollama_problem(model: str = "") -> str:
-    """Why the local model cannot be used, in words for the clinic plan trace. Asks Ollama once (3 s timeout);
+    """Why the local model cannot be used, in words for traces and logs. Asks Ollama once (3 s timeout);
     only called after ollama_available() said no."""
     model = model or config.LOCAL_MODEL
     if not model:
