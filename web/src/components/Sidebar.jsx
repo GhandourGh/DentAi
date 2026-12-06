@@ -1,14 +1,13 @@
-import { CalendarCheck, CalendarX, ClipboardList, Cloud, Cpu, FileText, MessageCircle, PanelLeft, Plug, Plus, RefreshCw, RotateCcw, Route, ShieldAlert, Siren, WifiOff } from 'lucide-react';
+import { ClipboardList, LibraryBig, PanelLeft, Plus, RefreshCw } from 'lucide-react';
 import { listStamp, money, tr } from '../lib/i18n.js';
 import { useDentAi } from '../lib/useDentAi.jsx';
-import { MODELS, SCENARIOS } from '../mock/planner.js';
+import { MODELS } from '../api/models.js';
 import { Mark, Wordmark } from './Brand.jsx';
-import { Button, IconButton, Segmented } from './ui.jsx';
+import { Button, IconButton } from './ui.jsx';
 
-const ICONS = { chat: MessageCircle, info: FileText, booking: CalendarCheck, triage: Siren, cancel: CalendarX, guard: ShieldAlert };
 const ROW = 'touch flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-slate transition disabled:opacity-50';
 
-export function Rail({ onExpand, onNew, onSummary, onPlan }) {
+export function Rail({ onExpand, onNew, onSummary, onKnowledge, view }) {
   const { t, state } = useDentAi();
   return (
     <nav aria-label={t.navigation} className="flex w-16 shrink-0 flex-col items-center gap-1.5 border-r border-line bg-linen py-3.5">
@@ -16,12 +15,13 @@ export function Rail({ onExpand, onNew, onSummary, onPlan }) {
       <IconButton icon={PanelLeft} label={t.expand} onClick={onExpand} />
       <IconButton icon={Plus} label={t.newChat} onClick={onNew} />
       <IconButton icon={ClipboardList} label={t.staffSummary} disabled={!!state.busy} onClick={onSummary} />
-      <IconButton icon={Route} label="Clinic plan" onClick={onPlan} />
+      <IconButton icon={LibraryBig} label={t.knowledgeBase} onClick={onKnowledge} aria-current={view === 'knowledge' ? 'page' : undefined}
+        className={view === 'knowledge' ? 'bg-teal-tint text-teal' : ''} />
     </nav>
   );
 }
 
-export function Sidebar({ narrow, onClose, onNavigate, onNew, onSummary, onReset, view, onPlan, onChat }) {
+export function Sidebar({ narrow, onClose, onNavigate, onNew, onSummary, view, onChat, onKnowledge }) {
   const { store, state, conv, lang, t } = useDentAi();
   const open = (action) => { action(); onNavigate(); };
   return (
@@ -44,65 +44,46 @@ export function Sidebar({ narrow, onClose, onNavigate, onNew, onSummary, onReset
           ))}
         </section>
         <section>
-          <h2 className="px-2 pb-1.5 text-xs font-medium text-quiet">{t.scenarios}</h2>
-          {SCENARIOS.map((s) => {
-            const Icon = ICONS[s.icon];
-            return (
-              <button key={s.id} type="button" title={tr(s.path, lang)} onClick={() => open(() => { onChat(); store.runScenario(s.id); })} className={`${ROW} hover:bg-sand`}>
-                <Icon size={17} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-                <span className="truncate">{tr(s.label, lang)}</span>
-              </button>
-            );
-          })}
+          <h2 className="px-2 pb-1.5 text-xs font-medium text-quiet">{t.staff}</h2>
           <button type="button" disabled={!!state.busy} onClick={onSummary} className={`${ROW} hover:bg-sand`}>
             <ClipboardList size={17} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
             <span className="truncate">{t.staffSummary}</span>
           </button>
-        </section>
-        <section>
-          <h2 className="px-2 pb-1.5 text-xs font-medium text-quiet">Staff</h2>
-          <button type="button" aria-current={view === 'plan' ? 'page' : undefined} onClick={onPlan}
-            className={`${ROW} ${view === 'plan' ? 'bg-white font-medium !text-navy ring-1 ring-line' : 'hover:bg-sand'}`}>
-            <Route size={17} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-            <span className="truncate">Clinic plan</span>
+          <button type="button" aria-current={view === 'knowledge' ? 'page' : undefined} onClick={onKnowledge}
+            className={`${ROW} ${view === 'knowledge' ? 'bg-white font-medium !text-navy ring-1 ring-line' : 'hover:bg-sand'}`}>
+            <LibraryBig size={17} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+            <span className="truncate">{t.knowledgeBase}</span>
           </button>
         </section>
       </div>
 
-      <Inference onReset={onReset} />
+      <Status />
     </div>
   );
 }
 
 const DOT = { connected: 'bg-teal', connecting: 'border-2 border-amber bg-white', offline: 'bg-amber' };
 
-function Inference({ onReset }) {
+function Status() {
   const { store, state, conv, lang, t } = useDentAi();
   const connection = state.connection[state.mode];
   const model = MODELS[state.mode];
-  const online = connection === 'connected';
   return (
     <div className="flex shrink-0 flex-col gap-2.5 border-t border-line p-3">
-      <Segmented label={t.inference} value={state.mode} onChange={store.setMode} options={[
-        { id: 'local', icon: Cpu, name: t.local, sub: t.localSub },
-        { id: 'cloud', icon: Cloud, name: t.cloud, sub: t.cloudSub },
-      ]} />
       <div className="flex items-center gap-2.5 pl-1.5">
         <span className={`size-2 shrink-0 rounded-full ${DOT[connection]}`} />
         <span role="status" className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[13px] leading-[17px] font-medium">{model.name}</span>
-          <span className="truncate text-xs text-quiet">{model.provider} · {t[connection]}</span>
+          <span className="truncate text-[13px] leading-[17px] font-medium">{state.devTools ? model.name : t.assistant}</span>
+          <span className="truncate text-xs text-quiet">{state.devTools ? `${model.provider} · ` : ''}{t[connection]}</span>
         </span>
-        <IconButton icon={store.live ? RefreshCw : online ? Plug : WifiOff} label={online ? t.simulateLoss : t.reconnect} disabled={connection === 'connecting'} onClick={online ? store.disconnect : store.reconnect} />
+        <IconButton icon={RefreshCw} label={t.checkConnection} disabled={connection === 'connecting'} onClick={store.reconnect} />
       </div>
-      <dl className="grid grid-cols-2 gap-x-3 px-1.5">
-        <div><dt className="text-xs text-quiet">{t.sessionCost}</dt><dd className="num text-[13px] font-medium">{money(store.sessionTotals(conv).cost, lang)}</dd></div>
-        <div><dt className="text-xs text-quiet">{t.totalCost}</dt><dd className="num text-[13px] font-medium">{money(store.totalCost(), lang)}</dd></div>
-      </dl>
-      <div className="flex items-center justify-between gap-2 pl-1.5">
-        <span className="text-[11.5px] leading-[15px] text-quiet">{t.costNote}</span>
-        <IconButton icon={RotateCcw} label={t.resetDemo} onClick={onReset} />
-      </div>
+      {state.devTools && (
+        <dl className="px-1.5">
+          <dt className="text-xs text-quiet">{t.sessionCost}</dt>
+          <dd className="num text-[13px] font-medium">{money(store.sessionTotals(conv).cost, lang)}</dd>
+        </dl>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp, ChevronDown, Menu, PanelRight, Phone, ShieldCheck, Square, WifiOff } from 'lucide-react';
 import { tr } from '../lib/i18n.js';
 import { bothLanguages, useDentAi } from '../lib/useDentAi.jsx';
-import { CLINIC, isOpen } from '../mock/clinic.js';
+import { CLINIC, isOpen } from '../api/clinic.js';
 import { AssistantMessage, CHIP, PatientMessage } from './Message.jsx';
 import { Button, IconButton, Segmented } from './ui.jsx';
 
@@ -26,7 +26,7 @@ export function Header({ narrow, onMenu, onPrivacy, inspecting, onToggleInspecto
       ]} />
       <button type="button" onClick={() => store.setLang(other)} aria-label={other === 'fr' ? 'Français' : 'English'} className="touch size-10 rounded-lg font-semibold text-slate hover:bg-sand sm:hidden">{other.toUpperCase()}</button>
       <IconButton icon={ShieldCheck} label={t.privacy} onClick={onPrivacy} className="max-sm:hidden" />
-      <IconButton icon={PanelRight} label={inspecting ? t.closeInspector : t.openInspector} aria-expanded={inspecting} onClick={onToggleInspector} />
+      {onToggleInspector && <IconButton icon={PanelRight} label={inspecting ? t.closeInspector : t.openInspector} aria-expanded={inspecting} onClick={onToggleInspector} />}
     </header>
   );
 }
@@ -112,7 +112,6 @@ function Welcome() {
 function ConnectionNotice() {
   const { store, state, t } = useDentAi();
   const connection = state.connection[state.mode];
-  const other = state.mode === 'local' ? 'cloud' : 'local';
   if (connection === 'connected') return null;
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-xl border border-[#e5cf9f] bg-amber-tint px-3.5 py-3">
@@ -122,10 +121,7 @@ function ConnectionNotice() {
         <p className="text-[13px] text-slate">{t.offlineSub}</p>
       </div>
       {connection === 'offline' && (
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={store.reconnect}>{t.reconnect}</Button>
-          <Button onClick={() => store.setMode(other)}>{other === 'cloud' ? t.switchCloud : t.switchLocal}</Button>
-        </div>
+        <Button onClick={store.reconnect}>{t.reconnect}</Button>
       )}
     </div>
   );

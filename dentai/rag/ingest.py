@@ -3,9 +3,6 @@
 Run:  python -m dentai.rag.ingest
 """
 import re
-import shutil
-
-import chromadb
 
 from dentai import config
 
@@ -39,24 +36,15 @@ def split_markdown(text: str, source: str) -> list[dict]:
 
 
 def build_index(verbose: bool = True) -> int:
-    if config.VECTORSTORE_DIR.exists():
-        shutil.rmtree(config.VECTORSTORE_DIR)
-    client = chromadb.PersistentClient(path=str(config.VECTORSTORE_DIR))
-    # Default embedding = all-MiniLM-L6-v2 (runs locally, free, downloaded once ~80 MB)
-    col = client.create_collection(config.COLLECTION_NAME, metadata={"hnsw:space": "cosine"})
+    from dentai.rag.index import clinic_index
 
-    all_chunks = []
-    for path in sorted(config.CORPUS_DIR.glob("*.md")):
-        all_chunks += split_markdown(path.read_text(encoding="utf-8"), path.name)
-
-    col.add(
-        ids=[f"c{i}" for i in range(len(all_chunks))],
-        documents=[c["text"] for c in all_chunks],
-        metadatas=[{"source": c["source"], "heading": c["heading"]} for c in all_chunks],
-    )
+    index = clinic_index()
+    with index.lock:
+        index.sync(force=True)
+        count = index.collection.count()
     if verbose:
-        print(f"Indexed {len(all_chunks)} chunks from {config.CORPUS_DIR} into {config.VECTORSTORE_DIR}")
-    return len(all_chunks)
+        print(f"Indexed {count} chunks from {config.CORPUS_DIR} into {config.VECTORSTORE_DIR}")
+    return count
 
 
 if __name__ == "__main__":

@@ -179,7 +179,7 @@ TIP = {"en": "Hold the tooth by the crown, do not scrub it, keep it in milk, and
 
 
 def test_the_code_and_the_proposal_have_the_approved_text():
-    proposal = (config.ROOT / "proposals" / "emergency_templates.md").read_text(encoding="utf-8").split("## Option B")[0]
+    proposal = (config.ROOT / "docs" / "decisions" / "emergency-replies.md").read_text(encoding="utf-8").split("## Option B")[0]
     for (level, lang), text in APPROVED.items():
         assert triage_agent.EMERGENCY[level][lang] == text and text in proposal
     assert triage_agent.ADULT_TOOTH_TIP == TIP and all(t in proposal for t in TIP.values())

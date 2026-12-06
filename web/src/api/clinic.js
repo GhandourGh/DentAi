@@ -1,5 +1,5 @@
-/* Real-backend counterpart of src/mock/clinic.js. Components import "../mock/clinic.js";
-   in live mode (the default) vite.config.js points that import here. Facts match data/corpus/. */
+/* Clinic facts the interface needs before the backend answers (name, phone, opening hours) and the agent
+   descriptions used by the developer inspector. Facts must match data/corpus/. */
 
 const L = (en, fr) => ({ en, fr: fr ?? en });
 
@@ -22,9 +22,6 @@ const CLINIC = {
 
 /* Filled at run time with the chunks the backend retrieved, keyed by a stable id. */
 const KB = {};
-const KB_VERSION = 'data/corpus';
-const TOPICS = {};
-const SERVICES = {};
 
 /* Chroma cosine distance above config.MAX_DISTANCE (0.75) is "not relevant"; the UI shows 1 - distance. */
 const RETRIEVAL_THRESHOLD = 0.25;
@@ -53,20 +50,6 @@ const AGENTS = [
       'Ne s’exécute qu’à la demande de l’équipe. Produit une synthèse d’appel.') },
 ];
 
-const DEMO_REF = '';
-const DEMO_DIGITS = '';
-const pad = (n) => String(n).padStart(2, '0');
-const isoDay = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-
-function hash(text) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return (h >>> 0) / 4294967295;
-}
-
-/* Availability comes from the backend as clickable choices, not from here. */
-const availability = () => [];
-
 /* Clinic time is Paris time, whatever the viewer's time zone. */
 function isOpen(now) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', weekday: 'short', hour: '2-digit', minute: '2-digit', month: '2-digit', day: '2-digit', hourCycle: 'h23' })
@@ -77,6 +60,4 @@ function isOpen(now) {
   return (CLINIC.hours[day] || []).some(([a, b]) => m >= a && m < b);
 }
 
-const seedBookings = () => ({});
-
-export { L, CLINIC, SERVICES, KB, KB_VERSION, TOPICS, RETRIEVAL_THRESHOLD, AGENTS, DEMO_REF, DEMO_DIGITS, hash, availability, isOpen, isoDay, seedBookings };
+export { L, CLINIC, KB, RETRIEVAL_THRESHOLD, AGENTS, isOpen };

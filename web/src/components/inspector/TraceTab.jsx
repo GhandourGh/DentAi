@@ -1,8 +1,8 @@
 import { X } from 'lucide-react';
 import { duration, money, number, tr } from '../../lib/i18n.js';
 import { useDentAi } from '../../lib/useDentAi.jsx';
-import { AGENTS } from '../../mock/clinic.js';
-import { MODELS } from '../../mock/planner.js';
+import { AGENTS } from '../../api/clinic.js';
+import { MODELS } from '../../api/models.js';
 import { IconButton } from '../ui.jsx';
 import { AgentMap } from './AgentMap.jsx';
 import { Empty, Facts, Key, Section, agentStatusLabels } from './parts.jsx';

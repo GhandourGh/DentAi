@@ -1,9 +1,7 @@
-import { useId, useState } from 'react';
 import { MessageSquareText, Phone, Siren } from 'lucide-react';
-import { validMobile } from '../lib/i18n.js';
-import { bothLanguages, useDentAi } from '../lib/useDentAi.jsx';
-import { CLINIC } from '../mock/clinic.js';
-import { Button, Field } from './ui.jsx';
+import { useDentAi } from '../lib/useDentAi.jsx';
+import { CLINIC } from '../api/clinic.js';
+import { Button } from './ui.jsx';
 
 const TONE = {
   urgent: { index: 1, text: 'text-amber', border: 'border-amber', tint: 'bg-amber-tint', fill: 'bg-amber' },
@@ -46,24 +44,5 @@ export function TriageCard({ level, onDial }) {
         <p className="border-t border-line pt-3 text-[13px] leading-[19px] text-slate">{t.notDiagnosis}</p>
       </div>
     </section>
-  );
-}
-
-export function CallbackForm() {
-  const { store, state, t } = useDentAi();
-  const id = useId();
-  const [phone, setPhone] = useState('');
-  const [error, setError] = useState(false);
-  const submit = (e) => {
-    e.preventDefault();
-    if (!validMobile(phone)) { setError(true); return; }
-    store.act({ type: 'callback', phone: phone.trim() }, bothLanguages('callbackText'));
-  };
-  return (
-    <form noValidate onSubmit={submit} className="rounded-[14px] border border-line bg-white p-5">
-      <Field id={id} type="tel" label={t.callbackLabel} value={phone} placeholder={t.mobilePh} className="w-[220px]" error={error} errorText={t.mobileError} onChange={(e) => { setPhone(e.target.value); setError(false); }}>
-        <Button type="submit" variant="primary" disabled={!!state.busy}>{t.requestCallback}</Button>
-      </Field>
-    </form>
   );
 }

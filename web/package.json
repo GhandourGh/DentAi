@@ -1,15 +1,12 @@
 {
-  "name": "dentai-receptionist",
+  "name": "dentai-web",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:mock": "vite --mode mock",
     "build": "vite build",
-    "build:mock": "vite build --mode mock",
-    "preview": "vite preview",
-    "test": "node --test"
+    "preview": "vite preview"
   },
   "dependencies": {
     "framer-motion": "^14.14.0",

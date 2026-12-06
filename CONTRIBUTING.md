@@ -1,22 +1,11 @@
-# How we work together
+# Contributing
 
-## Branches
-- `main` must always run. Never push broken code to `main`.
-- Make one branch per task, named `role/short-task`, for example:
-  `rag/better-chunking`, `agents/booking-dates`, `routing/cost-table`, `ui/demo-buttons`, `report/part2-gdpr`.
-
-```bash
-git checkout main && git pull            # start from the latest version
-git checkout -b agents/booking-dates     # create your branch
-# ...work...
-git add -A && git commit -m "Booking: understand 'tomorrow' and 'next week'"
-git push -u origin agents/booking-dates
-```
-Then open a Pull Request on GitHub and ask one teammate to look at it. Merge when `pytest -q` passes.
-
-## Rules
-- **Never commit `.env` or any API key.** `.env` is in `.gitignore`. If you leak a key, delete it in Google AI Studio and make a new one.
-- Run `pytest -q` and `python scripts/demo.py` before opening a Pull Request.
-- Stay inside your folder when possible (see `team/`). If you must change someone else's file, tell them in the group chat.
-- If you assume something, write `# Assumption:` in a comment so we can list it in the report's "limits" section.
+- `main` must always run. Work on a branch (`area/short-task`, for example `rag/better-chunking`) and open a pull
+  request. Merge when `pytest -q` and `npm run build` (in `web/`) pass.
+- **Never commit `.env` or any API key.** If a key leaks, delete it in Google AI Studio and make a new one.
+- Tests run offline: `tests/conftest.py` forces mock mode and refuses network connections. A test that needs a model
+  stubs the provider (see `tests/test_performance.py` for examples).
+- Emergency rules and wording (`dentai/agents/triage_agent.py`, `data/templates/triage_script.md`) are fingerprinted in
+  `tests/test_performance.py`. Changing them needs the owner's approval, then an updated fingerprint.
+- Write `# Assumption:` in a comment when code relies on something not yet confirmed.
 - Short, clear commit messages: what changed and why.

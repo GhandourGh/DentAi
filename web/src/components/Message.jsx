@@ -3,11 +3,10 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, FileText, RotateCcw } from 'lucide-react';
 import { clock, fill, money, numericDate, segments, tr } from '../lib/i18n.js';
 import { useDentAi } from '../lib/useDentAi.jsx';
-import { KB } from '../mock/clinic.js';
-import { AppointmentCard, DetailsForm, SlotPicker, VerifyForm } from './BookingBlocks.jsx';
+import { KB } from '../api/clinic.js';
 import { Bold, BookingCard } from './BookingCard.jsx';
 import { Mark } from './Brand.jsx';
-import { CallbackForm, TriageCard } from './TriageBlocks.jsx';
+import { TriageCard } from './TriageBlocks.jsx';
 import { Button } from './ui.jsx';
 
 const ENTER = { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.24, ease: [0.2, 0.8, 0.2, 1] } };
@@ -53,7 +52,7 @@ export function AssistantMessage({ message: m, isLast, live, inspecting, onInspe
         )}
 
         {done && m.rows && <PriceList rows={m.rows} />}
-        {done && m.block && <Block block={m.block} live={live} onDial={onDial} />}
+        {done && m.block && <Block block={m.block} onDial={onDial} />}
         {done && m.sources.length > 0 && <Sources ids={m.sources} open={open} cited={cited} onToggle={() => { setOpen(!open); setCited(null); }} />}
 
         {done && isLast && m.quick && !state.busy && (
@@ -107,18 +106,12 @@ function PriceList({ rows }) {
   );
 }
 
-/* Only the newest block is interactive. Earlier forms are hidden. */
-function Block({ block, live, onDial }) {
-  const { conv } = useDentAi();
-  const { draft, verify, callback } = conv;
+/* Cards the API attaches to a reply: a confirmed booking or emergency guidance. */
+function Block({ block, onDial }) {
   switch (block.type) {
-    case 'details': return live && draft?.mode === 'new' && !draft.phone ? <DetailsForm /> : null;
-    case 'slots': return live && draft ? <SlotPicker /> : null;
-    case 'verify': return live && verify ? <VerifyForm bookingRef={block.ref} /> : null;
     case 'booking': return <BookingCard appointment={block.appointment} />;
     case 'triage': return <TriageCard level={block.level} onDial={onDial} />;
-    case 'callback': return live && !callback ? <CallbackForm /> : null;
-    default: return <AppointmentCard block={block} live={live && !draft} />;
+    default: return null;
   }
 }
 

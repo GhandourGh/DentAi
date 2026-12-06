@@ -1,4 +1,19 @@
+"""Shared test setup. Tests run offline: mock mode is forced before any DentAi module reads its settings,
+and network connections fail, so no test can reach Gemini or a local Ollama server by accident."""
+import os
+import socket
+
+os.environ["DENTAI_MOCK"] = "1"
+os.environ["GOOGLE_API_KEY"] = ""   # load_dotenv never overrides a variable that is already set
+
 import pytest
+
+
+def _no_network(self, address):
+    raise ConnectionRefusedError(f"tests run offline (tried to connect to {address})")
+
+
+socket.socket.connect = _no_network
 
 
 @pytest.fixture(autouse=True)

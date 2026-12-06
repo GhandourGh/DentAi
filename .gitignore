@@ -5,12 +5,11 @@ __pycache__/
 venv/
 vectorstore/
 .cache/
-logs/*.jsonl
-logs/*.db
-logs/*.csv
+logs/*
+!logs/.gitkeep
 .pytest_cache/
 .DS_Store
 *.egg-info/
 vectorstore_dt/
+web/dist/
 data/corpus.zip
-data/corpus/

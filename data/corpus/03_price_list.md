@@ -1,6 +1,6 @@
 # Price List (2026)
 
-<!-- Assumption: prices are realistic estimates for Paris, invented for the demo. -->
+<!-- Sample data: prices are realistic estimates for Paris. Replace them with the clinic's own price list. -->
 
 All prices are in euros and include VAT. Social security (Assurance Maladie) reimburses 70% of its own
 official base rate for basic care, which is not the same as 70% of our price. Your mutuelle (top-up insurance)

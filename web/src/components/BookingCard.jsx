@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarCheck, Check, Copy, CreditCard, Info, MapPin } from 'lucide-react';
 import { fill, longDate, UI } from '../lib/i18n.js';
-import { CLINIC } from '../mock/clinic.js';
+import { CLINIC } from '../api/clinic.js';
 import { Button } from './ui.jsx';
 
 /* "**bold**" inside an interface text. */
