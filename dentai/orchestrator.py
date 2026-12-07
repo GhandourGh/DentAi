@@ -61,7 +61,7 @@ class Receptionist:
 
         self.llm.on_event = relay if on_event else None
         try:
-            with providers.block_gemini(self.llm.local_only):     # Free mode: refused at the API call itself too
+            with providers.block_gemini(self.llm.local_only):     # Local mode: refused at the API call itself too
                 out = self._chat(message)
         finally:
             self.llm.on_event = None
@@ -228,7 +228,7 @@ class Receptionist:
                         reply, citations = info_agent.idk(s.lang), []     # offline rules would only repeat themselves
                     elif not verdict["passed"]:
                         # One second try, told exactly what the Evaluator found wrong: strong model in Gemini mode, the
-                        # same local model in Free mode. It reuses the first search (no new rewrite or retrieval).
+                        # same local model in local mode. It reuses the first search (no new rewrite or retrieval).
                         self._status("correcting")
                         feedback = verdict.get("issue") or verdict.get("reason", "")
                         res = info_agent.answer(message, s, self.llm, escalate=True, feedback=feedback, prior=res)

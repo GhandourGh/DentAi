@@ -19,7 +19,7 @@ def local_model(monkeypatch):
     monkeypatch.setattr(config, "MOCK", False)
     monkeypatch.setattr(config, "FREE_MODEL", "test-model")
     monkeypatch.setattr(providers, "ollama_available", lambda *a: True)
-    monkeypatch.setattr(providers, "call_gemini", lambda *a, **k: pytest.fail("Gemini was called in Free mode"))
+    monkeypatch.setattr(providers, "call_gemini", lambda *a, **k: pytest.fail("Gemini was called in local mode"))
     monkeypatch.setattr(providers, "call_ollama", lambda model, prompt, *a, **k: (calls.append(prompt), (reply[0], 5, 5))[1])
     return calls, reply
 

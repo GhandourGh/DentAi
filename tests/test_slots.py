@@ -1,7 +1,7 @@
 """The times in the reply, the buttons and the calendar must always agree."""
 import re
 import sqlite3
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
 
@@ -184,3 +184,12 @@ def test_the_free_cancellation_deadline_is_exactly_24_hours_before(monkeypatch):
     assert calendar.free_cancel_until(day(2026, 12, 1), time(15, 30)) == "2026-11-30T15:30"
     assert calendar.free_cancel_until(day(2026, 11, 30), time(20, 18)) is None      # the deadline is right now
     assert calendar.free_cancel_until(day(2026, 11, 30), time(9, 0)) is None
+
+
+def test_sample_bookings_can_be_turned_off(monkeypatch):
+    from dentai import config
+    from dentai.tools import calendar
+    day = next(d for d in (date.today() + timedelta(days=i) for i in range(1, 15)) if calendar.is_open_day(d))
+    monkeypatch.setattr(config, "SAMPLE_BOOKINGS", False)
+    free = calendar.check_availability(day, limit=100)
+    assert free and len(free) == len(calendar._day_slots(day))      # a real calendar starts with every slot free

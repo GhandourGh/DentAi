@@ -31,7 +31,7 @@ def _loopback(host: str | None) -> bool:
 
 
 def _require_local(request: Request) -> None:
-    # This demo has no staff authentication. Allow the local app (including its
+    # There is no staff authentication yet. Allow the local app (including its
     # Vite proxy) and block non-local client, Host and browser Origin values.
     origin = request.headers.get("origin")
     forwarded = request.headers.get("x-forwarded-for", "")

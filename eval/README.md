@@ -1,12 +1,12 @@
 # Evaluation
 
-| File | What | Honest? |
+| File | What | Unbiased? |
 |---|---|---|
-| `testset.jsonl` | 58 labelled messages written while building the system. Rules were fixed after seeing failures on it (e.g. the bike-accident case), so it is a **development set**: scores on it are optimistic. | dev |
+| `testset.jsonl` | 58 labelled messages written while building the system. Rules were fixed after seeing failures on it (e.g. the bike-accident case), so it is a **development set**: scores on it are optimistic. | no |
 | `retrieval_hard.jsonl` | 30 search queries with typos, slang, French | partly (same author as the documents) |
-| `heldout.jsonl` | **Not written yet.** It must be written by teammates who have not read the code or the documents, and nobody tunes on it. Until it exists, the receptionist's reported scores come from the dev set above and are optimistic. | yes, once written |
+| `heldout.jsonl` | **Not written yet.** Questions from people who have not read the code or the documents, never used for tuning. Until it exists, every score comes from the development set and is optimistic. | yes, once written |
 
-## Writing held-out questions (each teammate: 10–15 lines)
+## Writing held-out questions
 
 Without opening `data/corpus/` or the code, imagine real patients texting the clinic. Mix prices, hours, bookings,
 emergencies (described in your own words, no medical keywords on purpose), questions the clinic can't answer,

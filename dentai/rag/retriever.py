@@ -53,7 +53,7 @@ than then been being offer offers cost costs""".split())
 
 
 def needs_rewrite(message: str, lang: str = "en") -> bool:
-    """Free mode: is a model call to rewrite the query worth it? Yes for French (English-only embeddings) and
+    """Local mode: is a model call to rewrite the query worth it? Yes for French (English-only embeddings) and
     for words of 4+ letters that the documents never use (typos, slang, synonyms)."""
     index = clinic_index()
     with index.lock:

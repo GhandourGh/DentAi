@@ -98,6 +98,7 @@ cd web && npm install && npm run dev     # web app on port 5173
 | `FREE_MODEL` / `LOCAL_MODEL` | The Ollama model for local mode and for the cloud fallback (`qwen2.5:7b` on 16 GB). |
 | `GOOGLE_API_KEY`, `CHEAP_MODEL`, `STRONG_MODEL` | Gemini settings for cloud mode. Without a key the app runs on offline rules only. |
 | `DENTAI_DEV_TOOLS` | `1` adds traces, model calls, timings and costs to API replies and shows the "Behind the scenes" inspector in the web app. Off by default. |
+| `DENTAI_SAMPLE_BOOKINGS` | `1` (default) fills each new calendar day with placeholder bookings so availability looks realistic; `0` for a real calendar. |
 | `DENTAI_CORS_ORIGINS` | Comma-separated origins allowed to call the API when the web app is served from another origin. |
 
 ## Develop
@@ -130,7 +131,8 @@ Working rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Authentication.** The API and the staff pages (summary, Knowledge Base) have no login. The Knowledge Base only
   accepts requests from this computer; everything else is open.
 - **Sessions** live in the API process's memory: a restart ends every conversation, and only one process can run.
-- **Calendar** is a local SQLite file; a clinic would connect its practice management software.
+- **Calendar** is a local SQLite file with placeholder bookings (`DENTAI_SAMPLE_BOOKINGS`); a clinic would connect
+  its practice management software.
 - **Clinic data and triage script** are samples and need clinical validation. Hours also live in both
   `02_opening_hours.md` and `dentai/agents/schedule.py`.
 - **Embeddings are English-only**; French works through query rewriting, which costs one extra model call.

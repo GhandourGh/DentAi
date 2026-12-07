@@ -3,7 +3,8 @@
 Design choice: the LLM only *extracts* what the patient wants. Plain Python code calls these tools.
 The model never writes to the calendar directly, so a hallucination cannot create or delete a booking.
 
-The calendar is pre-filled with fake bookings (about 40% of slots) so the demo shows real conflicts.
+With DENTAI_SAMPLE_BOOKINGS=1 (the default while the clinic data is sample data), each new day starts with about
+40% of its slots taken by placeholder bookings, so availability looks realistic. Set it to 0 for a real calendar.
 """
 import hashlib
 import random
@@ -55,7 +56,7 @@ def _ensure_day(c, d: date) -> None:
         return
     for s in _day_slots(d):
         seed = int(hashlib.md5(f"{d}{s}".encode()).hexdigest(), 16)
-        busy = (seed % 100) < BUSY_RATE * 100
+        busy = config.SAMPLE_BOOKINGS and (seed % 100) < BUSY_RATE * 100
         c.execute("INSERT INTO slots VALUES (?,?,?,?,?,?,?)",
                   (d.isoformat(), s, "taken" if busy else "free", None, None, None, None))
 

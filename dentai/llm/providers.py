@@ -49,7 +49,7 @@ def call_gemini(model: str, prompt: str, system: str = "", json_mode: bool = Fal
                 temperature: float = 0.2) -> tuple[str, int, int]:
     global _gemini_client
     if _gemini_blocked.get():
-        raise GeminiBlocked("Free mode: paid Gemini calls are blocked")
+        raise GeminiBlocked("Local mode: paid Gemini calls are blocked")
     from google import genai
     from google.genai import types
 

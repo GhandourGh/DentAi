@@ -165,7 +165,7 @@ def main():
     ap.add_argument("--sleep", type=float, default=0.0, help="pause between messages (free-tier rate limits)")
     ap.add_argument("--mock", action="store_true")
     ap.add_argument("--testset", default="eval/testset.jsonl",
-                    help="eval/heldout.jsonl = questions written by teammates who never saw the code (the honest score)")
+                    help="eval/heldout.jsonl = questions written by someone who never saw the code or documents (the honest score)")
     ap.add_argument("--max-cost", type=float, help="stop once the estimated spend (USD, all strategies) reaches this")
     ap.add_argument("--stop-on-fallback", action="store_true", help="stop as soon as a fallback model answers")
     args = ap.parse_args()
