@@ -199,7 +199,7 @@ def test_cut_or_broken_ollama_replies(monkeypatch):
 
 @pytest.fixture
 def local_model(monkeypatch):
-    """Free mode with a fake local model. Returns the calls; it streams if (and only if) it is asked to."""
+    """Local mode with a fake local model. Returns the calls; it streams if (and only if) it is asked to."""
     from dentai import config
     from dentai.llm import providers, router
     monkeypatch.setattr(config, "MOCK", False)
@@ -470,7 +470,7 @@ def test_modes_have_different_scopes(monkeypatch):
 # ---------- Phase 4: reliability ----------
 
 def test_free_mode_blocks_gemini_at_the_api_call_itself(monkeypatch):
-    """Even if a bug in an agent called Gemini directly, Free mode refuses before any client is created."""
+    """Even if a bug in an agent called Gemini directly, local mode refuses before any client is created."""
     from dentai.agents import summary_agent
     from dentai.llm import providers
     monkeypatch.setattr(providers, "_gemini_client", None)

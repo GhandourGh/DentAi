@@ -1,6 +1,6 @@
-"""Time Free mode (local model only, never Gemini) on 15 practice messages and print every reply for review.
+"""Time local mode (local model only, never Gemini) on 15 practice messages and print every reply for review.
 
-    python scripts/free_mode_bench.py --model qwen2.5:7b
+    python scripts/local_mode_bench.py --model qwen2.5:7b
 
 Uses a temporary calendar and no answer cache. "key fact" is a simple text check: read the replies as well.
 """
@@ -43,7 +43,7 @@ def main():
     from dentai.tools import calendar
 
     def no_gemini(*a, **k):
-        raise SystemExit("BUG: Free mode tried to call Gemini")
+        raise SystemExit("BUG: local mode tried to call Gemini")
 
     providers.call_gemini = no_gemini
     config.MOCK = False          # the benchmark needs the local model, whatever the environment says

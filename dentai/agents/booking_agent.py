@@ -3,7 +3,7 @@
 Flow:  LLM extracts fields  ->  code validates (opening hours, lunch, Sundays)
        ->  tool: check_availability / book_slot / cancel_booking  ->  confirmation template.
 The LLM never touches the calendar itself (see dentai/tools/calendar.py).
-The calendar is a local demo; a real clinic would plug in its scheduling software here.
+The calendar is a local SQLite file; a clinic's own scheduling software would plug in here.
 """
 import json
 import re

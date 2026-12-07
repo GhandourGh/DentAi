@@ -34,7 +34,7 @@ if MODEL_MODE not in ("local", "cloud"):
 DEV_TOOLS = os.getenv("DENTAI_DEV_TOOLS", "0") == "1"
 
 # Local mode: its model (default: LOCAL_MODEL) and how many chunks to read. On a laptop,
-# reading the prompt takes longer than writing the reply, so Free mode reads at most 4 chunks + the clinic card
+# reading the prompt takes longer than writing the reply, so local mode reads at most 4 chunks + the clinic card
 # (3 missed "is it expensive to fix a cavity" in the hard retrieval set).
 FREE_MODEL = os.getenv("FREE_MODEL", "").strip() or LOCAL_MODEL
 FREE_TOP_K = int(os.getenv("FREE_TOP_K", "4"))
@@ -63,6 +63,10 @@ MAX_TOKENS = {"intent": 40, "rewrite": 40, "booking": 120, "chat": 120, "info": 
 # Mock mode = no model calls at all, only offline rules. Forced with DENTAI_MOCK=1, and on automatically in cloud
 # mode without a Gemini key. Local mode needs no key: it only talks to Ollama.
 MOCK = os.getenv("DENTAI_MOCK", "0") == "1" or (MODEL_MODE == "cloud" and not GOOGLE_API_KEY)
+
+# Placeholder bookings in a new calendar day (dentai/tools/calendar.py), so availability looks realistic while the
+# clinic data is sample data. Set DENTAI_SAMPLE_BOOKINGS=0 for a real calendar.
+SAMPLE_BOOKINGS = os.getenv("DENTAI_SAMPLE_BOOKINGS", "1") == "1"
 
 # Retrieval settings
 CHUNK_SIZE = 600       # characters per chunk

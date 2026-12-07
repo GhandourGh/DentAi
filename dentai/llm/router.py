@@ -91,7 +91,7 @@ class LLMRouter:
 
     @property
     def scope(self) -> str:
-        """Mode and models. Saved answers are only reused in the same scope: never a Free-mode answer in Gemini mode."""
+        """Mode and models. Saved answers are only reused in the same scope: never a local-mode answer in Gemini mode."""
         if config.MOCK:
             return "mock"
         return f"free:{config.FREE_MODEL}" if self.local_only else f"gemini:{config.CHEAP_MODEL}+{config.STRONG_MODEL}:{self.strategy}"
@@ -110,7 +110,7 @@ class LLMRouter:
         if config.MOCK:
             return "mock", "mock", "mock mode (no API key or DENTAI_MOCK=1)"
         if self.local_only:            # checked first so escalation and baselines cannot bypass it
-            return "local", config.FREE_MODEL or "local", f"{task}: free mode, local model only"
+            return "local", config.FREE_MODEL or "local", f"{task}: local mode, local model only"
         if escalate:
             return "strong", config.STRONG_MODEL, f"{task}: escalated after a failed check"
         if self.strategy == "always_strong":

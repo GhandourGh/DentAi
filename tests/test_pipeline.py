@@ -568,7 +568,7 @@ def test_paid_eval_stops_on_budget_or_fallback():
     assert "fallback" in stop_reason({**row, "fallbacks": 1}, 0.01, 0.45, True)
 
 
-# ---------- Free mode and reworded fixed replies ----------
+# ---------- Local mode and reworded fixed replies ----------
 
 def test_free_mode_never_calls_gemini(monkeypatch):
     from dentai import config
@@ -617,7 +617,7 @@ def test_i_dont_know_gives_the_clinic_number():
         assert "+33 1 23 45 67 89" in text and "?" not in text
 
 
-# ---------- Free mode speed-ups must stay safe ----------
+# ---------- Local mode speed-ups must stay safe ----------
 
 def test_free_mode_rules_never_decide_a_possible_emergency():
     import json
@@ -682,7 +682,7 @@ def test_free_mode_skips_the_router_and_rewrite_calls(monkeypatch):
     assert out["agent"] == "Info" and "60" in out["reply"] and used == ["small"]   # one AI call, with FREE_MODEL
 
 
-# ---------- Wrong answers found in Free mode ----------
+# ---------- Wrong answers found in local mode ----------
 
 def test_percent_of_our_price_is_removed_or_rejected():
     import json
