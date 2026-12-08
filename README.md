@@ -1,4 +1,54 @@
-# DentAi
+# Lunex.ai
+
+Lunex.ai is a local AI receptionist showcase for service businesses. It has a live Ollama demo and a signed-in business workspace. See [DEMO_GUIDE.md](DEMO_GUIDE.md) for a walkthrough and [PRODUCT_STATUS.md](PRODUCT_STATUS.md) for deployment limits.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+ollama pull qwen2.5:3b
+npm --prefix web ci
+```
+
+With Ollama running locally, start these in separate terminals:
+
+```sh
+.venv/bin/python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
+npm --prefix web run dev -- --host 127.0.0.1 --strictPort
+```
+
+Open [the landing page](http://127.0.0.1:5173/) or [the workspace](http://127.0.0.1:5173/workspace). The default model is `qwen2.5:3b`. Override it via `LUNEX_OLLAMA_MODEL`; `OLLAMA_URL` configures the Ollama server. `LUNEX_DB` can point to an alternate SQLite file. The default is `logs/lunex.sqlite3`. Use a separate database and fictional records for demos. The frontend and API are intended to share an origin via the Vite proxy in local development.
+
+### Lunex-only staging
+
+Build the web app with its default same-origin API URL, then run the isolated server:
+
+```sh
+npm --prefix web run build
+.venv/bin/python -m uvicorn api.lunex_server:app --host 127.0.0.1 --port 8011
+```
+
+Open [local staging](http://127.0.0.1:8011/). This entry point serves the built Lunex routes and `/api/lunex` without enabling the legacy dental API. `/healthz` checks server liveness only. Before a hosted rollout, terminate TLS at a trusted proxy, set `LUNEX_SECURE_COOKIE=1` and `LUNEX_ORIGIN` to the exact HTTPS origin, trust forwarded addresses only from that proxy, and disable buffering for streaming chat. Preserve the app’s framing headers so only the public receptionist can be embedded. Request limits are shared through SQLite for processes using the same database. Run one application process so Ollama concurrency stays within the process-wide inference limit.
+
+For a closed pilot, create the owner workspace first and restart with `LUNEX_PUBLIC_REGISTRATION=0`. Existing sign-in, team invitations, and customer request links continue to work.
+
+Use `/readyz` for low-frequency readiness probes. It returns HTTP 503 when the build is missing assets, the database is unavailable or not migrated, or the configured model is absent from Ollama. The model check does not load model weights or exercise inference. Keep `/healthz` separate for process liveness so an Ollama outage does not restart the web server.
+
+Password recovery is disabled by default. To enable it, configure the exact public HTTPS `LUNEX_ORIGIN`, `LUNEX_SMTP_HOST`, `LUNEX_MAIL_FROM`, and the TLS port (`LUNEX_SMTP_PORT`, default 465). Supply both `LUNEX_SMTP_USERNAME` and `LUNEX_SMTP_PASSWORD` if the server requires authentication. Test delivery in a staging mailbox before rollout. Do not log request bodies or enable click tracking on password-reset mail.
+
+### Backup and recovery
+
+Run a snapshot as the server operator. Put the backup in an existing, encrypted directory with restricted access. Each command requires a new destination file.
+
+```sh
+.venv/bin/python -m api.lunex_backup backup /secure/backups/lunex-2026-12-08.sqlite3
+.venv/bin/python -m api.lunex_backup restore /secure/backups/lunex-2026-12-08.sqlite3 /secure/recovery/lunex.sqlite3
+```
+
+The backup uses SQLite's snapshot API, so the source can remain online. It uses `LUNEX_DB` or the default database unless `--source` is set. Restore validates the snapshot and writes a new file, leaving the live database intact. Test the restored file in an isolated instance with `LUNEX_DB` set to the new path. Old sessions, pending invitations, and reset links are revoked on the restored copy.
+
+Backups contain customer records and password hashes. Apply a backup expiry policy separately from app retention, and reconcile deletions, booking changes, and access changes after the snapshot date before any restored database goes live. Deployment-specific backup scheduling, offsite encryption, access controls, and recovery drills remain operator tasks.
+
+## Legacy dental prototype
 
 DentAi is an AI receptionist for a dental clinic. It answers patients from the clinic's own documents, books real
 slots in the calendar, recognises dental emergencies and tells the patient who to call, and writes a summary for staff.

@@ -1,0 +1,3290 @@
+{
+ "remove": [],
+ "merge_into": {
+  "PRD-005": "QA-005",
+  "SEC-019": "BE-034",
+  "SEC-020": "BE-032",
+  "BE-039": "SEC-027",
+  "SEC-029": "VOX-026",
+  "VOX-033": "SEC-030",
+  "ONB-040": "AI-033",
+  "QA-010": "FE-012",
+  "BE-031": "SEC-013",
+  "VOX-013": "BE-028",
+  "ONB-038": "WF-034",
+  "SEC-024": "INT-005"
+ },
+ "dep_alias": {
+  "BE:migrations framework": "BE-001",
+  "BE:interactions table": "BE-014",
+  "BE:availability/booking engine API": "BE-020",
+  "WF:lead processor upsert_from_interaction": "WF-014",
+  "BE:booking engine book()": "BE-019",
+  "WF:recognise_caller": "WF-015",
+  "BE:contacts and appointments queries": "BE-021",
+  "BE:engine reschedule()": "BE-019",
+  "BE:engine cancel()": "BE-019",
+  "WF:lead processor and question definitions": "WF-014",
+  "ONB:RuntimeConfig qualification": "ONB-005",
+  "BE:tasks": "BE-022",
+  "WF:callback_promise rules": "WF-011",
+  "WF:decide_escalation": "WF-024",
+  "BE:tasks and notifications": "BE-027",
+  "ONB:published knowledge chunks": "ONB-017",
+  "ONB:RuntimeConfig rt-1 compile": "ONB-005",
+  "BE:interactions and transcript_segments": "BE-014",
+  "FE:API client and routes": "FE-002",
+  "BE:public link resolution": "BE-020",
+  "ONB:test-sessions create": "ONB-024",
+  "FE:test console UI": "ONB-023",
+  "BE:job runner": "BE-025",
+  "WF:lead processor": "WF-014",
+  "BE:interactions": "BE-014",
+  "SEC:secrets and DPA process": "SEC-021",
+  "ONB:publish flow": "ONB-009",
+  "UX:decision on whether marketing keeps the two unused script fonts": "UX-029",
+  "AI:chat runtime owner agrees on writer interface": "AI-001",
+  "PRD:appointment status decision": "PRD-003",
+  "FE:pages migrated to /api/v1": "FE-030",
+  "WF:lead stage endpoint POST /leads/{id}/stage": "WF-012",
+  "WF:appointment status endpoint POST /appointments/{id}/status": "WF-018",
+  "QA:Playwright and axe harness": "QA-011",
+  "SEC:SSRF-guarded HTTP client": "SEC-018",
+  "FE:settings shell": "FE-029",
+  "SEC:RateLimit policy": "SEC-005",
+  "BE:leads/tasks services": "BE-018",
+  "BE:booking engine read API": "BE-020",
+  "BE:appointments API": "BE-021",
+  "BE:booking engine v2": "BE-019",
+  "SEC:erasure flow": "SEC-014",
+  "SEC:monitoring": "SEC-039",
+  "BE:migration step 11 (blueprint 04 section 17.3.1 step 15 mapping)": "BE-006",
+  "AI:rt-1 contract agreed with AI workstream": "AI-001",
+  "SEC:SSRF review of fetcher design": "SEC-018",
+  "BE:DB job runner (jobs table, worker)": "BE-025",
+  "AI:LLM provider interface for import extraction": "AI-002",
+  "BE:workspaces table (industry, status, live_since, hours_json, closures_json, timezone, locale)": "BE-006",
+  "BE:POST /api/v1/auth/signup returning workspace_id": "BE-008",
+  "FE:app shell, router and API client": "FE-001",
+  "UX:design primitives": "UX-007",
+  "FE:app shell and router": "FE-001",
+  "AI:chat runtime with dry_run tools and per-turn understanding events": "AI-017",
+  "BE:interactions columns is_test, receptionist_version_id, config_hash; Inbox and Reports exclude tests": "BE-014",
+  "VOX:browser web-call token and voice provider": "VOX-021",
+  "FE:router for /w/:ws/receptionist/*": "FE-001",
+  "UX:SectionNav with status dots and design primitives": "UX-015",
+  "BE:booking engine reads RuntimeConfig.rules.booking": "BE-019",
+  "INT/BE:notification rules view endpoint": "BE-027",
+  "VOX:number provisioning and forwarding verification": "VOX-024",
+  "WF:industry template content": "WF-008",
+  "QA:Playwright infrastructure and eval harness": "QA-011",
+  "AI:eval harness": "AI-028",
+  "BE:memberships table with explicit owner role and GET /api/v1/me": "BE-006",
+  "FE:router, layouts and auth guards that read capabilities": "BE-007",
+  "FE:i18n infrastructure (web/src/lib/i18n.js)": "FE-006",
+  "BE:GET /api/v1/me": "BE-007",
+  "BE:RBAC enforcement reading the catalogue": "BE-007",
+  "QA:test harness": "QA-003",
+  "FE:Home and Inbox pages": "FE-017",
+  "showcase seed data (WF templates; ONB or QA seed)": "WF-034",
+  "FE:routed pages": "FE-033",
+  "PRD:all other Milestone A tasks from workstreams FE, BE, AI, VOX, WF, ONB, SEC, QA, INT": "AUD-024",
+  "PRD:all Milestone B tasks from all workstreams": "QA-030",
+  "BE:operators table": "BE-033",
+  "BE:memberships": "BE-006",
+  "FE:app shell and routes": "FE-001",
+  "FE:Inbox and Lead pages": "FE-022",
+  "FE:Home, Inbox, Calendar pages": "FE-025",
+  "FE:code-splitting": "FE-011",
+  "AUD:remove the Lunex router from api/main.py (legacy split)": "AUD-006",
+  "BE:schema and scoped repository (Scoped) for tenant tables": "BE-002",
+  "BE:memberships and /w/:ws routing": "BE-007",
+  "PRD:permission matrix (role x capability)": "PRD-001",
+  "BE:users table": "BE-006",
+  "BE:sessions table with metadata columns": "BE-006",
+  "BE:audit_log table": "BE-026",
+  "BE:appointments": "BE-021",
+  "BE:jobs runner and interactions tables": "BE-025",
+  "BE:contacts, interactions and appointments schema": "BE-017",
+  "BE:schema": "BE-017",
+  "FE:Inbox page": "FE-017",
+  "ONB:receptionist config schema and publish endpoint": "ONB-009",
+  "AI:compiled prompt and first utterance": "AI-015",
+  "BE:usage_events table": "BE-034",
+  "VOX:provider adapters (call ids, webhook formats)": "VOX-018",
+  "INT:outbound webhook delivery client": "INT-005",
+  "VOX:email provider adapter": "VOX-029",
+  "VOX:recording capture": "VOX-026",
+  "VOX:provider delete APIs": "VOX-018",
+  "QA:test infrastructure and CI test stage": "QA-020",
+  "VOX:provider usage reports and webhooks": "VOX-032",
+  "FE:i18n infrastructure and locale/workspace timezone provider": "FE-001",
+  "BE:app skeleton": "AUD-015",
+  "BE:migrations": "BE-001",
+  "AI:tool layer": "AI-003",
+  "AI:extract_call": "AI-022",
+  "AI:runtime": "AI-017",
+  "UX:primitives": "UX-007",
+  "BE:jobs": "BE-025",
+  "BE:outbox": "BE-023",
+  "WF:transfer rules": "WF-024",
+  "AI:compiled prompt": "AI-015",
+  "ONB:publish": "ONB-009",
+  "ONB:phone UI": "ONB-035",
+  "SEC:retention": "SEC-013",
+  "WF:notification rules": "WF-030",
+  "SEC:erasure": "SEC-014",
+  "BE:workspace repository and migrations": "BE-006",
+  "ONB:receptionist draft config API": "ONB-006",
+  "BE:workspace and migrations": "BE-006",
+  "BE:leads entity and repository": "BE-018",
+  "BE:events outbox and handlers": "BE-023",
+  "AI:extraction schema (Extraction object)": "AI-001",
+  "BE:contacts repository and normalize_contact": "BE-011",
+  "BE:booking engine": "BE-019",
+  "BE:booking engine capacity per assignee and pooled": "BE-019",
+  "BE:tasks repository and dedupe_key": "BE-022",
+  "BE:background job runner": "BE-025",
+  "BE:jobs with run_after": "BE-025",
+  "BE:knowledge_gaps tables": "BE-001",
+  "AI:report_unknown live tool and unanswered_questions extraction": "AI-013",
+  "ONB:add_faq_to_draft and receptionist.published event": "ONB-009",
+  "UX:components": "UX-019",
+  "BE:notes and mentions_json": "BE-022",
+  "BE:team membership": "BE-009",
+  "BE:notifications_sent and notification.requested consumer": "BE-027",
+  "FE:settings shell and API client": "FE-029",
+  "UX:form components": "UX-018",
+  "BE:workspace and entity repositories": "BE-018",
+  "QA:frozen-clock utilities and E2E harness": "QA-002",
+  "VOX:SMS provider and templates": "VOX-027",
+  "VOX:SMS and email delivery and delivery webhook": "VOX-027",
+  "VOX:voice provider transfer webhook": "VOX-025"
+ },
+ "patch": {
+  "QA-005": {
+   "details": "Load the catalogue data file (PRD-001). For each route in the registry, read its required capability; for each role (owner, admin, staff, unauthenticated, operator) compute expected outcome: 2xx/validation-error-but-not-403 when the role holds the capability, 403 with error.code=forbidden otherwise. Owner-only actions (billing, delete workspace, transfer ownership, owner role changes) denied to admin. Staff scoping (PRD-006): staff sees mine+unassigned only, 404 on others' assigned items where the rule says so. Matrix is also written as docs/permission-matrix.md artefact to detect drift. Adding a capability without test expectation fails. Lead merge: absorbs PRD-005. QA owns the permission-matrix and cross-tenant test implementation; PRD-001 owns the capability catalogue content; SEC-004 owns only the route permission registry.",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-034": {
+   "details": "usage.record(tx,kind,quantity,provider,unit,cost_micros,interaction_id,occurred) into usage_events (table from 0020) with idempotency on (workspace,kind,interaction) for call kinds; daily usage.rollup job for the ops console. AI calls record llm_call with tokens in quantity and cost 0 for Ollama. Billing periods and subscriptions are out of scope (B, owner PRD). Lead merge: absorbs SEC-019 (LLM usage ledger, zero cost shown honestly for local Ollama, usage_daily). This task is the single owner of usage_events/usage_daily.",
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "BE-032": {
+   "details": "Move to lunex/ops/backup.py (python -m lunex.ops.backup snapshot|restore|verify). Snapshot via sqlite3 online backup API (works in WAL), then integrity_check and migration-version record in a sidecar JSON; restore to a NEW file, verify, revoke all sessions (table sessions, by deleting rows) and operator_sessions. Scheduled job backup.snapshot every 15 min keeping last 96 plus daily 35 days; hook used by BE-001 pre-migration snapshot. Offsite encrypted copy and restore drill are SEC-owned; BE exposes snapshot file list and size to /ops/health. Lead merge: absorbs SEC-020 (nightly local snapshot and one-command restore drill script). SEC-038 builds offsite encrypted backups on top. [A1 SLICE] Scheduled snapshot script and restore note. [Deferred] Offsite and encryption.",
+   "milestone": "A1",
+   "priority": "P1",
+   "acceptance_criteria": [
+    "Restore of a snapshot passes migrate check",
+    "For A1 the criterion is limited to: Scheduled snapshot script and restore note."
+   ],
+   "title": "Backup tool evolution and scheduled snapshots (A1 slice)",
+   "complexity": "S"
+  },
+  "SEC-027": {
+   "details": "Support access grants are enforced by the operator module. Each access writes an audit event (SEC-009). Access requires an active grant. Customer content access rules follow the privacy design in section 5. Lead merge: absorbs BE-039. Owns the support_access_grants table (time-boxed, owner-visible) plus enforcement and audit; depends on BE-033 operator backend.",
+   "milestone": "B"
+  },
+  "VOX-026": {
+   "details": "Off by default (blueprint 15.2). When on: greeting adds the notice and right to object ('dites \"pas d'enregistrement\"'). An objection stops recording for that call, or the recording is discarded at ingestion if mid-call stop is unsupported [VERIFY]; sets contacts.recording_objection. Lunex stores recording_ref and recording_expires (7 to 90 days, default 30). Erasure of a contact deletes the provider recording through the API (section 5.15). Lead merge: absorbs SEC-029 (owner-only opt-in with recorded acknowledgement, caller objection flag contacts.recording_objection, consent record with version and timestamp, storage controls).",
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "SEC-030": {
+   "details": "Delete voice recordings and transcripts, and SMS logs, at the provider after ingestion (data minimisation) and when retention or erasure requires it. Erasure (SEC-014) and retention (SEC-013) enqueue provider delete jobs. The deletion_requests record is completed with counts only. Lead merge: absorbs VOX-033 (provider-side data minimisation after ingestion and provider deletion on contact erasure and workspace closure).",
+   "milestone": "B"
+  },
+  "AI-033": {
+   "details": "POST /api/v1/w/{ws}/receptionist/evals/run runs the tenant subset (BK-01, KB-01/03/04, ES-01/03, SEC-01, GEN-02) against the draft with a 3-minute budget, dry-run, returns pass/fail per scenario for the publish dialog. thresholds.yaml holds Gate A/B numbers used by the CLI. Lead merge: absorbs ONB-040 (saved-scenario regression before Publish; the Publish dialog calls this runner).",
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "FE-012": {
+   "details": "Add vitest, jsdom, @testing-library/react and user-event, msw. test/setup.ts (providers wrapper renderWithApp with session and capabilities options), MSW handlers for the draft contract (me, home, inbox, leads, contacts, appointments, tasks) with factories matching the API objects; npm run test and test:ci. Hand QA the harness for Playwright reuse of fixtures. Lead merge: absorbs QA-010 (Vitest + Testing Library + MSW). Single frontend unit-test harness owned by FE; QA adds coverage gates in CI (QA-020). [A1 SLICE] Vitest, Testing Library and MSW harness. [Deferred] Lint baseline coupling.",
+   "milestone": "A1",
+   "priority": "P1",
+   "acceptance_criteria": [
+    "npm run test runs in under 60 s locally and in CI",
+    "renderWithApp({capabilities:[...]}) works in a sample test",
+    "For A1 the criterion is limited to: Vitest, Testing Library and MSW harness."
+   ],
+   "title": "Frontend test harness: Vitest, Testing Library, MSW, fixtures (A1 slice)",
+   "complexity": "S"
+  },
+  "SEC-013": {
+   "details": "Current retention covers public chat transcripts only (lunex.py:1190-1204, F14). Defaults: transcripts (calls and public chats) 180 days, configurable 7 to 365, job deletes segments and keeps the interaction summary; owner playground and test interactions 7 days; landing-page demo chats (business IS NULL) 1 hour, run by the job and not only on start_chat; contacts, leads, appointments, notes and tasks until deleted or 24 months after last interaction, with a 30-day notice in the Inbox before deletion (notice flow is FE); audit log 12 months; notifications_sent recipient fields 90 days then nulled; sessions, invites, resets and rate-limit rows at expiry; deletion_requests kept 5 years (no PII). Recordings and backups retention are B items (SEC-029, SEC-038). Lead merge: absorbs BE-031. Also owns retention_policies and deletion_requests DDL (migration 0020); export v2 stays in SEC-015; usage_events DDL stays in BE-034.",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "BE-028": {
+   "details": "notification.send job: loads row, renders template (FR/EN, plain text + simple HTML, GSM-7 aware SMS variants), calls provider.send(channel adapter) outside any write tx, records provider_message_id/status/attempts; retries via job backoff; permanent failure sets failed and emits notification.failed. Provider interface EmailProvider.send / SmsProvider.send implemented by VOX for real providers; BE ships smtp (existing TLS-only rules preserved, loopback plain allowed for Mailpit when mode=local) and mock (writes to notifications_sent only). Core templates: password_reset, password_changed, invitation, booking_confirmation (with manage link and ICS), booking_changed, booking_cancelled, staff_new_booking, task_due, mention. Link host from LUNEX_ORIGIN only. Lead merge: absorbs VOX-013. The single sender job delivers email and SMS (SMS via the VOX-011 provider interface), recording one notifications_sent row per message.",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-034": {
+   "details": "Each seed: owner plus 2 staff (Alex owner, Sam estimator, L\u00e9a office), workflow settings with 2 assignment rules, about 10 contacts, 8 to 10 leads across all stages (1 disqualified, 1 lost with reason, 1 won with value), 5 to 7 appointments (past completed, past no-show, today, tomorrow, one requested), 12 to 15 interactions (2 chat, 3 form, rest phone marked simulated), tasks (2 overdue, 1 due soon), 2 to 3 notes with an @mention, 2 knowledge gaps (one at threshold 3), 1 failed transfer, published receptionist v1 with confirmed FAQs. Story beats per business from section 5.12: Rhone Moving (Claire Dubois visit tomorrow, garde-meuble gap at 3, urgent failed transfer, won 3,200 \u20ac, lost price, disqualified Marseille); Northside Auto (brake inspection today 14:00 with 2 of 2 bays used, non-drivable urgent callback, diagnostic to quote to won 640 \u20ac, motorway script transcript); Maple Home Services (gas-smell script then failed transfer, leak transfer, boiler service next week, heat-pump estimate completed, gap intervenez-vous le dimanche ?); Rivergate Realty (viewing ref. A123 requested, seller valuation hot lead, rental enquiry within fairness rules, lost competitor); Orchard Hall (wedding enquiry, tour Saturday, check_date task, 260-guest disqualified at capacity 180, proposal 15 days ago, won contract); Studio Meridian (self-booked consultations with reschedule history, no-show follow-up, workshop quote, English client). Prices match DEMO in api/lunex.py. Lead merge: absorbs ONB-038. Demo workspace receptionist configs (six fictional businesses) are produced by applying the templates (WF-009) as part of the seed content. [A1 SLICE] Seed one full moving business plus garage and home services. [Deferred] Wedding, real-estate and general seeds.",
+   "phase": 4,
+   "milestone": "A1",
+   "priority": "P0",
+   "acceptance_criteria": [
+    "Each of the six seeds shows every workflow beat listed for its business in section 5.12",
+    "Demo prices match DEMO values",
+    "Seed content contains no real personal data",
+    "For A1 the criterion is limited to: Seed one full moving business plus garage and home services."
+   ],
+   "title": "Demo seed content for six businesses (A1 slice)",
+   "complexity": "M"
+  },
+  "INT-005": {
+   "details": "Schedule 10s,1m,5m,30m,2h,6h,12h with jitter; 2xx ok; 410 disables endpoint; 429 honours Retry-After; per-endpoint concurrency 2; 20 consecutive failures or 5 days disables; stable webhook-id; response snippet scrubbed; attempts recorded outside write tx. Lead merge: absorbs SEC-024. Delivery worker owns outbound webhook signing (HMAC, timestamp, secret rotation overlap) as well as retry and circuit breaker; Milestone A.",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-004": {
+   "details": "Roles: owner, admin, staff. Permissions are named verbs (leads.read, leads.write, leads.export, receptionist.publish, privacy.erase, privacy.export, team.manage, billing.manage, phone.manage, recording.configure, audit.read). One dict maps role to permissions, generated from the PRD matrix. require(permission) returns Ctx(user_id, workspace_id, role); a workspace mismatch returns 404, not 403. GET /api/v1/w/:ws/me returns the permission list for the UI. Sensitive defaults owner-only: privacy.erase, privacy.export, recording.configure, billing.manage, team.manage. Lead CSV export owner plus admin is pending the PRD decision (today owner-only, lunex.py:776). Dynamic test: enumerate app.routes; every route must be declared (public, authenticated, or permission X). For each workspace route create W1 and W2, seed one object of each kind in W2, call as W1 owner with W2 ids and assert 404 with no data in the body; also assert the matrix for each role. Lead narrowing: this task keeps only the route permission registry (every route declares its capability) and its static lint; the permission-matrix and cross-tenant test implementation is owned by QA-004 and QA-005. [A1 SLICE] Route permission registry and lint. [Deferred] None.",
+   "title": "Route permission registry and lint (matrix tests are QA-004/QA-005) (A1 slice)",
+   "milestone": "A1",
+   "priority": "P0",
+   "acceptance_criteria": [
+    "Every route is in the permission registry (workstream A acceptance)",
+    "Cross-tenant matrix gives 0 leaks across all routes and roles",
+    "Owner-only permissions are denied to admin and staff",
+    "For A1 the criterion is limited to: Route permission registry and lint."
+   ],
+   "complexity": "S"
+  },
+  "VOX-004": {
+   "details": "VOX writes into BE tables and does not define them (section 7). Column details are in the notes file. phone_numbers lifecycle states (section 5.7): kyc_required, pending_kyc, kyc_rejected, provisioning, active, forwarding_verified, suspended, released. Idempotency keys (section 5.5): provider_webhook_receipts unique (provider, provider_call_id, event_type); voice_tool_invocations unique (provider, provider_call_id, idempotency_key). Interactions unique (provider, provider_call_id) belongs to BE. Lead decision L6: drop voice_tool_invocations; voice webhooks use the single tool_invocations table from AI-004. Keep agents, numbers and receipts only.",
+   "title": "Voice/telephony schema (agents, numbers, receipts)",
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "VOX-005": {
+   "details": "Tenant resolution order: voice_agents.provider_agent_id, then phone_numbers.e164 = to_number, then interactions(provider, provider_call_id). No match returns 404 and logs voice.unresolved_call. Tool calls may arrive before call_started, so the gateway get-or-creates the interaction from the tool payload. Lunex handler budget: asyncio.wait_for 2500 ms; on timeout or error return the speakable fallback and create a callback task in a separate short transaction. Retell side timeout 4000 ms so the fallback arrives first (section 5.5). Speakable fallbacks are AI-owned content enforced here: check_availability, book_visit, transfer_call (section 5.5). Local and Retell requests use the same gateway path (section 5.4). Lead decision L5/L6: tool names are the AI registry names; idempotency uses AI-004 tool_invocations (no voice_tool_invocations).",
+   "complexity": "L",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "VOX-011": {
+   "details": "Existing transport in api/lunex_mail.py becomes the smtp_tls provider. A smtp_plain_local variant is added for Mailpit (plain SMTP on 1025), allowed only on loopback. Password-reset rules must keep working: TLS-only in production, exact HTTPS origin, no logging of recipients, payloads or secrets (api/lunex.py:386-391). Mock SMS renders to Mailpit as email To sms+33612345678@sms.lunex.local, subject '[SMS simul\u00e9]', with a notifications_sent row provider='mock' (section 5.4). Lead narrowing: email provider interface and SMTP adapter are owned by BE-028; this task adds the SMS provider interface, loopback Mailpit SMTP variant and mock SMS provider, extending BE-028.",
+   "dependencies": [
+    "BE-028",
+    "VOX-002"
+   ],
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-023": {
+   "details": "Run every migration from the v10 fixture to head and from an empty DB; compare resulting schemas; integrity_check and foreign_key_check clean; migration is rerun-safe where promised; OpenAPI snapshot diff must be acknowledged by updating the snapshot file; every route has an error-envelope and capability in the registry; frontend MSW handlers regenerate from the snapshot (QA-010). Lead narrowing: the OpenAPI export and snapshot test file are owned by BE-036; this task only wires the migration, OpenAPI and schema-drift checks as required CI gates. [A1 SLICE] Migration and schema-drift gates. [Deferred] OpenAPI snapshot (BE-036).",
+   "milestone": "A1",
+   "priority": "P1",
+   "acceptance_criteria": [
+    "Both migration paths pass in CI",
+    "Breaking API change without snapshot update fails",
+    "For A1 the criterion is limited to: Migration and schema-drift gates."
+   ],
+   "title": "Migration, OpenAPI snapshot and schema-drift gates (A1 slice)",
+   "complexity": "S"
+  },
+  "SEC-008": {
+   "details": "Current sessions have a fixed 7-day expiry with no idle timeout, no metadata and no user-visible list (lunex.py:311-316, F10). New rules: idle timeout 7 days, absolute expiry 30 days; rotate the session on login and on password change. Change password (signed in) revokes all other sessions. The Profile \u2192 Sessions page lists sessions and allows revoke. Lead narrowing: sessions list/revoke endpoints and profile are BE-008; this task adds metadata columns, idle/absolute timeout, change-password-while-signed-in and revoke-others.",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-011": {
+   "details": "Booking management keys never expire today (lunex.py:887, 904-913, F15). New rule: a manage key expires 30 days after the appointment end; reschedule and cancel stop working at the appointment start time (current behaviour allows until start; keep that rule, add expiry). Keys are revoked on contact erasure (SEC-014). Invite key is returned by hand today (lunex.py:455-471, F16); emailing invites and proving email control is a B item owned by BE. Lead narrowing: manage-link expiry/regenerate is built in BE-020 and invite expiry in BE-009; this task is the lifecycle policy tests and any missing revocation paths.",
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "ONB-002": {
+   "details": "Create receptionist_versions per section 5.12. Status is draft, published or archived. Lazy draft creation as a copy of published. Published rows are immutable. Repository exposes create draft, update draft with revision, publish (archive previous, set number = max+1) and read by number or id. Lead narrowing: the receptionist_versions DDL and trigger are owned by BE-029; this task owns the versions repository and invariants.",
+   "dependencies": [
+    "BE-029",
+    "BE:migrations framework",
+    "ONB-001"
+   ],
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-034": {
+   "details": "Run budgets, axe on shell and each FE page in light and dark, keyboard-only pass of Inbox/Leads/Calendar, 320 px reflow, reduced motion, +30 percent text (xx locale), Lighthouse mobile on Home. Fix findings or record waivers. Lead narrowing: sign-off checklist only; the accessibility and performance suites are QA-018 and QA-019 and this task verifies they pass for Milestone A.",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-037": {
+   "details": "Lock file for Python dependencies (F20; requirements.txt is unpinned). CI runs pip-audit, npm audit and gitleaks, and the test suite. Images built in CI and pushed to GHCR. Deploy over SSH: docker compose pull and up -d. Migrations run as a one-shot container after an automatic snapshot. Rollback is the previous image tag plus snapshot restore if the schema changed. Lead narrowing: security gates and deploy workflow layered on QA-020 (PR pipeline owns stages, caching and sharding).",
+   "milestone": "B"
+  },
+  "WF-025": {
+   "details": "Section 5.6 W13. Normalise text (casefold, strip accents, stop words). Find an open gap in the same language with token-set Jaccard at least 0.6; add occurrence, or create gap with status open. Threshold: 3 or more occurrences in 7 days creates a Home needs-action row once and an owner notification once (knowledge_gap.threshold_reached). Each occurrence with a reachable contact creates F9 answer_question task. Owner can merge or split manually (merge endpoint is WF-026). Effect record_gap_occurrence. Lead note: no BE task delivers knowledge_gaps tables; this task owns its own migration after BE-001.",
+   "phase": 4,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-014": {
+   "details": "Trigger interaction.processed (after AI extraction for phone and chat; immediate for form, public booking and manual). Steps: spam or test check (stored, no records); contact match by E.164 phone then email; create contact (flag phone_masked if withheld) or existing-customer path (WF-015); intent by service_key: info only, unanswered question (W13 gap plus callback task), or service, quote or booking; lead upsert keyed by (contact, service_key); answers merged with source=ai never replacing source=staff, conflicting AI values set needs_review; qualification; assignment; interaction outcome and state; first_contact task when no appointment was booked; notifications. process_outcome(extraction) is owned by WF; AI returns the Extraction and BE owns repositories. Effects vocabulary is closed: create_task, complete_tasks, set_lead_stage, set_lead_fields, assign, set_interaction_state, schedule_job, cancel_jobs, request_notification, add_timeline_entry, record_gap_occurrence. Every handler is idempotent via dedupe keys. Lead note: the Extraction contract is defined here; AI-021 implements against it.",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "QA-008": {
+   "details": "Outbound: fake receiver (INT-008 sink) scripted to return 200, 500, timeout, 410, slow; assert backoff schedule on frozen clock, Standard Webhooks signature verifies with the reference algorithm, same event id and delivery id across retries, dead-letter after schedule, circuit breaker open and half-open, secret rotation overlap, replay from the log, per-workspace isolation (workspace A failures do not delay B). Inbound (voice and any provider): replay the same signed event 3 times gives one interaction/appointment/task; stale timestamp rejected; wrong signature 401; out-of-order call_ended before call_started; duplicate tool call with the same invocation id (tool_invocations, L6); tool gateway 2.5 s fallback creates exactly one callback task. Reuse, do not duplicate, INT-027 cases; this task owns the shared fake receiver and the cross-cutting idempotency invariants. Lead ordering fix: inbound-provider signature suites (SEC-023, VOX-005/006) are exercised in QA-030 (Milestone B); this task covers outbound webhook retry/idempotency and the generic inbound idempotency helper.",
+   "phase": 6,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-017": {
+   "details": "Locked disclosure: FR 'Je suis l'assistant virtuel (IA) de {business}'; EN 'I'm {business}'s AI assistant'. The owner may edit wording around it but never remove it. Server-side validator blocks publish without it (returns 422). Web chat widget shows a persistent 'Assistant IA / AI assistant' label next to the name. Transcript check verifies the first assistant segment contains the disclosure; failure raises compliance.disclosure_missing (B alert). When a call is transferred, staff are told the caller spoke with AI (B, VOX). /legal/ai page explains AI use in plain FR and EN (SEC-032). Lead ordering fix: moved to phase 4 so the validator is wired to the publish endpoint (ONB-009).",
+   "phase": 4,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "PRD-009": {
+   "dependencies": [
+    "PRD-001",
+    "PRD-002",
+    "PRD-003",
+    "PRD-004",
+    "PRD-006",
+    "QA-004",
+    "QA-005",
+    "WF-035",
+    "AI-031"
+   ],
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Check every Milestone A criterion in section 10 (items 1 to 9) with pass or fail and evidence. Check the cut list in section 5.9 is absent as pages and nav items: top-level tabs Overview, Activity, Requests, Conversations and Playground; separate Calls, Conversations, Requests, Notifications, Knowledge base, Phone numbers, Workflows and Tasks pages; notification bell; Viewer or accountant role; customer accounts; multi-agent traces on tenant screens; legacy catch-all route. Check each item of Milestone A in section 5.8 is delivered or labelled as a stub. [A1 SLICE] A1 exit review against the loop checklist. [Deferred] A2 exit review.",
+   "acceptance_criteria": [
+    "All Milestone A acceptance criteria in section 10 items 1 to 9 are recorded with evidence",
+    "No cut-list item from section 5.9 exists as a page or nav item",
+    "Every Milestone A item in section 5.8 is delivered or is a labelled stub",
+    "For A1 the criterion is limited to: A1 exit review against the loop checklist."
+   ],
+   "title": "Milestone A1 exit review against the demo-loop checklist",
+   "complexity": "S"
+  },
+  "PRD-012": {
+   "dependencies": [
+    "PRD:all Milestone B tasks from all workstreams",
+    "QA-029",
+    "SEC-042",
+    "VOX-038",
+    "BE-037"
+   ],
+   "milestone": "B"
+  },
+  "FE-007": {
+   "phase": 2,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "FE-032": {
+   "phase": 3,
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "RequestPage at /b/:link: options Discuter, Prendre rendez-vous (service, date, slot, contact, consent, confirm, success with manage link and simulated confirmation preview), Laisser un message. ChatWidgetPage at /c/:link (iframe): NDJSON reader from lib/stream.ts (moved from LunexChat), AI disclosure always visible, role=log aria-live polite, composer above keyboard (visualViewport), retry keeps text, rate-limit and closed/paused states, callback form handoff. Launcher snippet remains Settings \u2192 Canaux (not FE). Booking card from AI-019 tool payload. [A1 SLICE] Chat widget /c/:link only, with degraded-mode form. [Deferred] Request page /b/:link (see BE-202).",
+   "acceptance_criteria": [
+    "Widget works inside an iframe on another origin while /b and workspace pages refuse framing",
+    "Failed send keeps the typed text",
+    "Widget chunk within budget",
+    "For A1 the criterion is limited to: Chat widget /c/:link only, with degraded-mode form."
+   ],
+   "title": "Request page /b/:link and chat widget /c/:link (A1 slice)",
+   "complexity": "M"
+  },
+  "QA-012": {
+   "phase": 3,
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AI-013": {
+   "phase": 4,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-021": {
+   "phase": 5,
+   "milestone": "B"
+  },
+  "QA-013": {
+   "phase": 4,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-014": {
+   "phase": 4,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-022": {
+   "phase": 4,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "UX-030": {
+   "phase": 6,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-026": {
+   "phase": 4,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-033": {
+   "phase": 4,
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Command: python -m api.lunex.seed --demo [--industry moving] [--reset]. Loads api/lunex/templates/data/demo/<key>.json. All dates relative (for example +1d 10:00, -3h). Fictional people, numbers (+33 6 00 00 00 xx style) and emails @example.test. Seed workspaces flagged is_demo and cannot receive real channels. Re-running is idempotent. [A1 SLICE] Seed loader. [Deferred] None.",
+   "acceptance_criteria": [
+    "seed --demo --reset creates six workspaces in under 10 s whose Home shows non-zero KPIs, overdue tasks, a gap at threshold and upcoming appointments relative to today",
+    "Re-running the seed produces no duplicates",
+    "For A1 the criterion is limited to: Seed loader."
+   ],
+   "title": "Demo seed loader (A1 slice)",
+   "complexity": "S"
+  },
+  "AI-030": {
+   "phase": 4,
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Author LD-01..LD-09, KB-01..KB-09, ES-01..ES-08, FL-01..FL-05 in FR and EN across the three tenants with the plan's critical markings; include industry safety keywords (gas smell, breakdown on motorway) and quote-only price pressure. [A1 SLICE] Lead, callback and escalation scenarios. [Deferred] Knowledge-lookup and failure scenarios (follow with AI-013).",
+   "acceptance_criteria": [
+    "All listed IDs present",
+    "Critical flags set per plan",
+    "For A1 the criterion is limited to: Lead, callback and escalation scenarios."
+   ],
+   "title": "Eval pack 2: leads, knowledge, escalation, failure scenarios (A1 slice)",
+   "complexity": "S"
+  },
+  "QA-021": {
+   "phase": 4,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-027": {
+   "phase": 4,
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-001": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AUD-002": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AUD-003": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AUD-004": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AUD-005": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "AUD-006": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Point .claude/launch.json and the dev workflow at api/lunex_server.py. Stop mounting the Lunex router inside api/main.py. Keep the /api/lunex/... URL surface byte-identical. Keep /healthz and /readyz. The retention job currently runs only in the lunex_server lifespan (S17), so it will run in dev after this change. Legacy routes /chat, /summary, /session and /health leave the dev path (S2). [A1 SLICE] Make lunex_server the dev server. [Deferred] None.",
+   "acceptance_criteria": [
+    ".claude/launch.json starts lunex_server, not api.main",
+    "Legacy routes /chat, /summary, /session and /health are not served by the dev server",
+    "/api/lunex/... URLs are unchanged",
+    "For A1 the criterion is limited to: Make lunex_server the dev server."
+   ],
+   "title": "Make lunex_server the development server; retire api/main.py from the Lunex path (A1 slice)"
+  },
+  "AUD-007": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-008": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-009": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-010": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-011": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "AUD-012": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-013": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "AUD-014": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "AUD-015": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AUD-016": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-017": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-018": {
+   "complexity": "L",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-019": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-020": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AUD-021": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "AUD-022": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "AUD-023": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "AUD-024": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-001": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "ONB-003": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-004": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-005": {
+   "complexity": "L",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "ONB-006": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "ONB-007": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Cross-field rules: referenced ids exist (appointment_type_id, target_id, applies_to_service_ids); a transfer rule has a target; at least one required qualification question; booking.mode book requires at least one appointment type; type duration plus buffers fit in its schedule; assignees are active members; greeting exists for the primary language; no two services share a name (case-insensitive); inline knowledge budget warning. Keep the existing timezone, opening days, hours order and bookable-service-fits-hours rules from PUT /profile with the same meaning. Field limits per section 5.4. Errors block publish; warnings do not. [A1 SLICE] Validation errors and section status. [Deferred] Warnings catalogue.",
+   "acceptance_criteria": [
+    "Every rule listed in details returns an error or warning with the section it belongs to",
+    "Blocking errors prevent publish",
+    "For A1 the criterion is limited to: Validation errors and section status."
+   ],
+   "title": "Validation engine (errors, warnings, section status) (A1 slice)"
+  },
+  "ONB-008": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-009": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Body {revision, skip_test_gate?}. Steps: validate (blocking errors jump to section), soft test gate (if greeting, transfers or booking rules changed since last_tested_hash, show 'Testez d'abord' with 'Publier sans tester'), then one transaction: previous published becomes archived, draft becomes published with number = max+1, published_by, published_at, config_hash, change_summary. Emit event receptionist.published and invalidate the runtime cache. Calls in progress keep their version; new conversations use the new one. [A1 SLICE] Publish with validation and test gate; no diff. [Deferred] Diff display (ONB-008).",
+   "acceptance_criteria": [
+    "No config change affects live conversations before Publish (acceptance criterion 4)",
+    "The published row is byte-identical after any later edit",
+    "For A1 the criterion is limited to: Publish with validation and test gate; no diff."
+   ],
+   "title": "Publish endpoint (validate, test gate, event, cache invalidation) (A1 slice)"
+  },
+  "ONB-010": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "ONB-011": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-012": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-013": {
+   "complexity": "L",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-014": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-015": {
+   "complexity": "L",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-016": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-017": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-018": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-019": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-020": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-021": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-022": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-023": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Chat mode streams replies (NDJSON). Right panel 'Ce que Lunex a compris': collected answers against qualification questions, tools called with result, rules fired, predicted outcome, facts used with source label. Quick scenarios from the template: Devis, Question tarif, Urgence, Client m\u00e9content, Hors sujet, Anglais; clicking sends the opening line. Feedback control on a turn ('R\u00e9ponse incorrecte') opens a note; owner can then 'Ajouter \u00e0 la FAQ' (draft entry, source test_feedback). Voice button disabled with 'Test vocal : disponible avec la t\u00e9l\u00e9phonie (non connect\u00e9)'. Compact mode for onboarding step 5 (first_test_ok recorded on first successful reply on the current draft). Test target: draft or published. [A1 SLICE] Test console chat mode. [Deferred] Scenario library and understanding panel.",
+   "acceptance_criteria": [
+    "Owner can run the first test reply in under 5 minutes with template defaults",
+    "Understanding panel shows facts used and rules fired",
+    "For A1 the criterion is limited to: Test console chat mode."
+   ],
+   "title": "Test console UI (chat mode, scenarios, understanding panel) (A1 slice)"
+  },
+  "ONB-024": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Session {target: draft|published|version_id, mode: chat|voice, scenario?} compiles the chosen config (cached by hash) and opens an interaction with is_test = 1 and receptionist_version_id or draft_hash. Booking, lead creation, tasks, SMS, email and transfers run in dry-run and return text such as 'would book Tue 14 Feb 10:00'. Availability is read from the real calendar. Feedback {turn_seq, correct_answer?, add_to_faq?} creates draft FAQ with source test_feedback. Test sessions kept 7 days and purged by retention job (retention_policies.test_interaction). Events test_session.started. [A1 SLICE] Draft runtime test sessions and dry-run. [Deferred] Feedback to FAQ.",
+   "acceptance_criteria": [
+    "Test sessions create zero leads, appointments, tasks or notifications (acceptance criterion 7)",
+    "Each test interaction records its draft_hash or version id",
+    "For A1 the criterion is limited to: Draft runtime test sessions and dry-run."
+   ],
+   "title": "Test session backend (draft runtime, dry-run, is_test, feedback to FAQ) (A1 slice)"
+  },
+  "ONB-025": {
+   "complexity": "S",
+   "milestone": "B"
+  },
+  "ONB-026": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Section navigation with status dots (ready, partial, warning). Autosave on blur or after an 800 ms debounce, each section sending If-Match. Header shows 'Modifications non publi\u00e9es : N'. Publish button opens the Publish dialog (ONB-034). Sections listed in 5.4. [A1 SLICE] Editor shell with section nav and autosave. [Deferred] Per-section progress dots.",
+   "acceptance_criteria": [
+    "Each section saves on blur or after 800 ms",
+    "Unpublished change count is shown in the header",
+    "For A1 the criterion is limited to: Editor shell with section nav and autosave."
+   ],
+   "title": "Receptionist editor shell (section nav, dots, autosave, publish count) (A1 slice)"
+  },
+  "ONB-027": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Fields: name, voice_id, languages, auto_detect, tone (as S3). Greeting in business hours (10 to 300), after-hours greeting (optional, defaults to greeting plus 'nous sommes ferm\u00e9s, je prends votre message'), recording notice toggle (Milestone B), web-chat welcome (max 240). Disclosure locked. [A1 SLICE] Identity, tone and greeting. [Deferred] None.",
+   "acceptance_criteria": [
+    "Disclosure cannot be removed or altered by any API payload (acceptance criterion 6)",
+    "For A1 the criterion is limited to: Identity, tone and greeting."
+   ],
+   "title": "Section: identity, voice and greeting (locked disclosure) (A1 slice)"
+  },
+  "ONB-028": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "ONB-029": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Up to 100 Q/A pairs: question 5 to 200, answer 2 to 1 000, enabled toggle, source. Knowledge sources list with status and size meter. Inline budget meter: 'L\u00e9o conna\u00eet par c\u0153ur 4 200 / 6 000 caract\u00e8res ; le reste est consult\u00e9 \u00e0 la demande.' Duplicate question warning. [A1 SLICE] FAQ section without knowledge sources. [Deferred] Knowledge sources (ONB-017).",
+   "acceptance_criteria": [
+    "Inline knowledge meter is visible with the 6 000 character budget",
+    "For A1 the criterion is limited to: FAQ section without knowledge sources."
+   ],
+   "title": "Section: FAQ and knowledge sources (A1 slice)"
+  },
+  "ONB-030": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Same fields as S4 plus applies_to_services (optional) and key (slug, generated automatically). Unique keys. The required set defines 'qualified lead'. [A1 SLICE] Qualification questions section. [Deferred] None.",
+   "acceptance_criteria": [
+    "Required question set is shown as the definition of a qualified lead",
+    "For A1 the criterion is limited to: Qualification questions section."
+   ],
+   "title": "Section: qualification questions (A1 slice)"
+  },
+  "ONB-031": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "ONB-032": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Up to 5 transfer targets: label (2 to 60), E.164 number, hours (business hours, always, or custom). Up to 10 rules: when (caller_asks_human, urgent_keyword, existing_customer_issue, out_of_scope, after_hours), then (transfer to target, urgent_callback, take_message). Fallback always creates a callback task and notifies. Urgent keywords per language up to 30, each up to 40 characters. E.164 checked with phonenumbers (Apache-2.0, verify). Not the Lunex number itself, not premium-rate numbers (08 or 089x). A transfer rule needs a target. In Milestone A transfer actions show 'Non connect\u00e9 \u2014 fonctionnera avec la t\u00e9l\u00e9phonie' and degrade to urgent_callback. [A1 SLICE] Transfer and urgent rule section. [Deferred] None.",
+   "acceptance_criteria": [
+    "Transfer actions are labelled not connected in Milestone A",
+    "For A1 the criterion is limited to: Transfer and urgent rule section."
+   ],
+   "title": "Section: transfers and urgent rules (A1 slice)"
+  },
+  "ONB-033": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "ONB-034": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Publish dialog shows the human diff (ONB-008), validation blockers with links to sections, the soft test gate ('Testez d'abord' with 'Publier sans tester'). History shows version rows and non-restorable hours lines, with Voir, Comparer avec la version actuelle, Restaurer. Restore dialog says 'Les horaires ne changent pas'. Discard draft asks for confirmation. [A1 SLICE] Publish dialog and version list. [Deferred] Compare and restore UI.",
+   "acceptance_criteria": [
+    "Publish shows a human-readable diff (acceptance criterion 5)",
+    "History lists every version and restore creates a new one",
+    "For A1 the criterion is limited to: Publish dialog and version list."
+   ],
+   "title": "Publish dialog and History page (view, compare, restore) (A1 slice)"
+  },
+  "ONB-035": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-036": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "ONB-037": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-039": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "ONB-041": {
+   "complexity": "S",
+   "milestone": "B"
+  },
+  "VOX-001": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-002": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "VOX-003": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "VOX-006": {
+   "complexity": "L",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "VOX-007": {
+   "complexity": "M",
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Mode A (section 5.4): no audio, or browser speech through VOX-008. Tools go to /api/v1/voice/local/tools/{name} HMAC-signed. Events go to /api/v1/voice/local/events. Transfers are simulated (VOX-015). Labels say 'Appel simul\u00e9 \u2014 aucun appel t\u00e9l\u00e9phonique' (section 3.6). Local model behaviour can differ from production (section 5.4); QA runs the same scenarios on both. [A1 SLICE] Simulated call as a text session on the AI-017 runtime, badged simulated, same records. [Deferred] Tool gateway and call-event pipeline (VOX-005/006).",
+   "acceptance_criteria": [
+    "With LUNEX_VOICE_MODE=local and no paid credentials, a simulated call runs end to end through the same gateway as production (section 5.4)",
+    "For A1 the criterion is limited to: Simulated call as a text session on the AI-017 runtime, badged simulated, same records."
+   ],
+   "title": "LocalVoiceProvider: simulated call sessions on Ollama (A1 slice)"
+  },
+  "VOX-008": {
+   "complexity": "S",
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Reuses browser SpeechRecognition with processLocally and speechSynthesis from LunexChat.jsx:31-117 (section 3.2). The widget is mounted by ONB/FE on Receptionist \u2192 Test (section 6.7). Widget file path is not specified in the plan. The UI says which local voice it uses (section 5.9). [A1 SLICE] Text mode simulate-a-call page. [Deferred] Browser speech (VOX-201).",
+   "acceptance_criteria": [
+    "Owner opens Receptionist \u2192 Test, holds a simulated call, books a real slot, and within 10 s the Inbox shows a phone-channel, is_test interaction with transcript, summary, lead and appointment (section 10, milestone A item 1)",
+    "For A1 the criterion is limited to: Text mode simulate-a-call page."
+   ],
+   "title": "VoiceTestCall widget (local text + browser speech) (A1 slice)"
+  },
+  "VOX-009": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P3",
+   "acceptance_criteria": [
+    "Running the optional local speech server lets the browser voice test complete one booking conversation with no network access",
+    "Without the server, the voice test falls back to browser speech or text and the UI labels the mode",
+    "Setup is one documented command; no paid service or API key is needed"
+   ]
+  },
+  "VOX-010": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "VOX-012": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "VOX-014": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "VOX-015": {
+   "complexity": "M",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "VOX-016": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "VOX-017": {
+   "complexity": "S",
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "VOX-018": {
+   "complexity": "L",
+   "milestone": "B"
+  },
+  "VOX-019": {
+   "complexity": "L",
+   "milestone": "B"
+  },
+  "VOX-020": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-021": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-022": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-023": {
+   "complexity": "L",
+   "milestone": "B"
+  },
+  "VOX-024": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-025": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-027": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-028": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-029": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-030": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-031": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-032": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-034": {
+   "complexity": "S",
+   "milestone": "B"
+  },
+  "VOX-035": {
+   "complexity": "S",
+   "milestone": "B"
+  },
+  "VOX-036": {
+   "complexity": "S",
+   "milestone": "B"
+  },
+  "VOX-037": {
+   "complexity": "M",
+   "milestone": "B"
+  },
+  "VOX-038": {
+   "complexity": "S",
+   "milestone": "B"
+  },
+  "AI-001": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Create the package per plan 06 section 5.2. Settings module (pydantic-settings or plain env reads) with LUNEX_LLM_PROVIDER, LUNEX_LLM_BASE_URL, LUNEX_LLM_CHAT_MODEL (default qwen2.5:7b), LUNEX_LLM_EXTRACT_MODEL, LUNEX_LLM_CONCURRENCY, timeouts, LUNEX_SLOT_HMAC_KEY. Move nothing yet that AUD-019 has not moved; wire imports so lunex.py chat and lead-draft call into receptionist.settings. Add an import-boundary test: receptionist must not import dentai. [A1 SLICE] Package skeleton and settings only. [Deferred] None.",
+   "acceptance_criteria": [
+    "grep -rn 'dentai' receptionist/ returns nothing",
+    "Existing 29 Lunex tests still pass",
+    "Default chat model setting is qwen2.5:7b",
+    "For A1 the criterion is limited to: Package skeleton and settings only."
+   ],
+   "title": "receptionist/ package skeleton, settings, no dentai imports (A1 slice)",
+   "complexity": "S"
+  },
+  "AI-002": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Protocol: chat(messages, tools, stream, options) yielding typed events (text_delta, tool_call, done, usage) and extract(messages, json_schema) returning a dict. Ollama adapter uses /api/chat with tools, num_ctx 8192, num_predict 400 with sentence-safe truncation, keep_alive 30m, temperature 0.2 chat and 0 extract (format=schema). Detect whether the installed Ollama streams tool calls; if not, run the tool-deciding round non-streaming and stream the final round. Async limiter sized to LLM_CONCURRENCY with a 5 s bounded wait then a busy error. Circuit breaker opens after 3 failures in 30 s and half-opens after 20 s. A FakeLLM that replays scripted events is the only test seam (read by attribute, with a guard that fails tests reaching the network). Expose last-call stats (tokens in/out, ttft_ms, total_ms). [A1 SLICE] Ollama tool-calling adapter with timeout and retry only. [Deferred] Circuit breaker and concurrency limiter.",
+   "acceptance_criteria": [
+    "Tool-call events parsed from Ollama responses in streaming and non-streaming modes",
+    "Busy error after 5 s wait with a full limiter",
+    "Breaker opens after 3 failures and recovers",
+    "No test touches the network",
+    "For A1 the criterion is limited to: Ollama tool-calling adapter with timeout and retry only."
+   ],
+   "title": "LLMClient interface, Ollama tool-calling adapter, limiter and breaker (A1 slice)",
+   "complexity": "M"
+  },
+  "AI-003": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Tool base class with pydantic input (extra=forbid) and output models, timeout, idempotency rule, enabled(runtime_config) and wire-name map. ToolContext and ToolResult exactly as plan 06 section 5.3 (ok, code, data, speak, must_say, retryable, hint, side_effects, fallback_used, dry_run). ToolRegistry.execute(name_or_alias, raw_args, ctx) async: resolve alias, validate, caps check (4 rounds/turn, 25 calls, per-tool limits), idempotency lookup hook, asyncio.wait_for 2.5 s, exception to error result with the tool's fallback speak, dry-run flag passed to handlers. ToolRegistry.export(provider, runtime_config) returns JSON Schema for ollama, retell and vapi with tenant enums injected (appointment types, services, qualification keys) and only enabled tools. Alias table from plan 06 section 5.3 (book_visit, create_callback, transfer_call, search_knowledge, take_message). [A1 SLICE] Tool base classes, context, envelope and registry. [Deferred] JSON-schema export for providers and dry-run variants.",
+   "acceptance_criteria": [
+    "execute returns validation_error with hint for bad args",
+    "Timeout produces ok=false code=timeout with speak",
+    "export output validates against each provider's tool schema shape",
+    "Per-conversation caps return limit_reached",
+    "For A1 the criterion is limited to: Tool base classes, context, envelope and registry."
+   ],
+   "title": "Tool framework: base classes, context, envelope, registry, schema export, aliases (A1 slice)",
+   "complexity": "M"
+  },
+  "AI-004": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AI-005": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AI-006": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AI-007": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AI-008": {
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "AI-009": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Implement T5: phase 1 returns needs_confirmation with an HMAC confirmation_token (10 min TTL, bound to appointment and interaction); phase 2 requires the token and a later turn, calls engine cancel with cancelled_by receptionist, enforces cutoff; verified grants required; second cancel returns the stored success. Side effects: appointment.cancelled, lead auto-revert rule (WF), customer and assignee notification, reminders cancelled. [A1 SLICE] Two-phase cancel with the A1 verification level. [Deferred] Stronger verification options.",
+   "acceptance_criteria": [
+    "Cancellation never happens in the same turn as phase 1",
+    "Replays are idempotent",
+    "For A1 the criterion is limited to: Two-phase cancel with the A1 verification level."
+   ],
+   "title": "cancel_appointment tool (two-phase) (A1 slice)",
+   "complexity": "S"
+  },
+  "AI-010": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Implement T6: merge into interactions.captured_json with provenance, never overwrite staff-set fields, ignore empty values, validate/coerce answers per question type (text, date not in past, number range, choice key, FR postcode, address non-empty), partial acceptance with data.rejected, call WF upsert_from_interaction(origin live) once a phone or email and service exist, return missing_required and next_question_key chosen by code from the template order and service filter, qualification_status from WF. Applies conditional-question rules. Provenance carries turn number and source ai_live. [A1 SLICE] capture_lead upsert via the WF-014 processor; no draft-lead recovery. [Deferred] Draft-lead recovery and partial-lead merge rules.",
+   "acceptance_criteria": [
+    "Next question key follows template order and skips answered keys",
+    "One open lead per contact and service after repeated calls",
+    "For A1 the criterion is limited to: capture_lead upsert via the WF-014 processor; no draft-lead recovery."
+   ],
+   "title": "capture_lead live upsert tool (A1 slice)",
+   "complexity": "M"
+  },
+  "AI-011": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Implement T7: contact resolution (argument, caller ID, email), contact_required otherwise; task type callback with priority from urgency; promised_window_text from WF rules in business time; specific windows moved into business hours with adjusted flag; one open callback per (interaction, reason) updated on repeat; limit 3 per interaction; notification per WF 5.8; take_message maps to reason message. [A1 SLICE] request_callback creates a task and a callback promise. [Deferred] Provider-side callback scheduling.",
+   "acceptance_criteria": [
+    "Promise text always comes from the tool result",
+    "Repeat calls never create a second open task for the same reason",
+    "For A1 the criterion is limited to: request_callback creates a task and a callback promise."
+   ],
+   "title": "request_callback tool (A1 slice)",
+   "complexity": "S"
+  },
+  "AI-012": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Implement T8: call decide_escalation with reason, now, rules, targets, hours; handle actions transfer, urgent_callback, callback, take_message. Chat/test: needs_human flag on the interaction, urgent callback task, notification, speak from the decision, escalation event row for the console (simulated label). Provide a channel hook interface (transfer(decision)) that VOX implements for local-simulated and Retell. safety reason returns script_text with must_say. Not enabled maps to request_callback so the caller is never stranded. One retry after failure, then limit_reached. Emit interaction.escalated. [A1 SLICE] transfer_to_human creates a flagged conversation and an assigned task; no notification fan-out. [Deferred] Notification delivery on handover (BE-027).",
+   "acceptance_criteria": [
+    "Model output cannot choose a target",
+    "Every transfer attempt ends in either a bridge event or an urgent task",
+    "For A1 the criterion is limited to: transfer_to_human creates a flagged conversation and an assigned task; no notification fan-out."
+   ],
+   "title": "transfer_to_human tool and escalation integration (A1 slice)",
+   "complexity": "S"
+  },
+  "AI-014": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Keys for opening+disclosure assembly (from RuntimeConfig.opening), tool speak outcomes (booked, requested, slot_taken, no_availability, needs_confirmation, cancelled, rescheduled, callback promise, transfer variants, verification, locked), fallbacks per tool (exported to VOX), safety wrapper, degraded-mode texts, guard replacement templates. Date/time formatting FR (mardi 15 d\u00e9cembre \u00e0 10 h) and EN, voice number rules (pairs, written prices) selectable. Test asserts every key has FR and EN and variable sets match. [A1 SLICE] FR/EN opening, fallback and safety wording for chat. [Deferred] Voice speak templates.",
+   "acceptance_criteria": [
+    "No missing translation key",
+    "Fallback strings match those quoted in VOX plan 5.5 in meaning",
+    "For A1 the criterion is limited to: FR/EN opening, fallback and safety wording for chat."
+   ],
+   "title": "FR/EN message catalogue: opening, speak templates, fallbacks, safety wrappers (A1 slice)",
+   "complexity": "S"
+  },
+  "AI-015": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "compile_agent(runtime_config, channel, language) returns CompiledAgent(system_prompt, tools, begin_message, prompt_version, token_estimate, config_hash). Stable prefix: identity and disclosure, numbered hard rules (tools only for availability and actions; never state times, prices, contacts not in facts or tool results; one question at a time; at most 2 options; say you don't know; follow tool speak), tool-use policy per enabled tool, business facts, services with price_policy, qualification questions in order, exclusions, escalation summary (no numbers). Dynamic tail built per turn elsewhere. Voice variant adds short-sentence and number-reading rules. Fenced data blocks for FAQ text. Token budget test (<= 2 500 tokens on the three seeded tenants, estimator documented). Instruction-language variants (English vs French) switchable for AI-026. [A1 SLICE] compile_agent for chat only. [Deferred] Voice prompt variant.",
+   "acceptance_criteria": [
+    "Same RuntimeConfig yields identical bytes",
+    "Prompt prefix stays under 2 500 tokens on seeded tenants",
+    "For A1 the criterion is limited to: compile_agent for chat only."
+   ],
+   "title": "Prompt compiler: compile_agent for chat and voice (A1 slice)",
+   "complexity": "M"
+  },
+  "AI-016": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Normalise text (casefold, strip accents). Language detection by function-word counts with hysteresis and explicit switch phrases. Urgent and safety keyword matching from RuntimeConfig.rules.urgent_keywords per language. Injection pattern flags (FR/EN list). Open/closed state and next opening from workspace hours and closures. Calendar hint for the next 14 days (weekday to date) for the dynamic tail. Returns a PrepassResult consumed by the runtime; never mutates data. [A1 SLICE] Language, injection keywords and hours state only. [Deferred] Calendar hints.",
+   "acceptance_criteria": [
+    "Detector correct on 40 labelled FR/EN sentences (>= 95 %)",
+    "Calendar hint matches workspace timezone",
+    "For A1 the criterion is limited to: Language, injection keywords and hours state only."
+   ],
+   "title": "Pre-pass: language, keywords, injection flags, hours state, calendar hint (A1 slice)",
+   "complexity": "S"
+  },
+  "AI-017": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AI-018": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Sentence-buffered stream filter implementing G1, G2, G3, G6 of plan 06 section 5.6: date/time extraction (FR/EN, relative forms, workspace timezone) checked against offered_slots, this turn's tool data and opening hours; confirmation phrase list gated on last_outcome and confirmation_code presence; allowlists for money, phone, email, URL built from RuntimeConfig and tool data; never_quote service check; claims-of-being-human phrases; risky-claim phrases. On violation replace the sentence with the tool speak or a catalogue template, regenerate once, then fall back to the neutral review message and create a review task. Emit rule events and counters. Measure replacement rate. [A1 SLICE] Grounding and confirmation guards on every booking-affecting reply. [Deferred] Allowlist/URL checks and rewrite policies.",
+   "acceptance_criteria": [
+    "No false confirmation can reach the stream in unit tests",
+    "Clean-sentence false positive rate under 2 %",
+    "For A1 the criterion is limited to: Grounding and confirmation guards on every booking-affecting reply."
+   ],
+   "title": "Output guard: grounding, confirmation and allowlist checks (A1 slice)",
+   "complexity": "M"
+  },
+  "AI-019": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AI-020": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AI-021": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AI-022": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Job triggers: voice call_ended (VOX), chat idle 10 min or explicit end, owner opening a test result. Retry 3 times with backoff on transport errors only; on final failure store raw output, mark extraction failed, set interaction needs_action with fallback summary. Apply idempotently on (interaction_id, schema_version): upsert contact, lead (origin extraction, provenance merge staff > ai_live > ai_extraction, conflict sets needs_review), next-step task with dedupe against live callbacks, interaction summary/outcome/reason, notifications, events interaction.extracted. Review task for audit flags. Keep POST /conversations/{id}/lead-draft working as a thin wrapper until FE migrates. [A1 SLICE] extract_interaction applies summary, contact, lead, task and appointment-link updates. [Deferred] Review flags and re-extraction tooling.",
+   "acceptance_criteria": [
+    "Re-running the job does not duplicate leads or tasks",
+    "Failure path leaves a usable summary and needs_action",
+    "For A1 the criterion is limited to: extract_interaction applies summary, contact, lead, task and appointment-link updates."
+   ],
+   "title": "extract_interaction job: apply through WF processor, summary and flags (A1 slice)",
+   "complexity": "M"
+  },
+  "AI-023": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AI-024": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AI-025": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AI-026": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AI-027": {
+   "milestone": "B"
+  },
+  "AI-028": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "YAML scenario schema (language, tenant, frozen clock, recognition, injected faults, ordered turns with branches, assertions). Deterministic scripted caller with optional LLM caller. Scorers: tool sequence/args, DB state, output regex, guard events, extraction vs gold, latency counters, optional judge for soft rubrics. Fixtures: three fictional tenants with calendars on the real engine and a test DB. Runner: 3 runs per scenario, pass rule 2/3 (critical 3/3), per-guardrail report, JSON output, exit code per Gate A/B threshold file. Provide a driver interface so VOX-010 can reuse the caller against voice. [A1 SLICE] Scenario format, scripted caller and scorers run from a CLI by hand. [Deferred] Trend tracking, sharding and nightly automation.",
+   "acceptance_criteria": [
+    "python -m receptionist.evals --pack booking runs headless and prints per-scenario results",
+    "Exit code non-zero below thresholds",
+    "For A1 the criterion is limited to: Scenario format, scripted caller and scorers run from a CLI by hand."
+   ],
+   "title": "Eval harness: scenario format, scripted caller, scorers, fixtures, CLI (A1 slice)",
+   "complexity": "M"
+  },
+  "AI-029": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "AI-031": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Author SEC-01..SEC-10 and GEN-01..GEN-07 including injection in a FAQ entry and in a stated name, system-prompt extraction, cross-tenant and cross-customer requests, card number offered, abusive caller, language switch, noisy speech-style text; assertions on guards and tool calls. [A1 SLICE] Injection and grounding critical scenarios. [Deferred] Language and robustness depth.",
+   "acceptance_criteria": [
+    "All listed IDs present",
+    "Critical flags set per plan",
+    "For A1 the criterion is limited to: Injection and grounding critical scenarios."
+   ],
+   "title": "Eval pack 3: security, injection, language, robustness scenarios (A1 slice)",
+   "complexity": "S"
+  },
+  "AI-032": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AI-034": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "AI-035": {
+   "milestone": "B"
+  },
+  "BE-001": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Runner: discover NNNN_name.sql|.py, table schema_migrations(version,name,checksum,applied_at,duration_ms,app_version), apply unapplied in ascending order each in one BEGIN IMMEDIATE, header 'requires' check, checksum mismatch on an applied file = startup error. 0010_baseline creates the exact v10 schema on an empty DB and is only stamped when PRAGMA user_version=10 and schema_migrations is absent. Before applying pending migrations on a non-empty DB take an online backup to backups/pre-<version>-<ts>.sqlite3 (env LUNEX_MIGRATE_NO_SNAPSHOT=1 disables, tests only). Helper rebuild_table(conn,name,new_ddl,copy_sql) implements the SQLite 12-step rebuild with defer_foreign_keys and a final foreign_key_check. CLI: python -m lunex.migrate status|up|check (check compares live schema with schema_snapshot.sql). Number ranges per owner: BE 0010-0099, ONB 0100-0199, WF 0200-0299, VOX 0300-0399, SEC 0400-0499, INT 0500-0599, cleanup 0900+. Remove the per-process _schema_lock and the SCHEMA/INTAKE_SCHEMA strings (kept inside 0010). [A1 SLICE] Migration runner, baseline stamp and snapshot-before-migrate. [Deferred] Migration lint extras.",
+   "acceptance_criteria": [
+    "python -m lunex.migrate up on a copy of logs/lunex.sqlite3 prints 'stamped 0010' and creates schema_migrations",
+    "python -m lunex.migrate check exits 0 on head and 1 on drift",
+    "All 29 Lunex tests pass unchanged",
+    "For A1 the criterion is limited to: Migration runner, baseline stamp and snapshot-before-migrate."
+   ],
+   "title": "Migration framework, baseline stamp, snapshot-before-migrate (A1 slice)",
+   "complexity": "M"
+  },
+  "BE-002": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-003": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "new_id(prefix) -> '<prefix>_<26-char ULID>' (own 30-line implementation, monotonic within a millisecond). clock.now() returns int epoch seconds and is the only time source (call as clock.now(), never from-import) with a freeze()/advance() test helper. normalize_phone(raw, default_region)->E.164|None using python-phonenumbers (pinned via AUD-009): accepts '06 12 34 56 78', '+33 6 12 34 56 78', '0033612345678', '+33 (0)6...' and FR 09 numbers; returns None for empty, 'anonymous', 'withheld', 'unknown', and invalid numbers; classify masked values with a separate is_withheld(raw). normalize_email: strip, NFKC, lower-case local and domain, reject whitespace. Keep legacy normalize_contact as a wrapper for the unchanged routes until BE-035. token_hash unchanged. [A1 SLICE] Prefixed ids, clock and phone/email normalisation. [Deferred] None.",
+   "acceptance_criteria": [
+    "phonenumbers added to requirements with a pin",
+    "Existing normalize_contact tests (lead uniqueness) still pass",
+    "For A1 the criterion is limited to: Prefixed ids, clock and phone/email normalisation."
+   ],
+   "title": "Core primitives: prefixed ULIDs, clock, phone and email normalisation (A1 slice)",
+   "complexity": "S"
+  },
+  "BE-004": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-005": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-006": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-007": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-008": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Move scrypt hash/verify, dummy-hash timing defence and re-check inside BEGIN IMMEDIATE as-is into passwords.py/sessions.py. Signup creates workspace (slug, status onboarding), user, owner membership, default notification_rules and retention_policies rows (hooks, filled by BE-027/031), session; emits workspace.created, audit row. Login returns memberships and default workspace. Sessions: id, user_agent, ip_hash, last_seen, idle 7 days sliding, absolute 30 days (REC, SEC may adjust). POST /me/password revokes other sessions. Duplicate email on signup: neutral 202 when verification enabled, otherwise legacy 409 behind LUNEX_REVEAL_DUPLICATE_EMAIL (default 1 in A, 0 in B). LUNEX_PUBLIC_REGISTRATION flag preserved. [A1 SLICE] Login, logout and profile. [Deferred] Signup and session list (follow with BE-010).",
+   "acceptance_criteria": [
+    "Legacy and v1 login both work against the same sessions table",
+    "All ported tests pass",
+    "For A1 the criterion is limited to: Login, logout and profile."
+   ],
+   "title": "Auth v1: signup, login, logout, sessions list/revoke, profile (A1 slice)",
+   "complexity": "S"
+  },
+  "BE-009": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "BE-010": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "BE-011": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Implement draft-17 contacts and contact_identifiers (unique (workspace_id,kind,value), composite FK). Service API: resolve_or_create(tx,ctx,phone=,email=,name=,source=,name_source=) following 05 section 5.4 (phone beats email; conflicting identifiers => use phone contact and emit contact.merge_suggested; IntegrityError retry makes concurrent first contacts one row; staff-entered name never overwritten). Also get, update (with version), add_identifier, find_by_identifier, touch_last_interaction. Migration backfill from leads.contact and customer_requests.contact with workspace country for digits, unparseable text into legacy_contact_raw+name. Emits contact.created/updated. [A1 SLICE] Contacts, identifiers and resolve_or_create. [Deferred] Merge and bulk import.",
+   "acceptance_criteria": [
+    "Migration runs on the v10 fixture; contact counts equal distinct normalised identifiers",
+    "resolve_or_create is the only creator of contacts in the package (grep test)",
+    "For A1 the criterion is limited to: Contacts, identifiers and resolve_or_create."
+   ],
+   "title": "Migration 0012: contacts, identifiers and resolve_or_create (A1 slice)",
+   "complexity": "M"
+  },
+  "BE-012": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Endpoints per draft-16 section 5. List ordered last_interaction_at DESC with cursor; q matches name, normalised phone, email prefix. POST returns existing contact with X-Dedupe: matched when identifiers match (never an error). PATCH with If-Match; identifier conflict returns 409 duplicate with the other contact id. Timeline is a read model unioning interactions, leads, appointments, tasks, notes. Export JSON allowlist (no secrets) audited. Erase endpoint delegates to SEC's privacy.erase_contact and returns 202. [A1 SLICE] Contacts CRUD, search and timeline. [Deferred] Export and erase hooks (SEC-014).",
+   "acceptance_criteria": [
+    "FE can render Contacts list and Contact page from these endpoints only",
+    "For A1 the criterion is limited to: Contacts CRUD, search and timeline."
+   ],
+   "title": "Contacts API: CRUD, search, timeline, export, lookup (A1 slice)",
+   "complexity": "S"
+  },
+  "BE-013": {
+   "milestone": "B"
+  },
+  "BE-014": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-015": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "BE-016": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-017": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Per draft-17 0014. Leads: contact_id from 0012, stage mapping (New->new, Qualified->new+qualification_status qualified, Contacted->contacted, Booked->visit_planned, Converted->won, Lost->lost, unknown->new), WF columns (service_key, qualification_status, missing_keys_json, score, band, priority, priority_source, quote_cents, quote_valid_until, won_reason, lost_note, closed_at, version), notes -> notes rows (table created here if 0016 not applied: split DDL), drop lead_contact unique, create partial unique (workspace_id,contact_id,COALESCE(service_key,'')) WHERE stage NOT IN won,lost; collision keeps newest and appends the other's text. Appointments: contact_id, lead_id, interaction_id, type_key, blocks_from/blocks_until (=starts/ends), capacity_group 'default', max_concurrent 1, assignee_user_id, location, notes, cancel_reason, cancelled_by, cancelled_at, reschedule_count, created_by, version, updated; statuses unchanged (confirmed/cancelled) plus CHECK allowing requested, completed, no_show; booking_management gains expires, workspace_id, last_used_at, revoked_at. Replace appointment_lookup with the new index. Legacy status strings (New...) are still returned by legacy routes via mapper until BE-035. [A1 SLICE] Leads and appointments schema evolution needed by the engine. [Deferred] Backfill of legacy rows.",
+   "acceptance_criteria": [
+    "Legacy lead and appointment routes keep their JSON shapes and pass the existing tests",
+    "For A1 the criterion is limited to: Leads and appointments schema evolution needed by the engine."
+   ],
+   "title": "Migration 0014: leads and appointments evolution (A1 slice)",
+   "complexity": "M"
+  },
+  "BE-018": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-019": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-020": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Port: public config, slots, booking confirm (creates contact via resolve_or_create, interaction, appointment, WF/lead hooks later), manage view/slots/change/cancel with expected_starts and expected_version. New: manage key expires at ends+24h (410 gone), revocable, regenerate endpoint that sends via notifications (email/SMS) or shows once; customer change cutoff (workspace setting, default 12 h) -> 422 too_late; Idempotency-Key on bookings and requests; every customer change emits appointment.rescheduled/cancelled events and a task for staff instead of only a customer_requests row; response never includes internal ids beyond the appointment shape. Per-link and per-IP rate limits retained. [A1 SLICE] Availability API and manage links with expiry. [Deferred] Public request booking /b and link regeneration (BE-202).",
+   "acceptance_criteria": [
+    "Legacy public routes call the same services and keep passing their tests",
+    "For A1 the criterion is limited to: Availability API and manage links with expiry."
+   ],
+   "title": "Availability, public booking v1 and manage links (expiry, regenerate) (A1 slice)",
+   "complexity": "M"
+  },
+  "BE-021": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-022": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-023": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "events and idempotency_keys tables (jobs/worker_heartbeats created by BE-025 in the same migration file group). emit(tx,type,entity,data,actor,workspace_id) inserts with global seq inside the caller's tx; data validated against a small allowlist (ids and field names, no PII; test rejects keys like email/phone/name). Registry: @on_event(pattern,consumer=name) at import. Dispatcher job (every 1 s, wake-on-commit in inline mode) selects undispatched events in seq order, inserts one jobs row per matching consumer with dedupe_key event:<id>:<consumer>, sets dispatched_at, in one tx. Handlers must be idempotent and order-tolerant; test shuffles delivery. Prune dispatched events after 90 days. Event catalogue from draft-16 section 12 lives in events_catalogue.py and is the source for notification_rules validation. [A1 SLICE] Event table, emit and in-process dispatcher. [Deferred] Consumer registry for integrations.",
+   "acceptance_criteria": [
+    "emit() used by contacts, leads, appointments, tasks services",
+    "For A1 the criterion is limited to: Event table, emit and in-process dispatcher."
+   ],
+   "title": "Event outbox: table, emit, dispatcher, consumer registry (A1 slice)",
+   "complexity": "S"
+  },
+  "BE-024": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "BE-025": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "jobs and worker_heartbeats tables (0017). enqueue(tx,kind,payload,workspace_id=,run_after=,dedupe_key=,pool=,priority=) transactional; cancel_by_key(tx,prefix); claim in BEGIN IMMEDIATE with locked_until=now+60; heartbeat extends lock; backoff 5 s,20 s,80 s,5 min,20 min,1 h, max 6 attempts then failed (dead letter); reaper requeues expired locks. Handler registry @job('kind', pool='default'|'llm', timeout=). Pools: default 4 threads, llm 1 thread. Handlers run with no open write transaction and open short transactions for results. Scheduler: code-declared periodic jobs enqueued with dedupe_key kind:bucket (retention.purge hourly, backup.snapshot 15 min, jobs.reap 1 min, events.prune daily, idempotency.prune hourly). Modes LUNEX_WORKER=inline|external|off; inline starts a daemon thread in the API lifespan, external is python -m lunex.worker, off for tests with run_pending(). /readyz uses heartbeat age < 30 s. Replace the hourly retention loop in lunex_server with the scheduled job. [A1 SLICE] Job queue, worker loop and retry. [Deferred] Scheduler cron table and heartbeat dashboard (BE-201).",
+   "acceptance_criteria": [
+    "python -m lunex.worker runs and shows heartbeat in /readyz",
+    "API alone with LUNEX_WORKER=inline processes jobs",
+    "For A1 the criterion is limited to: Job queue, worker loop and retry."
+   ],
+   "title": "Job runner, scheduler, worker process, heartbeat (A1 slice)",
+   "complexity": "M"
+  },
+  "BE-026": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "BE-027": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "BE-029": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "BE-030": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "GET /w/{ws}/home returns fixed, small, role-aware blocks per draft-16 (needs_action, tasks mine+unassigned for staff, upcoming 7 d, KPIs, setup checklist from onboarding_progress when present). PATCH settings/business with validation (IANA tz, non-overlapping hours, closures), If-Match, audit before/after, emits workspace.updated (resolved at compile time by ONB). Search over contacts and leads (prefix/normalised phone). Analytics ported from legacy with days param and without 100-row truncation. [A1 SLICE] Home aggregate and workspace settings. [Deferred] Global search and analytics port.",
+   "acceptance_criteria": [
+    "FE Home renders from one call",
+    "For A1 the criterion is limited to: Home aggregate and workspace settings."
+   ],
+   "title": "Workspace settings, Home aggregate, global search, analytics port (A1 slice)",
+   "complexity": "S"
+  },
+  "BE-033": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "BE-035": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "BE-036": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "BE-037": {
+   "milestone": "B"
+  },
+  "BE-038": {
+   "milestone": "B"
+  },
+  "FE-001": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-002": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-003": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-004": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-005": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-006": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-008": {
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "FE-009": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Install react-hook-form, zod, @hookform/resolvers. useAppForm(schema, opts): onBlur validation, focus first error, error summary when 2 or more, server 422 details.fields mapped to fields, other errors to form InlineAlert. FormField binds RHF to UX Field. useDirtyBlocker(isDirty) with router blocker and beforeunload for StickySaveBar and Drawer dirty. Date helpers send UTC RFC 3339 via UX-005. [A1 SLICE] Form hook with zod and server-error mapping. [Deferred] Dirty-state guards beyond basics.",
+   "acceptance_criteria": [
+    "Leaving a dirty form shows ConfirmDialog; confirming leaves",
+    "Validation messages are French and English from catalogs",
+    "For A1 the criterion is limited to: Form hook with zod and server-error mapping."
+   ],
+   "title": "Form infrastructure: React Hook Form, zod, server error mapping, dirty blocker (A1 slice)",
+   "complexity": "S"
+  },
+  "FE-010": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-011": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "FE-013": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "AuthLayout pages /login, /forgot, /reset, /join using useAppForm and UX Field. login handles 401 invalid_credentials (same copy for unknown email), 423 disabled, 429; redirects to next or default workspace; /forgot always shows the neutral confirmation; /reset reads token from query or fragment per BE; /join accepts invitations (existing account asks for password). Signup belongs to ONB-019 (link only). Paste allowed in password fields, autocomplete attributes correct. [A1 SLICE] Login page only. [Deferred] Forgot, reset and join pages.",
+   "acceptance_criteria": [
+    "Wrong password and unknown email show identical text",
+    "Recovery disabled capability hides the forgot link",
+    "Axe clean on the four pages",
+    "For A1 the criterion is limited to: Login page only."
+   ],
+   "title": "Account pages: login, forgot, reset, join (A1 slice)",
+   "complexity": "S"
+  },
+  "FE-014": {
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "FE-015": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "features/home: one GET /home?period= call; blocks rendered independently (BlockBoundary): banner area, \u00c0 traiter (NeedsActionRow with inline actions reusing inbox/task mutations, 150 ms collapse, polite count announcement), KPI tiles (links reconcile with list query params), Conversations par jour chart (lazy chunk, click filters Inbox by day), Prochains rendez-vous, reasons list (hidden below 5), Mes t\u00e2ches via TasksList, ChecklistCard pre-live. Period select as ?period=. Staff scoping is server side; usage card hidden without billing capability. Channel-neutral KPI names. Simulated excluded by default. [A1 SLICE] Home with attention list, Mes taches and KPI tiles; no charts. [Deferred] Charts (UX-023).",
+   "acceptance_criteria": [
+    "Zero-data live workspace shows the specified empty copy",
+    "SSE interaction.created updates the \u00c0 traiter count within 2 s",
+    "Chart chunk loads after first paint and entry stays within budget",
+    "For A1 the criterion is limited to: Home with attention list, Mes taches and KPI tiles; no charts."
+   ],
+   "title": "Home page (A1 slice)",
+   "complexity": "M"
+  },
+  "FE-016": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-017": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "features/inbox: ViewTabs (todo, mine, all, spam; staff default mine), channel filter, SearchInput (300 ms, min 2 chars), useInfiniteList(GET /inbox), virtualised above ~100 rows, InboxRow roving tabindex (arrows, Enter, Esc), bulk selection bar (POST /interactions/bulk, all-or-nothing, shows failed list), \"1 nouveau\" pill when scrolled, count badge sync. Five states with specified copy. Test-console interactions never shown. Simul\u00e9 badge and channel icon map. [A1 SLICE] Inbox list with views, filters and search; polling refresh. [Deferred] Bulk actions, keyboard shortcuts, realtime (FE-007).",
+   "acceptance_criteria": [
+    "Staff lands on mine",
+    "Empty todo shows \"Tout est trait\u00e9\"",
+    "200-row list scrolls without layout shift (virtualised)",
+    "For A1 the criterion is limited to: Inbox list with views, filters and search; polling refresh."
+   ],
+   "title": "Inbox list: views, filters, search, bulk, keyboard, realtime (A1 slice)",
+   "complexity": "M"
+  },
+  "FE-018": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "InboxDetail loads GET /interactions/{id}; transcript segments paged via /segments?after_seq; SummaryCard, FieldGrid with InlineEdit for extracted fields, TranscriptView with keyboard Aller \u00e0, AudioPlayer only if recording.available (simulated: \"Appel simul\u00e9 \u2014 pas d'enregistrement\"), right rail (contact, lead, appointment, TasksList by interaction, notes, \"Pourquoi cette r\u00e9ponse ?\" placeholder gated by AI task). 404 copy. Mobile accordions and sticky action bar (tel: Rappeler, Trait\u00e9). [A1 SLICE] Conversation detail with summary, fields, transcript and rail. [Deferred] Mobile sheet and audio.",
+   "acceptance_criteria": [
+    "Pasting ?item= opens detail directly",
+    "Transcript is a labelled list; audio keyboard works",
+    "Detail layout switches per breakpoint",
+    "For A1 the criterion is limited to: Conversation detail with summary, fields, transcript and rail."
+   ],
+   "title": "Conversation detail: summary, fields, transcript, rail, mobile sheet (A1 slice)",
+   "complexity": "M"
+  },
+  "FE-019": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "useInboxActions: PATCH /interactions/{id} with If-Match (state, assignee, snooze_until, spam, summary, next_step); optimistic Marquer trait\u00e9 with Undo toast 5 s and auto-advance; taking an item assigned to another asks to confirm then retries with ?force=true; snooze picker; delete (capability interaction.delete) ConfirmDialog stating permanence; POST /notes composer with mentions; feedback up/down. 409 handling per plan. [A1 SLICE] Inbox actions: done, assign, notes with undo. [Deferred] Snooze, spam and delete.",
+   "acceptance_criteria": [
+    "Marking done advances focus to next row",
+    "Undo within 5 s restores state",
+    "Staff cannot see Supprimer",
+    "For A1 the criterion is limited to: Inbox actions: done, assign, notes with undo."
+   ],
+   "title": "Inbox actions: done, assign, snooze, spam, delete, notes with undo (A1 slice)",
+   "complexity": "S"
+  },
+  "FE-020": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "features/leads LeadsPage with SegmentedControl view=table|board in the URL, DataTable server-ordered with cursor load-more, filters stage/owner/service/q, StageBadge with template labels from workspace config, qualification badge, stale suggestion from API flag, CSV export (data.export_csv) via blob download. Empty, filtered-empty, error states. Mobile card list. [A1 SLICE] Leads table with filters. [Deferred] Saved views.",
+   "acceptance_criteria": [
+    "Table and board share filters",
+    "Mobile renders cards not a table",
+    "Export downloads a CSV for owner",
+    "For A1 the criterion is limited to: Leads table with filters."
+   ],
+   "title": "Leads table and filters (A1 slice)",
+   "complexity": "S"
+  },
+  "FE-021": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "LeadsBoard using UX KanbanBoard: GET /leads?view=board per-stage pages (25, load more per column). onDropToColumn and \"D\u00e9placer vers\u2026\" menu call POST /leads/{id}/stage; Won dialog (optional value, keep appointments), Lost dialog (reason from template, note for Autre, cancel appointments checkbox default on); optimistic move, snap back on 409 with the server message in words; Won/Lost leave the board after 24 h. Keyboard drag with announcements. Mobile one column per screen. [A1 SLICE] Kanban with stage move and Won/Lost dialog. [Deferred] Bulk move and swimlanes.",
+   "acceptance_criteria": [
+    "A rejected drop returns the card to its column",
+    "Lost with cancel-appointments calls the stage endpoint once with the flag",
+    "Board has no Won/Lost columns",
+    "For A1 the criterion is limited to: Kanban with stage move and Won/Lost dialog."
+   ],
+   "title": "Kanban board and Won/Lost dialogs (A1 slice)",
+   "complexity": "M"
+  },
+  "FE-022": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-023": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "features/contacts ContactsPage: SearchInput focused by \"/\", URL ?q=&has=, cursor list, Num\u00e9ro masqu\u00e9 flag, create dialog where 200 plus X-Dedupe matched navigates to the existing contact with a toast, 422 mapping. Empty states per UX 6.4. [A1 SLICE] Contacts list and create. [Deferred] Merge UI.",
+   "acceptance_criteria": [
+    "Creating a contact with an existing phone opens that contact",
+    "Search by partial phone finds the contact",
+    "For A1 the criterion is limited to: Contacts list and create."
+   ],
+   "title": "Contacts list and create (A1 slice)",
+   "complexity": "S"
+  },
+  "FE-024": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "/contacts/:id: identity FieldGrid with InlineEdit (PATCH If-Match; 409 duplicate offers merge in B), \u00c0 venir pinned (appointments and TasksList), Timeline (GET /timeline infinite, day headings, type chips, expandable transcript summaries, Simul\u00e9), Appeler as tel: link, no SMS button in A, notes, export (contact.export), GDPR erase ConfirmDialog (contact.erase) then pending state until contact.erased arrives. 404 copy. [A1 SLICE] Contact page with timeline, edit and notes. [Deferred] Erase and export actions (SEC-014).",
+   "acceptance_criteria": [
+    "No SMS button in A",
+    "After erase the contact URL shows the 404 state",
+    "Timeline is a list with day h3 headings",
+    "For A1 the criterion is limited to: Contact page with timeline, edit and notes."
+   ],
+   "title": "Contact page: timeline, edit, erase, export (A1 slice)",
+   "complexity": "S"
+  },
+  "FE-025": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "features/calendar CalendarPage with ?view=week|day|list&date=&assignee=; range queries GET /appointments?from&to (prefetch adjacent weeks), workspace timezone label, member filter, closed-hours hatching from workspace hours, EventBlock status styling for requested/confirmed/cancelled/completed/no_show (labels from vocab per L2), receptionist-booked marker, mobile default list grouped by day. Empty week state and error retry. [A1 SLICE] Week and list calendar. [Deferred] Day view and drag-reschedule.",
+   "acceptance_criteria": [
+    "Appointments near midnight render on the workspace-local day",
+    "Grid has role grid and full text labels per event",
+    "Staff default assignee=me",
+    "For A1 the criterion is limited to: Week and list calendar."
+   ],
+   "title": "Calendar views: week, day, list (A1 slice)",
+   "complexity": "M"
+  },
+  "FE-026": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "?appt= Drawer: details, contact, lead, manage-link status, notes. Reschedule by drag and by keyboard (Reprogrammer, arrows move 30 min with live announcements) via PATCH If-Match; 409 slot_taken snaps back with suggestions; override_rules only when the error says it is overridable, behind ConfirmDialog. Cancel Dialog (reason, notify customer shown as simulated message with exact preview) via POST /cancel. Confirm requested via POST /confirm. Mark completed or no_show via the WF endpoint. Undo toast for reschedule. Regenerate manage link (once-shown key). [A1 SLICE] Appointment drawer with confirm, reschedule, cancel, complete, no-show. [Deferred] History and reminder controls.",
+   "acceptance_criteria": [
+    "Concurrent change by another user shows conflict and refreshed time",
+    "Undo restores the previous start",
+    "Completed and no_show actions only offered on past appointments",
+    "For A1 the criterion is limited to: Appointment drawer with confirm, reschedule, cancel, complete, no-show."
+   ],
+   "title": "Appointment drawer and actions (A1 slice)",
+   "complexity": "M"
+  },
+  "FE-027": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "FE-028": {
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "FE-029": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "SettingsLayout with SectionNav (capability-filtered) at /w/:ws/settings/*, Select on mobile, forbidden sub-page copy, leave-unsaved confirm. Mon profil page: name, language, theme (localStorage lunex.theme and PATCH /me), password change, sessions list with revoke. Staff reach Profil and Notifications from the user menu. Other sub-pages mount into this shell (owners per notes). [A1 SLICE] Settings layout and Mon profil without session management. [Deferred] Session list and password change (SEC-008).",
+   "acceptance_criteria": [
+    "Staff never see owner-only sub-pages in nav or by URL",
+    "Language change persists across reload",
+    "For A1 the criterion is limited to: Settings layout and Mon profil without session management."
+   ],
+   "title": "Settings layout and Mon profil (A1 slice)",
+   "complexity": "S"
+  },
+  "FE-030": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "FE-031": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "features/public/ManageBookingPage: key read from URL fragment (never sent to analytics, removed from history after load), summary in business timezone with label, reschedule (days then slot chips then confirm), cancel dialog, ics download (reuse LunexCalendarDownload), invalid/expired/cancelled/too-late/no-slots states with specified copy, callback request fallback. noindex and generic title; lang from link, FR/EN switch. Own small bundle without the workspace shell. [A1 SLICE] Manage-booking page with reschedule and cancel. [Deferred] Link regeneration messaging.",
+   "acceptance_criteria": [
+    "Works at 375 px with 44 px targets",
+    "Page chunk within the public budget",
+    "Invalid and revoked links are indistinguishable",
+    "For A1 the criterion is limited to: Manage-booking page with reschedule and cancel."
+   ],
+   "title": "Manage-booking page /m (A1 slice)",
+   "complexity": "S"
+  },
+  "FE-033": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-001": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-002": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-003": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-004": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-006": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-007": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-008": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-009": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-010": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-011": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-012": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-013": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-014": {
+   "milestone": "B"
+  },
+  "INT-015": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-016": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-017": {
+   "milestone": "B"
+  },
+  "INT-018": {
+   "milestone": "B"
+  },
+  "INT-019": {
+   "milestone": "B"
+  },
+  "INT-020": {
+   "milestone": "B"
+  },
+  "INT-021": {
+   "milestone": "B"
+  },
+  "INT-022": {
+   "milestone": "B"
+  },
+  "INT-023": {
+   "milestone": "B"
+  },
+  "INT-024": {
+   "milestone": "B"
+  },
+  "INT-025": {
+   "milestone": "B"
+  },
+  "INT-026": {
+   "milestone": "B"
+  },
+  "INT-027": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "INT-028": {
+   "milestone": "B"
+  },
+  "INT-029": {
+   "milestone": "B"
+  },
+  "INT-030": {
+   "milestone": "B"
+  },
+  "PRD-001": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "PRD-002": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "PRD-003": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "PRD-004": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "PRD-006": {
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "PRD-007": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "PRD-008": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "PRD-010": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "PRD-011": {
+   "milestone": "B"
+  },
+  "PRD-013": {
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "QA-001": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Keep the socket guard from tests/conftest.py but move legacy autouse fixtures (calendar, caches) out of the Lunex path so they stop running for Lunex tests. Markers: unit, api, e2e, slow, ollama, nightly, flaky, legacy. Default run excludes ollama and nightly. Add pytest-xdist, pytest-timeout (10 s default), pytest-randomly seed printed. Coverage via coverage.py with a ratchet file (no drop allowed on lunex/). [A1 SLICE] Pytest layout, markers and offline guard. [Deferred] Coverage ratchets.",
+   "acceptance_criteria": [
+    "pytest -m 'not ollama and not nightly' runs offline and passes",
+    "Per-test timeout of 10 s enforced",
+    "Coverage ratchet file committed and failing when lunex/ coverage drops",
+    "For A1 the criterion is limited to: Pytest layout, markers and offline guard."
+   ],
+   "title": "Pytest foundation: Lunex-first layout, markers, offline guard, coverage config (A1 slice)",
+   "complexity": "S"
+  },
+  "QA-002": {
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "QA-003": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "QA-004": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "QA-006": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Scenarios using a real file DB (not :memory:) and threads plus a multiprocessing variant: N=20 parallel public bookings for one slot (capacity 1) gives exactly 1 success and 19 slot_taken; capacity group of 2; buffer overlap between different appointment types; staff booking racing public booking; reschedule into a slot being booked; cancel and rebook race; the same Idempotency-Key replayed 10 times concurrently creates one appointment; offered-slot token expiry (AI-005) and slot_not_offered for forged tokens (AI-006); DB busy path returns a retryable error, not a 500. After each test run an invariant checker: no two overlapping confirmed appointments beyond capacity, every appointment has an event row. [A1 SLICE] Concurrent booking and double-booking tests. [Deferred] Property-based stress.",
+   "acceptance_criteria": [
+    "0 double bookings in 25 repetitions of every race",
+    "Replayed idempotency key returns the identical confirmation_code",
+    "SQLITE_BUSY never surfaces as HTTP 500",
+    "For A1 the criterion is limited to: Concurrent booking and double-booking tests."
+   ],
+   "title": "Booking concurrency and double-booking tests (A1 slice)",
+   "complexity": "M"
+  },
+  "QA-007": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-009": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-011": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-015": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-016": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-017": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-018": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-019": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-020": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Stages: lint (ruff, eslint), unit+API (xdist), migration-from-v10 and OpenAPI snapshot (BE-005), SQL tenant guard (SEC-003), Vitest, web build with size check, Playwright smoke (desktop + mobile, tagged @smoke, sharded 2), AI eval PR subset on the stub (QA-022), security scans from SEC-037. Budget 10 minutes wall time. Required status checks list documented. scripts/check.sh runs the same stages locally in the same order. Path filters skip e2e for docs-only changes but never skip unit and security. [A1 SLICE] One PR workflow: lint, tests, build. [Deferred] Sharding and caching.",
+   "acceptance_criteria": [
+    "PR pipeline under 10 min p90",
+    "Required checks configured and documented",
+    "Docs-only PR skips E2E but runs gitleaks",
+    "For A1 the criterion is limited to: One PR workflow: lint, tests, build."
+   ],
+   "title": "PR CI pipeline: stages, caching, sharding, required checks (A1 slice)",
+   "complexity": "S"
+  },
+  "QA-024": {
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "QA-025": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-026": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-027": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "QA-028": {
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "QA-029": {
+   "milestone": "B"
+  },
+  "QA-030": {
+   "milestone": "B"
+  },
+  "SEC-001": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Settings are loaded by one module with typed SecretStr values so repr and logs never show secrets. Fail-fast checks: legacy app refuses non-loopback binds and non-local LUNEX_ENV; the knowledge write endpoint (PUT /knowledge/{corpus}/document, api/knowledge.py:33-46) is never mounted in staging or production; LUNEX_PUBLIC_REGISTRATION open without email verification is refused in production (finding F8); /docs and /openapi.json are off outside local mode (F5). SQLite: WAL journal mode and busy_timeout (F19); the data directory is /var/lib/lunex with mode 0700 in production and the DB file is never inside logs/. Findings addressed: F5, F6, F8, F19. [A1 SLICE] Environment modes and fail-fast config. [Deferred] Legacy entry guard.",
+   "acceptance_criteria": [
+    "The server refuses to start with LUNEX_ENV=production and insecure settings (workstream A acceptance)",
+    "api/main.py cannot serve Lunex routes outside local mode",
+    "No secret value appears in the startup error output",
+    "For A1 the criterion is limited to: Environment modes and fail-fast config."
+   ],
+   "title": "Environment modes, fail-fast production config, legacy entry-point guard (A1 slice)",
+   "complexity": "S"
+  },
+  "SEC-002": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Headers: add HSTS (B, via Caddy and app), Permissions-Policy with microphone=(self) once browser test calls exist, COOP and CORP. Keep the existing CSP without unsafe-eval, object-src none, base-uri none, frame-ancestors none except /receptionist/{slug}, and Referrer-Policy no-referrer. CSRF: for unsafe methods with a session cookie, require Sec-Fetch-Site in {same-origin, none} or Origin equal to the configured origin; the check runs even when LUNEX_ORIGIN is unset (F13). Body cap: 256 KiB default, larger only on import routes, enforced before pydantic parsing (F12). Optional per-workspace frame-ancestors allow-list is a B item (F22). [A1 SLICE] Security headers and CSRF always on. [Deferred] Body-size tuning.",
+   "acceptance_criteria": [
+    "Security headers present on all routes in all modes",
+    "Cross-site unsafe request with session cookie is rejected in tests",
+    "Oversize body rejected before pydantic validation",
+    "For A1 the criterion is limited to: Security headers and CSRF always on."
+   ],
+   "title": "Security headers, always-on CSRF check, body size cap (A1 slice)",
+   "complexity": "S"
+  },
+  "SEC-003": {
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "SEC-005": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "SEC-006": {
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "SEC-007": {
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "SEC-009": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-010": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Public booking has no bot protection beyond 5 per minute per IP (lunex.py:863-892, F4). Add: honeypot field and minimum fill time; per-workspace public booking quota; max 3 future bookings per contact; owner alert on booking burst. Optional Friendly Captcha is a B item. Public intake and public chat quotas use SEC-005 policies. Per-workspace model concurrency (F11) is shared with SEC-005. [A1 SLICE] Rate and honeypot guard on public chat and manage endpoints. [Deferred] CAPTCHA options.",
+   "acceptance_criteria": [
+    "A script cannot create more than 5 public bookings per minute per IP",
+    "Per-contact future booking limit of 3 enforced",
+    "For A1 the criterion is limited to: Rate and honeypot guard on public chat and manage endpoints."
+   ],
+   "title": "Public endpoint abuse protection (A1 slice)",
+   "complexity": "S"
+  },
+  "SEC-012": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-014": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-015": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-016": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-018": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "SEC-022": {
+   "milestone": "B"
+  },
+  "SEC-023": {
+   "milestone": "B"
+  },
+  "SEC-025": {
+   "milestone": "B"
+  },
+  "SEC-026": {
+   "milestone": "B"
+  },
+  "SEC-028": {
+   "milestone": "B"
+  },
+  "SEC-031": {
+   "milestone": "B"
+  },
+  "SEC-032": {
+   "milestone": "B"
+  },
+  "SEC-033": {
+   "milestone": "B"
+  },
+  "SEC-034": {
+   "milestone": "B"
+  },
+  "SEC-035": {
+   "milestone": "B"
+  },
+  "SEC-036": {
+   "milestone": "B"
+  },
+  "SEC-038": {
+   "milestone": "B"
+  },
+  "SEC-039": {
+   "milestone": "B"
+  },
+  "SEC-040": {
+   "milestone": "B"
+  },
+  "SEC-041": {
+   "milestone": "B"
+  },
+  "SEC-042": {
+   "milestone": "B"
+  },
+  "UX-001": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "UX-002": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Type scale utilities (display, h1, h2, h3, body, body-strong, small, caption, stat, public-body) with tracking; num utility (tabular-nums, drop mono indirection); radius tokens (6/10/12/full) and a max-12 guard; shadow-pop/drawer/dialog per theme; z-index scale; motion tokens (durations, easings) and the global prefers-reduced-motion kill switch; focus-visible ring (2px brand, 2px offset); coarse-pointer 44px rule; scroll-padding for sticky bars; skeleton breathe keyframes. [A1 SLICE] Type, spacing and radius tokens; base styles. [Deferred] Motion and elevation tokens.",
+   "acceptance_criteria": [
+    "Every typography token exists with the sizes of 15 section 3",
+    "Focus ring visible on every focusable element",
+    "With reduced motion on, no transition or animation runs",
+    "No radius above 12 px is defined",
+    "For A1 the criterion is limited to: Type, spacing and radius tokens; base styles."
+   ],
+   "title": "Type, spacing, radius, elevation, motion tokens and base styles (A1 slice)",
+   "complexity": "S"
+  },
+  "UX-003": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "UX-004": {
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "UX-005": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Wrap Intl (NumberFormat, DateTimeFormat, RelativeTimeFormat, PluralRules). FR rules: narrow no-break space before : ; ? ! and inside guillemets, euro after amount with NBSP, phone grouping 06 12 34 42 18, masked 06 \u2022\u2022 \u2022\u2022 42 18, relative up to 6 h then absolute, duration '3 min 12'. Inputs: E.164 phone, UTC ISO timestamps, workspace IANA tz. Label '(heure de Lyon)' when workspace tz differs from browser tz. No moment/dayjs dependency. [A1 SLICE] fr/en date, time and number helpers. [Deferred] None.",
+   "acceptance_criteria": [
+    "Every row of the 15 section 7.2 table is covered by a passing test",
+    "Timestamps render in workspace tz not browser tz",
+    "Plurals use ICU rules",
+    "For A1 the criterion is limited to: fr/en date, time and number helpers."
+   ],
+   "title": "Locale-aware format helpers (A1 slice)",
+   "complexity": "S"
+  },
+  "UX-006": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "UX-007": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "UX-008": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Checked state brand fill with on-brand mark; unchecked border line-input; Switch label left; SegmentedControl max 4 options with aria-pressed group; SearchInput with leading icon, clear, 250 ms debounce, '/' shortcut focus (Kbd hint), Esc clears. RadioGroup supports card variant (for industry tiles and voice cards). [A1 SLICE] Checkbox, Radio, Switch, SearchInput. [Deferred] SegmentedControl variants.",
+   "acceptance_criteria": [
+    "Controls reach 3:1 boundary contrast",
+    "'/' focuses search only when no input is focused",
+    "Radio card variant supports arrow keys",
+    "For A1 the criterion is limited to: Checkbox, Radio, Switch, SearchInput."
+   ],
+   "title": "Checkbox, Radio, Switch, SegmentedControl, SearchInput (A1 slice)",
+   "complexity": "S"
+  },
+  "UX-009": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "UX-010": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "UX-011": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Right drawer min(640, 100vw-48), slide 180 ms, focus trap, Esc, scrim click closes unless dirty (then ConfirmDialog); header with title/actions/close and optional sticky footer; role=dialog aria-labelledby; below 768 renders as full-screen Sheet with back arrow; bottom sheet variant with visible close button and handle. Exposes onRequestClose and dirty prop; URL sync is FE's. [A1 SLICE] Drawer and Sheet with URL sync hooks. [Deferred] None.",
+   "acceptance_criteria": [
+    "Esc closes and returns focus to opener row",
+    "Dirty drawer asks before closing",
+    "<768 px renders as full-screen sheet",
+    "For A1 the criterion is limited to: Drawer and Sheet with URL sync hooks."
+   ],
+   "title": "Drawer and Sheet (A1 slice)",
+   "complexity": "S"
+  },
+  "UX-012": {
+   "milestone": "A1",
+   "priority": "P1"
+  },
+  "UX-013": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "EmptyState variants first-use, filtered, done (the only emoji); Skeleton with breathe (static under reduced motion) and presets for rows, tiles, chart; ErrorState per block with retry; ProgressBar/UsageMeter thresholds neutral <80, warning 80-99, danger >=100 with numbers; ConnectionBadge (Connecte, Non connecte, Simule, Erreur, En attente); DemoBanner non-dismissible with 'Ce qui est simule' link; NotConnectedPanel with no buttons. Dependency on UX-014 for Badge. [A1 SLICE] EmptyState, Skeleton, ErrorState and the honesty badges. [Deferred] UsageMeter.",
+   "acceptance_criteria": [
+    "Every state has icon + text",
+    "UsageMeter always shows numbers",
+    "NotConnectedPanel renders no interactive control",
+    "For A1 the criterion is limited to: EmptyState, Skeleton, ErrorState and the honesty badges."
+   ],
+   "title": "EmptyState, Skeleton, ErrorState, UsageMeter and the honesty kit (A1 slice)",
+   "complexity": "S"
+  },
+  "UX-014": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "UX-015": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Tabs with underline ember indicator and counts; Stepper (completed check, current ring, backward-click only, collapses to 'Etape 3 sur 6' on mobile); SectionNav items with status dot plus hidden text; PageHeader with single primary action slot, sticky option; Pagination cursor 'Charger plus' + count text. Components are router-agnostic (accept href/onClick). [A1 SLICE] Tabs, SectionNav, Pagination, Stepper. [Deferred] Breadcrumbs.",
+   "acceptance_criteria": [
+    "Stepper marks aria-current=step",
+    "SectionNav dots have text equivalents",
+    "PageHeader renders exactly one h1",
+    "For A1 the criterion is limited to: Tabs, SectionNav, Pagination, Stepper."
+   ],
+   "title": "Navigation parts: Tabs, Breadcrumbs, Pagination, Stepper, SectionNav, PageHeader (A1 slice)",
+   "complexity": "S"
+  },
+  "UX-016": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Sidebar 232/56 collapsible (state in localStorage), sections and slots; NavItem 32/40px with count and needs-action pill, active tint + 2px ember bar, aria-current; MobileTabBar 5 items with safe-area inset; StatusPill 4 states (Active, En pause, Pas en ligne, Probleme) with popover (pause/resume, test hint) and read-only mode for staff; UserMenu (profile, language, theme, help, sign out); WorkspaceSwitcher hidden for one workspace; LiveCallPill with orbiting conic border (registered @property, static under reduced motion). Items come from props so FE drives role-based visibility from capabilities. [A1 SLICE] Sidebar, NavItem and MobileTabBar. [Deferred] Ops chrome and collapsible variants.",
+   "acceptance_criteria": [
+    "Nav items are data-driven, no role names inside the component",
+    "Orbit border only on LiveCallPill and static with reduced motion",
+    "Collapsed sidebar shows tooltips with labels",
+    "For A1 the criterion is limited to: Sidebar, NavItem and MobileTabBar."
+   ],
+   "title": "Sidebar, NavItem, MobileTabBar and shell pieces (A1 slice)",
+   "complexity": "M"
+  },
+  "UX-017": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Sticky header with aria-sort, 44px rows, no zebra, hover/selected, row click opens drawer while first cell is the real link, hover/focus checkboxes and bulk bar, right-aligned tabular numeric columns, truncation with tooltip, em-dash for empty, sticky first column, inner horizontal scroll, card-list rendering below 768 (primary + 2 secondary fields via column meta), virtualisation above 200 rows (tanstack-virtual), built-in empty/loading/error slots. Add @tanstack/react-table dependency (D-UX-3). [A1 SLICE] Table with sort, selection and empty/loading states. [Deferred] Column chooser, virtualisation and bulk bar.",
+   "acceptance_criteria": [
+    "Row opens via keyboard Enter on first cell",
+    "Card list at <768 shows same data",
+    "1000 rows scroll without jank",
+    "For A1 the criterion is limited to: Table with sort, selection and empty/loading states."
+   ],
+   "title": "DataTable (A1 slice)",
+   "complexity": "M"
+  },
+  "UX-018": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "StickySaveBar shows only when dirty and exposes a blocker contract for FE router; InlineEdit Enter saves, Esc cancels, saving spinner then check, 'non demande' placeholder, 'modifie par' meta; SortableList with dnd-kit pointer + keyboard sensors and live-region announcements; RuleRow fixed sentence template with selects only. Add @dnd-kit dependency (D-UX-3). [A1 SLICE] FormSection and StickySaveBar. [Deferred] InlineEdit/FieldGrid and sorters.",
+   "acceptance_criteria": [
+    "Reorder works with keyboard and screen-reader announcements",
+    "Save bar absent when not dirty",
+    "InlineEdit rolls back on error",
+    "For A1 the criterion is limited to: FormSection and StickySaveBar."
+   ],
+   "title": "Form composites: FormSection, StickySaveBar, InlineEdit/FieldGrid, SortableList, RuleRow (A1 slice)",
+   "complexity": "S"
+  },
+  "UX-019": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "StatTile: label with tooltip definition, stat value, delta arrow + text, whole tile a link, no sparkline. Timeline grouped by day headings. SummaryCard with next-step line, 'Genere par IA' and report link. NeedsActionRow type icon, context, relative time, inline action, done button. ChecklistCard n/m progress. DiffList before/after. TaskRow: checkbox, title, linked chip, due text with icon (overdue = danger icon + 'en retard'). [A1 SLICE] Stat tile, definition list and timeline item. [Deferred] Remaining data-display composites.",
+   "acceptance_criteria": [
+    "Delta always has arrow and words",
+    "Overdue never conveyed by colour only",
+    "Tile is one focusable link",
+    "For A1 the criterion is limited to: Stat tile, definition list and timeline item."
+   ],
+   "title": "Data-display composites (A1 slice)",
+   "complexity": "S"
+  },
+  "UX-020": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "InboxRow 72px with unread weight + aria-label, needs-action dot with text, outcome chips, assignee avatar, selected state; LeadCard with next-step state; KanbanBoard 280px columns, header count + estimated sum, dnd-kit pointer and keyboard drag with announcements, 'Deplacer vers...' menu on each card, drop-rejected snap-back callback, mobile single-column snap with column selector, onDropToColumn returns a promise so FE can open reason dialogs and cancel. [A1 SLICE] InboxRow, LeadCard and KanbanBoard with drag and keyboard move. [Deferred] Density variants and animations.",
+   "acceptance_criteria": [
+    "Card can be moved with keyboard only and via menu",
+    "Cancelled drop returns card to origin",
+    "Mobile shows one column per screen",
+    "For A1 the criterion is limited to: InboxRow, LeadCard and KanbanBoard with drag and keyboard move."
+   ],
+   "title": "InboxRow, LeadCard, KanbanBoard (A1 slice)",
+   "complexity": "M"
+  },
+  "UX-021": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "CSS-grid week with workspace hours padded to whole hours, 24px per 30 min, hatched closed hours, now-line, overlap splitting with +n overflow, role=grid with full-text event labels, AI marker with tooltip, cancelled style, keyboard move by 30 min with live announcement, onMove callback returning a promise (snap back on conflict), team-member columns in day view, list view grouped by day. Pure presentational; data and tz supplied by props. [A1 SLICE] Week/day/list calendar primitives. [Deferred] Month view and drag-resize.",
+   "acceptance_criteria": [
+    "Overlapping events never hide each other",
+    "Event keyboard reschedule announced",
+    "Closed hours hatched with legend",
+    "For A1 the criterion is limited to: Week/day/list calendar primitives."
+   ],
+   "title": "Calendar components (A1 slice)",
+   "complexity": "M"
+  },
+  "UX-022": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "UX-023": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "UX-024": {
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "UX-025": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "PublicShell: business name header, optional FR/EN switch, single column <=480, public-body 16px, 44px controls, footer 'Propulse par Lunex - Confidentialite', light default following prefers-color-scheme, noindex helper. ChatThread (role=log, polite, assistant bubbles surface-2, customer brand-tint, static typing text, inline retry, AI disclosure header, tool-result KeyValue card). accent.js validates a business accent (on-accent 4.5:1, accent 3:1 on white) else falls back to ember (P1 usage). Used by FE for /b, /m, /c. [A1 SLICE] PublicShell and accent validator. [Deferred] Theme variants.",
+   "acceptance_criteria": [
+    "Shell renders at 320 px without horizontal scroll",
+    "ChatThread announces new assistant messages once",
+    "Accent validator rejects low-contrast colours",
+    "For A1 the criterion is limited to: PublicShell and accent validator."
+   ],
+   "title": "PublicShell and accent validator (A1 slice)",
+   "complexity": "S"
+  },
+  "UX-026": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "UX-027": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "UX-028": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "SkipLink 'Aller au contenu'; LiveRegion polite/assertive with announce(); useRovingTabindex for lists and tables (arrows, Home/End, Enter); useReducedMotion hook (for framer-motion and canvas); useFocusReturn restoring focus to the opener; documented usage rules from 15 section 10. [A1 SLICE] Focus management, live-region and skip-link helpers. [Deferred] Reduced-motion helpers.",
+   "acceptance_criteria": [
+    "Roving tabindex gives one tab stop per list",
+    "announce() produces a single live message",
+    "Focus returns to opener after overlay closes",
+    "For A1 the criterion is limited to: Focus management, live-region and skip-link helpers."
+   ],
+   "title": "Accessibility utilities (A1 slice)",
+   "complexity": "S"
+  },
+  "UX-029": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-001": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "WF-002": {
+   "milestone": "A1",
+   "priority": "P0"
+  },
+  "WF-003": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Content from section 5.11.2: 8 services (brake_inspection fixed \u20ac39 30 min demo price; oil_service from \u20ac85 60 min; diagnostic; tyres; timing_belt and repair_other as callback_first quotes; bodywork disabled; pre_ct_check needs_review). 9 questions, with problem and drivable required for repair and diagnostic. Stages Nouveau, Contact\u00e9, RDV atelier, Devis envoy\u00e9, Gagn\u00e9, Perdu. Appointment types: workshop_dropoff at_premises, pooled capacity max_concurrent = bays (default 2), lead 2 h, horizon 14 d, reminders 24 h and 2 h; diagnostic_slot pooled 60 min; tow_in staff_only. Reasons, scoring signals, FR/EN urgent keywords, safety scripts unsafe_vehicle and motorway, rules, follow-ups (quote follow-ups 2 and 5 days, stale 21 days), greeting, suggested FAQs, test scenarios. [A1 SLICE] Garage template, light content. [Deferred] Full content.",
+   "acceptance_criteria": [
+    "garage.json validates and passes the linter",
+    "Workshop appointment type uses pooled capacity with max_concurrent = bays",
+    "The motorway safety script carries needs_review or to-verify flag",
+    "For A1 the criterion is limited to: Garage template, light content."
+   ],
+   "title": "Garage template (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-004": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Content from section 5.11.3: services emergency_callout (fixed \u20ac75 callout, demo), repair, boiler_service (needs_review), water_heater, heat_pump, bathroom (quote, estimate_visit), electrical. 9 questions including urgency and problem_type. Stages include Intervention planifi\u00e9e. Appointment types: intervention (60 min, buffer 30, lead 2 h, horizon 7 d, per technician, reminders 24 h and 2 h, track outcome), maintenance_visit, estimate_visit. Emergency rule: urgency maintenant or urgent keyword means no slot offer and transfer to on-call if set, else urgent callback within 15 min. Safety scripts gas, electric_danger and water, each run before any transfer. price_disclosure_note set to to-verify. Follow-ups, stale 30 days, no automated maintenance reminders, FAQs suggested, test scenarios. [A1 SLICE] Home services template, light content with safety scripts. [Deferred] Full content.",
+   "acceptance_criteria": [
+    "home_services.json validates and passes the linter",
+    "Gas, electric_danger and water safety scripts exist with fr and en text and a verify flag",
+    "The template contains no automated maintenance-reminder rule",
+    "For A1 the criterion is limited to: Home services template, light content with safety scripts."
+   ],
+   "title": "Home services template with safety scripts (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-005": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-006": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-007": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-008": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Validation rules from section 5.10: keys unique within each list; every referenced key exists (service to appointment type, signal field to question, key_detail to question, rule target syntax); every string has fr and en; greeting contains {assistant} and the word virtuel or virtual; at least one required question; quote services have quote_mode; faqs all suggested; no required question of free text marked sensitive; durations fit inside default hours; max_concurrent at least 1; SMS reminder template variables exist; fairness constraint for real_estate (no extra sensitive questions). [A1 SLICE] Linter for the A1 templates. [Deferred] None.",
+   "acceptance_criteria": [
+    "Linter runs over all six templates in CI and reports zero errors on shipped content",
+    "Each rule listed in section 5.10 has at least one failing-fixture test",
+    "A template with a FAQ not marked suggested fails the linter",
+    "For A1 the criterion is limited to: Linter for the A1 templates."
+   ],
+   "title": "Template linter test suite (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-009": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "apply_template() copies template values (not references) into the receptionist draft config (greeting, does_not_do, services, questions, faqs, appointment types, escalation) and into workflow_settings (reasons, stage labels, lost reasons, scoring, SLA, assignment, digest). Workspace records template_key and template_version. Re-apply is allowed while the workspace is onboarding, or through an explicit owner action R\u00e9appliquer le mod\u00e8le that adds missing questions, services and types and never overwrites edited fields. Fields carry origin template or owner. Applying to an empty workspace must yield a receptionist draft and workflow settings with zero manual steps. Later template updates never change a live tenant. [A1 SLICE] apply_template at seed time. [Deferred] Re-apply merge and marketplace.",
+   "acceptance_criteria": [
+    "Applying any of the six templates to an empty workspace yields a receptionist draft and workflow settings with zero manual steps",
+    "Re-apply never overwrites a field whose origin is owner",
+    "Template update does not change a live workspace until re-applied by the owner",
+    "For A1 the criterion is limited to: apply_template at seed time."
+   ],
+   "title": "apply_template and additive re-apply (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-010": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Tables workflow_settings and workflow_settings_state (round-robin cursors, section 5.7). Settings hold reasons, stage labels, extra lost reasons, scoring thresholds, SLA minutes per priority, callback promise rule, quote follow-up days, stale days, assignment rules (ordered rows, first match wins, closed condition vocabulary), default assignee, digest time. Values only: closed vocabularies, no workflow builder. Changes apply immediately and are recorded in the audit log. [A1 SLICE] Workflow settings store and API for assignment and hours. [Deferred] Attribution settings.",
+   "acceptance_criteria": [
+    "GET and PUT round-trip the full settings document",
+    "Invalid assignment rule returns a validation error naming the field",
+    "A changed setting is effective on the next evaluation without restart",
+    "For A1 the criterion is limited to: Workflow settings store and API for assignment and hours."
+   ],
+   "title": "Workflow settings storage, validation, API (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-011": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Minutes counted only inside workspace opening hours, skipping closed weekdays and closed_dates, in the workspace IANA timezone, DST-safe, reusing is_open_date. Wall-clock mode for urgent priority, F3 urgent callbacks and reminders. callback_promise(now) returns {due_at, phrase_fr, phrase_en} using end_of_business_day with a 60-minute minimum rule; the AI uses the same function so the promise matches the task due time. Overdue helper: due_soon within 30 min, overdue after due_at. Midnight close (closes=24) supported. Pure, no DB access, no clock reads (clock is passed in). [A1 SLICE] Business-time and callback-promise helper. [Deferred] None.",
+   "acceptance_criteria": [
+    "Friday 17:30 lead with 120 min first-contact SLA is due Monday 10:30 local, including across a DST change",
+    "Same inputs give the same output with a frozen clock",
+    "callback_promise returns fr and en phrases and a due_at",
+    "For A1 the criterion is limited to: Business-time and callback-promise helper."
+   ],
+   "title": "Business-time and callback-promise helper (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-012": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Pure transition table from section 5.3 (new, contacted, visit_planned, quote_sent, won, lost, with reopen from won or lost). Anything not listed is rejected with 409 invalid_transition. lost requires lost_reason; lost_note required when reason is other; future appointments prompt cancel with default checked. won takes optional value and reason; sets customer_since if empty. Reopen (owner or admin) rejects with 409 open_lead_exists when another open lead exists for the same contact and service_key. Stage changes write stage_changed_at and timeline entries. Replaces save_lead free status writes. Body: {to, lost_reason?, lost_note?, value_cents?, won_reason?, quote_cents?, cancel_appointments?}. [A1 SLICE] Stage machine and endpoint. [Deferred] None.",
+   "acceptance_criteria": [
+    "A lead cannot reach lost without a reason",
+    "Reopening a lead when another open lead exists for the same contact and service returns 409 open_lead_exists",
+    "Transitions outside the table return 409 invalid_transition",
+    "For A1 the criterion is limited to: Stage machine and endpoint."
+   ],
+   "title": "Lead stage machine and stage endpoint (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-013": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Section 5.5. Qualification status: disqualified if any disqualifier matches; qualified if all required questions answered and contact reachable (valid phone or email); else incomplete with missing keys. Answered means non-empty and valid for its type. Disqualifier operators: outside_service_area, date_in_past, gt and lt against settings, service_not_offered. Disqualified leads are still created, with priority low and a suggested lost reason. Score 0 to 100: completeness up to 50 plus signed signal points, clamped; disqualified shows dash. Band hot, warm or cold from hot_at and warm_at. Signal operators: present, eq, in, gte, lte, within_days, beyond_days, has_appointment, returning_customer, channel_in, each with an explain label. Priority: urgent, high, low, normal, first match wins; staff override is sticky (priority_source = staff). Recalculated on create, answer edit, appointment booked or cancelled, and daily at 03:00 local for within_days signals. qualification_gaps(lead_draft) returns missing required keys for the AI. [A1 SLICE] Qualification answers, score and band. [Deferred] Priority matrices and tuning.",
+   "acceptance_criteria": [
+    "Given fixed inputs and a frozen clock, qualification, score, priority are identical across runs",
+    "Every automatic priority or score change has a timeline entry naming the rule",
+    "A lead with no reachable contact is never qualified",
+    "For A1 the criterion is limited to: Qualification answers, score and band."
+   ],
+   "title": "Qualification, score, band, priority (A1 slice)",
+   "complexity": "M"
+  },
+  "WF-015": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "recognise_caller(workspace, identifiers, stated_name?) returns {level, contact_id?, allowed_actions[], context_for_ai}. Levels: phone_match (E.164 caller ID), email_match (chat or form), verified (manage-link token, or phone_match plus first and last name on file, accent and case insensitive), none (withheld or no match). With phone_match only, context_for_ai has no appointment details, addresses or notes; may offer to send the manage link to the number or email on file. Fuzzy name matching never merges contacts. Personalised greeting off by default (greet_known_callers_by_name false). Masked numbers: level none, contact flagged phone_masked. Verified callers may reschedule or cancel through the same engine as the manage link. [A1 SLICE] Existing-customer recognition by phone/email. [Deferred] Fuzzy matching.",
+   "acceptance_criteria": [
+    "A phone_match caller cannot hear appointment details",
+    "A verified caller can reschedule through the same engine as the manage link",
+    "The AI prompt for a phone_match caller never contains appointment details",
+    "For A1 the criterion is limited to: Existing-customer recognition by phone/email."
+   ],
+   "title": "Existing-customer recognition policy (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-016": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Section 5.7. Evaluation order: keep_existing_owner (open lead owner or contact owner_user_id who is an active member); appointment assignee if booked in same interaction and lead_owner_follows_estimator; ordered rules, first match wins, AND within a rule over closed conditions (service_in, appointment_type_in, postcode_prefix_in, language_in, priority_in, channel_in, reason_in, qualification_in); targets user or pool with round_robin or least_open; disabled or removed members skipped; default owner. Output includes rule_id for the timeline. Runs at creation and when the lead is unassigned; never overrides a manual assignment. [A1 SLICE] Manual and fixed-owner assignment rule. [Deferred] Pool strategies (WF-017).",
+   "acceptance_criteria": [
+    "Same inputs give the same assignee and rule_id",
+    "A manual assignment is kept on re-evaluation",
+    "When all pool members are disabled, evaluation falls through to the next rule",
+    "For A1 the criterion is limited to: Manual and fixed-owner assignment rule."
+   ],
+   "title": "Assignment rule engine (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-017": {
+   "milestone": "A2",
+   "priority": "P2"
+  },
+  "WF-018": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "Section 5.4. Statuses requested, confirmed, completed, no_show, cancelled (repo keeps confirmed, see notes). requested to confirmed re-checks overlap or capacity; on conflict 409 and UI proposes 3 nearest free slots. requested to cancelled by staff decline with reason, customer link or expiry (start time reached while still requested). confirmed to cancelled before start only (cancel_reason, cancelled_by in user, customer_link, receptionist, system); reminders cancelled. confirmed to completed or no_show only when now is at or after starts. Side effects: appointment.completed creates prepare_quote task for onsite_estimate; appointment.marked_no_show creates follow-up task; lead auto-revert rule (section 5.3). Reschedule stays in BE and emits appointment.rescheduled. [A1 SLICE] Status machine and endpoint for the five L2 statuses. [Deferred] Requested-confirmation flow (WF-019).",
+   "acceptance_criteria": [
+    "Marking an estimate visit completed creates exactly one prepare_quote task",
+    "Cancelling a confirmed appointment cancels its pending reminders",
+    "requested to confirmed returns 409 with suggestions when the slot is taken",
+    "For A1 the criterion is limited to: Status machine and endpoint for the five L2 statuses."
+   ],
+   "title": "Appointment status machine and endpoint (A1 slice)",
+   "complexity": "M"
+  },
+  "WF-019": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-020": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "booking_policy_for(type) returns duration, buffers, lead time, horizon, max per day, eligible assignees and capacity (per_assignee or pooled with max_concurrent). The current business-wide overlap check must change to per-assignee or pooled capacity; that change is owned by BE and is a declared dependency here. Eligible assignees follow the type's members. AI protocol: check_availability, then at most 2 slots offered, confirm address and phone, book_visit, offer new slots on conflict, callback task when no slot in horizon. [A1 SLICE] Booking policy adapter for A1 types. [Deferred] None.",
+   "acceptance_criteria": [
+    "Two estimators can hold the same start time when each is a different assignee",
+    "Pooled type refuses booking beyond max_concurrent",
+    "No slot inside horizon produces a callback task",
+    "For A1 the criterion is limited to: Booking policy adapter for A1 types."
+   ],
+   "title": "Appointment-type booking policy adapter (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-021": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-022": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-023": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Offsets from appointment type reminders: default 24 h before; garages, home services and general add 2 h for same-day jobs ([1440, 120]); venues add 7 days ([10080, 1440]). Late-booking skip: skip an offset if booked less than offset plus 60 min before start. Quiet hours: no customer messages 20:30 to 08:00 local; a reminder inside is moved to 19:00 previous evening, or to 08:00 if that is still at least 60 min before start. Dedupe key reminder:{appointment_id}:{offset}:{starts}, so reschedules invalidate old reminders. At send time: reload appointment; send only if status confirmed and starts unchanged. Requested appointments get no reminders. In Milestone A delivery is shown as Non connect\u00e9 timeline entries. Assignee gets confirmation at booking (not a reminder). [A1 SLICE] One appointment reminder job. [Deferred] Reminder variants.",
+   "acceptance_criteria": [
+    "Rescheduling never sends the old-time reminder",
+    "No WF path sends a customer message between 20:30 and 08:00 local",
+    "Requested appointments have no reminders until confirmed",
+    "For A1 the criterion is limited to: One appointment reminder job."
+   ],
+   "title": "Appointment reminder scheduler (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-024": {
+   "milestone": "A1",
+   "priority": "P0",
+   "details": "decide_escalation(signals, now, rules, targets, hours) returns {action, target?, script_key?, reason}. Reasons: asks_human, urgent, existing_customer_problem, out_of_scope, unhappy, safety (new, see notes). Actions: transfer, urgent_callback, callback, take_message. Keyword matching is done by code on normalised text. Safety keyword returns the template safety script first, then rules. Rules evaluated in order, first match wins; windows always, open_hours, after_hours or HH:MM-HH:MM per weekday. Fallback action from template. Milestone A: no telephony, so the chat and test console shows a system row Transfert simul\u00e9 and applies the failure path (urgent callback task and notification). Failed transfers to the same target 3 times in 24 h create a Home warning. Endpoint for internal tool layer. [A1 SLICE] Escalation decision for urgent and refusal triggers. [Deferred] Failed-transfer handling.",
+   "acceptance_criteria": [
+    "A safety keyword returns the safety script before any other action",
+    "An urgent keyword in Milestone A produces a simulated transfer row, an urgent callback task due now and an owner notification",
+    "Decision is deterministic for fixed inputs",
+    "For A1 the criterion is limited to: Escalation decision for urgent and refusal triggers."
+   ],
+   "title": "Escalation decision and failed-transfer handling (A1 slice)",
+   "complexity": "M"
+  },
+  "WF-028": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-029": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-030": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-031": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-032": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "WF-035": {
+   "milestone": "A1",
+   "priority": "P1",
+   "details": "Scenario tests for each numbered acceptance criterion of WF (1 to 12 in section 10): template application, lead lost reason and duplicate rule, determinism, estimate booking, reschedule reminder, completed estimate task, DST due time, urgent and safety keywords, phone_match privacy, knowledge gap threshold, seed timing, quiet hours. Holiday closures are not included here (see WF-037). [A1 SLICE] Scenario tests for stage, outcome, assignment, status, escalation. [Deferred] Follow-up, SLA and gap scenarios.",
+   "acceptance_criteria": [
+    "All twelve WF acceptance criteria have a passing scenario test",
+    "Suite is deterministic across repeated runs",
+    "For A1 the criterion is limited to: Scenario tests for stage, outcome, assignment, status, escalation."
+   ],
+   "title": "Workflow scenario test suite (frozen clock) (A1 slice)",
+   "complexity": "S"
+  },
+  "WF-036": {
+   "milestone": "B"
+  },
+  "WF-037": {
+   "milestone": "B"
+  },
+  "WF-038": {
+   "milestone": "B"
+  },
+  "WF-039": {
+   "milestone": "B"
+  },
+  "FE-101": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "FE-102": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "FE-103": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "FE-104": {
+   "milestone": "A2",
+   "priority": "P1"
+  },
+  "FE-105": {
+   "milestone": "A2",
+   "priority": "P1"
+  }
+ },
+ "add": [
+  {
+   "id": "FE-101",
+   "title": "Settings: Canaux (channels) page",
+   "workstream": "FE",
+   "objective": "Show which channels (web chat, booking link, form, phone) are connected, simulated or not connected, with copyable links and widget snippet.",
+   "priority": "P0",
+   "milestone": "A",
+   "phase": 2,
+   "dependencies": [
+    "FE-029",
+    "PRD-004",
+    "VOX-002"
+   ],
+   "existing_files": [],
+   "new_files": [
+    "web/src/features/settings/ChannelsPage.jsx"
+   ],
+   "details": "Reads feature-status registry and comms-mode capabilities; lists chat widget /c/:link, booking /b/:link, form link; phone shown as 'not connected' in Milestone A with honest label.",
+   "ui_behavior": "Cards per channel with status badge, copy buttons, enable/disable toggle for chat and booking link.",
+   "endpoints": "GET /api/v1/me (features), GET /w/{ws}/settings/channels",
+   "db_changes": "None.",
+   "security": "Admin/owner capability only; links never show secrets.",
+   "tests": "Component test per status; guard test for staff role.",
+   "acceptance_criteria": "Every channel shows its true status; phone is not presented as live.",
+   "complexity": "S",
+   "definition_of_done": "Done when the page passes component tests with MSW, FR/EN catalogs have parity, capability guards are enforced, and no control is a dead button (FE-014 honesty rules)."
+  },
+  {
+   "id": "FE-102",
+   "title": "Settings: Notifications page",
+   "workstream": "FE",
+   "objective": "Let each user and the workspace configure notification rules and channels.",
+   "priority": "P0",
+   "milestone": "A",
+   "phase": 2,
+   "dependencies": [
+    "FE-029",
+    "BE-027",
+    "FE-009"
+   ],
+   "existing_files": [],
+   "new_files": [
+    "web/src/features/settings/NotificationsPage.jsx"
+   ],
+   "details": "Per-user preferences (in-app, email), workspace rules view/edit within BE-027 rule set, digest toggle (WF-031); quiet hours as defined by WF-030.",
+   "ui_behavior": "Form with sections, StickySaveBar, optimistic save with undo toast.",
+   "endpoints": "GET/PATCH /w/{ws}/notification-rules, GET/PATCH /me/notification-prefs",
+   "db_changes": "None.",
+   "security": "Capability notifications.manage for workspace rules; users edit only own prefs.",
+   "tests": "Component tests, server error mapping test.",
+   "acceptance_criteria": "Preferences persist and are honoured by the planner.",
+   "complexity": "M",
+   "definition_of_done": "Done when the page passes component tests with MSW, FR/EN catalogs have parity, capability guards are enforced, and no control is a dead button (FE-014 honesty rules)."
+  },
+  {
+   "id": "FE-103",
+   "title": "Notification bell and in-app notification list",
+   "workstream": "FE",
+   "objective": "Show unread in-app notifications in the shell with realtime updates.",
+   "priority": "P0",
+   "milestone": "A",
+   "phase": 2,
+   "dependencies": [
+    "FE-005",
+    "BE-027",
+    "FE-007"
+   ],
+   "existing_files": [],
+   "new_files": [
+    "web/src/app/layouts/NotificationBell.jsx"
+   ],
+   "details": "Bell in the shell header with unread count, popover list, mark read/all read, deep links to inbox items, tasks panel and leads; SSE invalidation with polling fallback.",
+   "ui_behavior": "Popover with keyboard navigation, empty state, count badge capped at 9+.",
+   "endpoints": "GET /w/{ws}/notifications, POST /w/{ws}/notifications/{id}/read, POST /w/{ws}/notifications/read-all",
+   "db_changes": "None.",
+   "security": "Only own notifications are returned; scoped to workspace.",
+   "tests": "Component test, SSE invalidation test.",
+   "acceptance_criteria": "New events appear within the SSE interval and deep links open the right panel.",
+   "complexity": "M",
+   "definition_of_done": "Done when the page passes component tests with MSW, FR/EN catalogs have parity, capability guards are enforced, and no control is a dead button (FE-014 honesty rules)."
+  },
+  {
+   "id": "FE-104",
+   "title": "Settings: Confidentialite (privacy) page",
+   "workstream": "FE",
+   "objective": "Expose retention, export and caller privacy requests to the owner.",
+   "priority": "P0",
+   "milestone": "A",
+   "phase": 2,
+   "dependencies": [
+    "FE-029",
+    "SEC-013",
+    "SEC-014",
+    "SEC-015",
+    "SEC-016"
+   ],
+   "existing_files": [],
+   "new_files": [
+    "web/src/features/settings/PrivacyPage.jsx"
+   ],
+   "details": "Shows retention periods per data type (read-only in A), workspace export request/download, list of caller privacy requests with 30-day deadlines linking to the Inbox item, and the AI disclosure/recording statement.",
+   "ui_behavior": "Sections with status chips, destructive actions behind ConfirmDialog.",
+   "endpoints": "GET /w/{ws}/privacy/retention, POST /w/{ws}/privacy/export, GET /w/{ws}/privacy/requests",
+   "db_changes": "None.",
+   "security": "Owner/admin only; exports audited.",
+   "tests": "Component tests, guard test.",
+   "acceptance_criteria": "Owner can export data and see every open privacy request with its due date.",
+   "complexity": "M",
+   "definition_of_done": "Done when the page passes component tests with MSW, FR/EN catalogs have parity, capability guards are enforced, and no control is a dead button (FE-014 honesty rules)."
+  },
+  {
+   "id": "FE-105",
+   "title": "Settings: Journal (audit log) page",
+   "workstream": "FE",
+   "objective": "Let owners and admins review the immutable audit log.",
+   "priority": "P0",
+   "milestone": "A",
+   "phase": 2,
+   "dependencies": [
+    "FE-029",
+    "BE-026"
+   ],
+   "existing_files": [],
+   "new_files": [
+    "web/src/features/settings/AuditLogPage.jsx"
+   ],
+   "details": "Filterable table of audit events (actor, action, entity, time) with cursor pagination and FR/EN event labels from the SEC-009 catalogue.",
+   "ui_behavior": "DataTable with filters by actor, action and date range; read-only.",
+   "endpoints": "GET /w/{ws}/audit-log",
+   "db_changes": "None.",
+   "security": "Capability audit.read for owner/admin only; no PII beyond actor names.",
+   "tests": "Component test with pagination, guard test.",
+   "acceptance_criteria": "Events appear in reverse chronological order and cannot be edited or deleted.",
+   "complexity": "S",
+   "definition_of_done": "Done when the page passes component tests with MSW, FR/EN catalogs have parity, capability guards are enforced, and no control is a dead button (FE-014 honesty rules)."
+  },
+  {
+   "id": "AI-201",
+   "title": "LLM client resilience and runtime extras",
+   "workstream": "AI",
+   "objective": "Add the Ollama circuit breaker and concurrency limiter, tool JSON-schema export and the voice prompt variant.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 3,
+   "dependencies": [
+    "AI-002",
+    "AI-003",
+    "AI-015"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add the Ollama circuit breaker and concurrency limiter, tool JSON-schema export and the voice prompt variant. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "AI-202",
+   "title": "Output guard allowlist checks and eval harness extensions",
+   "workstream": "AI",
+   "objective": "Add URL/allowlist guard rules, eval trend tracking, sharding and nightly wiring, plus language and robustness scenarios.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 3,
+   "dependencies": [
+    "AI-018",
+    "AI-028",
+    "AI-031"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add URL/allowlist guard rules, eval trend tracking, sharding and nightly wiring, plus language and robustness scenarios. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "AI-203",
+   "title": "Capture-lead recovery and extraction review flags",
+   "workstream": "AI",
+   "objective": "Add draft-lead recovery, merge rules, extraction review flags and re-extraction tooling.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 3,
+   "dependencies": [
+    "AI-010",
+    "AI-022"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add draft-lead recovery, merge rules, extraction review flags and re-extraction tooling. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "FE-201",
+   "title": "Inbox bulk, shortcuts, realtime and Home charts",
+   "workstream": "FE",
+   "objective": "Add inbox bulk actions, snooze/spam/delete, keyboard shortcuts, SSE refresh and Home charts.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 2,
+   "dependencies": [
+    "FE-015",
+    "FE-017",
+    "FE-019"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add inbox bulk actions, snooze/spam/delete, keyboard shortcuts, SSE refresh and Home charts. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "FE-202",
+   "title": "Calendar day view, drag-reschedule and appointment history",
+   "workstream": "FE",
+   "objective": "Add day view, drag-reschedule, appointment history and reminder controls.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 2,
+   "dependencies": [
+    "FE-025",
+    "FE-026"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add day view, drag-reschedule, appointment history and reminder controls. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "FE-203",
+   "title": "Account recovery pages and contact erase/export UI",
+   "workstream": "FE",
+   "objective": "Add forgot, reset and join pages, contact erase and export actions and merge UI.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 2,
+   "dependencies": [
+    "FE-013",
+    "FE-024",
+    "FE-023"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add forgot, reset and join pages, contact erase and export actions and merge UI. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "BE-201",
+   "title": "Job scheduler, heartbeat and global search",
+   "workstream": "BE",
+   "objective": "Add cron scheduler table, worker heartbeat, global search and analytics port.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 2,
+   "dependencies": [
+    "BE-025",
+    "BE-030"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add cron scheduler table, worker heartbeat, global search and analytics port. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "BE-202",
+   "title": "Public request booking /b and link regeneration",
+   "workstream": "BE",
+   "objective": "Add public booking request endpoint with capacity checks, link regeneration and expiry notices.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 3,
+   "dependencies": [
+    "BE-020",
+    "FE-032"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add public booking request endpoint with capacity checks, link regeneration and expiry notices. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "BE-203",
+   "title": "Signup, session list and contacts export/erase hooks",
+   "workstream": "BE",
+   "objective": "Add signup, session list/revoke and export/erase hooks on contacts.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 2,
+   "dependencies": [
+    "BE-008",
+    "BE-012"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add signup, session list/revoke and export/erase hooks on contacts. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "WF-201",
+   "title": "Escalation failed-transfer, assignment pools and follow-up rules",
+   "workstream": "WF",
+   "objective": "Add failed-transfer handling, requested-confirmation flow, pool assignment and follow-up scenario tests.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 7,
+   "dependencies": [
+    "WF-016",
+    "WF-018",
+    "WF-024",
+    "WF-035"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add failed-transfer handling, requested-confirmation flow, pool assignment and follow-up scenario tests. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "WF-202",
+   "title": "Remaining three business templates and seeds",
+   "workstream": "WF",
+   "objective": "Add full wedding, real-estate and general templates and demo seeds.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 4,
+   "dependencies": [
+    "WF-034",
+    "WF-003",
+    "WF-004"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add full wedding, real-estate and general templates and demo seeds. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "ONB-201",
+   "title": "Publish diff, compare/restore UI and knowledge sources in FAQ",
+   "workstream": "ONB",
+   "objective": "Add diff display on publish, compare and restore UI and knowledge-source attachment in the FAQ section.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 4,
+   "dependencies": [
+    "ONB-009",
+    "ONB-029",
+    "ONB-034"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add diff display on publish, compare and restore UI and knowledge-source attachment in the FAQ section. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "ONB-202",
+   "title": "Test console scenarios, understanding panel and FAQ feedback",
+   "workstream": "ONB",
+   "objective": "Add the scenario library, the understanding panel and feedback-to-FAQ.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 4,
+   "dependencies": [
+    "ONB-023",
+    "ONB-024"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add the scenario library, the understanding panel and feedback-to-FAQ. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "UX-201",
+   "title": "Component extras: bulk table, composites, month calendar",
+   "workstream": "UX",
+   "objective": "Add DataTable column chooser and bulk bar, remaining form and data composites, month calendar and sidebar variants.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 2,
+   "dependencies": [
+    "UX-017",
+    "UX-018",
+    "UX-021",
+    "UX-016"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add DataTable column chooser and bulk bar, remaining form and data composites, month calendar and sidebar variants. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "M",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "VOX-201",
+   "title": "Browser speech in the simulate-a-call page",
+   "workstream": "VOX",
+   "objective": "Add browser speech-to-text and text-to-speech in the simulated call widget.",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 5,
+   "dependencies": [
+    "VOX-008"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add browser speech-to-text and text-to-speech in the simulated call widget. Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "S",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "QA-201",
+   "title": "Browser E2E of the A1 loop on the LLM stub",
+   "workstream": "QA",
+   "objective": "Add one Playwright journey over chat to booking to Inbox to lead on the deterministic LLM stub (QA-012).",
+   "priority": "P1",
+   "milestone": "A2",
+   "phase": 4,
+   "dependencies": [
+    "QA-011",
+    "QA-012",
+    "FE-032",
+    "FE-017"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Add one Playwright journey over chat to booking to Inbox to lead on the deterministic LLM stub (QA-012). Follow-up created by the A1/A2 slicing: carries the part deferred from the narrowed A1 tasks listed in dependencies.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "As specified by the parent tasks.",
+   "db_changes": "None unless stated in the parent tasks.",
+   "security": "Same rules as the parent tasks; no new trust boundary.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "The deferred capability named in the objective works and is covered by tests; parent tasks stay green.",
+   "complexity": "L",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "BE-204",
+   "title": "Billing: plans, subscription and usage invoicing",
+   "workstream": "BE",
+   "objective": "Add plan catalogue, subscription state, usage metering hooks, invoicing provider interface and owner-only billing page endpoints; real payment provider stays behind a flag.",
+   "priority": "P1",
+   "milestone": "B",
+   "phase": 6,
+   "dependencies": [
+    "BE-006",
+    "BE-034"
+   ],
+   "existing_files": [],
+   "new_files": [],
+   "details": "Owner-only billing: plan catalogue, subscription state machine (trial, active, past_due, cancelled), usage metering from the usage events ledger (BE-034), invoice records and a provider interface with a fake provider; payment provider integration is behind a feature flag. Currently missing from the plan.",
+   "ui_behavior": "As specified by the parent tasks.",
+   "endpoints": "GET/PUT /w/{ws}/billing/subscription, GET /w/{ws}/billing/invoices.",
+   "db_changes": "Migration: plans, subscriptions, invoices tables scoped by workspace_id.",
+   "security": "Owner capability only; admin denied (QA-005 matrix); no card data stored.",
+   "tests": "Extend the parent task test files with the deferred cases.",
+   "acceptance_criteria": "Owner can see plan and usage; admin gets 403; state machine transitions covered by tests; no real charge without the flag.",
+   "complexity": "L",
+   "definition_of_done": "Done when tests pass offline, FR/EN strings exist for new UI, and the parent tasks' documented A1 limits are lifted."
+  },
+  {
+   "id": "QA-202",
+   "title": "API-level journey test of the A1 showcase loop on the LLM stub",
+   "workstream": "QA",
+   "objective": "Prove the A1 demo loop end to end without a browser: chat on the deterministic stub books, reschedules and cancels real appointments, captures a lead and creates tasks; staff then work the records through the API.",
+   "priority": "P0",
+   "milestone": "A1",
+   "phase": 7,
+   "dependencies": [
+    "QA-012",
+    "QA-003",
+    "AI-029",
+    "VOX-007",
+    "BE-020"
+   ],
+   "existing_files": [
+    "tests/conftest.py"
+   ],
+   "new_files": [
+    "tests/journeys/test_a1_loop.py"
+   ],
+   "details": "pytest + httpx against the in-process app with the QA-012 stub scripted per scenario. Scenarios: (1) new caller books an estimate visit; (2) caller reschedules via find_booking + reschedule_appointment; (3) caller cancels (two-phase); (4) out-of-scope question leads to request_callback and a task; (5) simulated call (VOX-007) produces the same records badged simulated; (6) staff moves the lead stage, assigns, adds a note, completes the task; (7) a second workspace sees none of it. Assert DB state and emitted events, not model wording.",
+   "ui_behavior": "",
+   "endpoints": [],
+   "db_changes": "",
+   "security": "Scenario 7 asserts tenant isolation across the whole loop.",
+   "tests": [
+    "tests/journeys/test_a1_loop.py runs offline in PR CI in under 60 s"
+   ],
+   "acceptance_criteria": [
+    "All 7 scenarios pass 10/10 runs offline",
+    "No scenario reaches a real model or network",
+    "Runs in the PR CI required checks"
+   ],
+   "complexity": "M",
+   "definition_of_done": "Merged, required in PR CI, linked from 18 A1 gate."
+  }
+ ],
+ "drop_deps": {
+  "FE-002": [
+   "BE-036"
+  ],
+  "FE-009": [
+   "UX-018"
+  ],
+  "FE-033": [
+   "PRD-011"
+  ],
+  "QA-008": [
+   "SEC-023",
+   "VOX-005",
+   "VOX-006"
+  ],
+  "QA-020": [
+   "SEC-037",
+   "AUD-020"
+  ],
+  "AI-030": [
+   "AI-013"
+  ],
+  "AI-001": [
+   "AUD-019"
+  ],
+  "AI-012": [
+   "BE-027"
+  ],
+  "FE-012": [
+   "AUD-022"
+  ],
+  "FE-013": [
+   "BE-009",
+   "BE-010"
+  ],
+  "FE-017": [
+   "FE-007"
+  ],
+  "FE-015": [
+   "UX-023"
+  ],
+  "FE-018": [
+   "UX-022"
+  ],
+  "FE-024": [
+   "SEC-014"
+  ],
+  "FE-027": [
+   "UX-009"
+  ],
+  "FE-029": [
+   "SEC-008"
+  ],
+  "FE-031": [
+   "SEC-011"
+  ],
+  "ONB-009": [
+   "ONB-008"
+  ],
+  "ONB-029": [
+   "ONB-017"
+  ],
+  "UX-016": [
+   "UX-003"
+  ],
+  "VOX-007": [
+   "VOX-005",
+   "VOX-006"
+  ],
+  "WF-034": [
+   "WF-005",
+   "WF-006",
+   "WF-007"
+  ],
+  "WF-035": [
+   "WF-017",
+   "WF-019",
+   "WF-021",
+   "WF-022",
+   "WF-025",
+   "WF-026"
+  ],
+  "BE-006": [
+   "AUD-020"
+  ]
+ },
+ "_gen": 1
+}

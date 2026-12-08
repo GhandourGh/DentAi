@@ -1,0 +1,979 @@
+[
+  {
+    "id": "VOX-001",
+    "title": "Voice decision-gate kit (20 FR scenarios, scoring, measurement)",
+    "workstream": "VOX",
+    "objective": "Build the kit that runs the one-week voice decision gate: 20 French call scenarios run against each candidate voice platform, with latency measurement and scoring, to choose the production vendor.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 0,
+    "dependencies": [],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Candidates: Retell (recommended), Vapi (fallback), ElevenLabs Agents (third candidate, section 9). Gate fails if p95 > 2 s for both vendors; mitigations listed in section 9. Latency budget p50 <= 1.2 s, p95 <= 2.0 s (section 5.10). Gate also tests FR-only vs FR+EN agent settings (5.9) and ElevenLabs Flash vs platform voice (5.9). Calendar time is one week (section 11). Sequencing note in section 12: run once AI compiled prompt and tools exist.",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "",
+    "tests": [
+      "Run the 20 FR scenarios against each candidate vendor and compute p50 and p95 turn latency per vendor",
+      "Score French pronunciation of phone numbers, addresses and prices (section 5.9 rules)"
+    ],
+    "acceptance_criteria": [
+      "Decision gate report exists with p50 and p95 per vendor over 20 FR calls and a signed-off choice (section 10, milestone B item 1)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Gate report with p50/p95 per vendor and a signed-off vendor choice is written."
+  },
+  {
+    "id": "VOX-002",
+    "title": "Comms mode config and capabilities endpoint",
+    "workstream": "VOX",
+    "objective": "Read the voice and messaging mode configuration and expose GET /api/v1/capabilities/comms so the UI shows which comms channels are live, simulated or not connected.",
+    "priority": "P0",
+    "milestone": "A",
+    "phase": 1,
+    "dependencies": ["BE:app skeleton"],
+    "existing_files": [".env.example", "api/lunex_server.py"],
+    "new_files": [],
+    "details": "Principle 5 (section 5.1): nothing un-connected looks connected. Mode variable LUNEX_VOICE_MODE (local or retell). Section 6 item 4: /readyz reports voice and messaging provider readiness and requires Ollama only in local mode; the document does not assign this to a specific task, so it is placed here as the closest fit. Section 6 item 5: .env.example gains VOX variable names only.",
+    "ui_behavior": "Every comms surface that is not connected shows 'Non connecté' or 'Simulé' from this endpoint. Local voice mode is labelled 'Mode local'.",
+    "endpoints": ["GET /api/v1/capabilities/comms"],
+    "db_changes": "",
+    "security": "Endpoint returns status only, never secrets or provider keys.",
+    "tests": [
+      "With no paid credentials and LUNEX_VOICE_MODE=local, the endpoint reports each channel as simulated or not connected",
+      "/readyz does not require Ollama when not in local mode (section 6 item 4)"
+    ],
+    "acceptance_criteria": [
+      "Every comms surface not connected shows 'Non connecté' or 'Simulé' from GET /api/v1/capabilities/comms (section 10, milestone A item 6)",
+      "No enabled button calls a provider that is missing (section 10, milestone A item 6)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Endpoint returns the live, simulated or not-connected state for every comms channel and the UI reads it."
+  },
+  {
+    "id": "VOX-003",
+    "title": "Voice provider interface and normalised models",
+    "workstream": "VOX",
+    "objective": "Define the provider-neutral VoiceProvider contract and the normalised pydantic models (CallEvent, Segment, ToolInvocation, ToolResult, InboundDecision) that every adapter maps to.",
+    "priority": "P0",
+    "milestone": "A",
+    "phase": 3,
+    "dependencies": ["VOX-002"],
+    "existing_files": [],
+    "new_files": ["api/voice/provider.py"],
+    "details": "Protocol methods are listed in section 5.3: verify, parse_event, parse_tool_call, render_tool_result, parse_inbound, render_inbound, sync_agent, create_web_call, import_number, get_call, list_calls, recording_stream, delete_call_data. Model fields are in the section 5.3 table. Only adapters import vendor SDKs. Provider keys: key is 'retell', 'vapi' or 'local'.",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "Signature verification is a method on the contract (verify raises SignatureError), so every adapter must implement it.",
+    "tests": [
+      "Contract test: a local adapter and a Retell-format fixture adapter both satisfy the Protocol",
+      "Models reject unknown call event types outside the documented set"
+    ],
+    "acceptance_criteria": [
+      "Only files under api/voice/ adapters import vendor SDKs (section 5.3)",
+      "CallEvent type set is call.started, call.ended, call.analyzed, transfer.started, transfer.bridged, transfer.failed (section 5.3)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Protocol and normalised models exist, and the contract tests pass for the local adapter."
+  },
+  {
+    "id": "VOX-004",
+    "title": "Voice/telephony schema (agents, numbers, receipts, tool invocations)",
+    "workstream": "VOX",
+    "objective": "Create the voice tables through BE's migrations framework: voice_agents, phone_numbers, provider_webhook_receipts and voice_tool_invocations, with their unique keys.",
+    "priority": "P0",
+    "milestone": "A",
+    "phase": 3,
+    "dependencies": ["BE:migrations", "BE:interactions"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "VOX writes into BE tables and does not define them (section 7). Column details are in the notes file. phone_numbers lifecycle states (section 5.7): kyc_required, pending_kyc, kyc_rejected, provisioning, active, forwarding_verified, suspended, released. Idempotency keys (section 5.5): provider_webhook_receipts unique (provider, provider_call_id, event_type); voice_tool_invocations unique (provider, provider_call_id, idempotency_key). Interactions unique (provider, provider_call_id) belongs to BE.",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "New tables: voice_agents, phone_numbers, provider_webhook_receipts, voice_tool_invocations. Uniques: provider_webhook_receipts(provider, provider_call_id, event_type); voice_tool_invocations(provider, provider_call_id, idempotency_key). Tenant-scoped rows carry workspace_id.",
+    "security": "Every tenant row has workspace_id (brief conventions). Tenant identity is resolved from provider fields, never from the model (section 5.1).",
+    "tests": [
+      "Migration applies and rolls back cleanly",
+      "Duplicate receipt and duplicate tool invocation inserts are rejected by the unique keys"
+    ],
+    "acceptance_criteria": [
+      "Replaying the same event key inserts one receipt row (section 5.5 idempotency table)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Migration exists, unique keys are enforced, and the tests pass."
+  },
+  {
+    "id": "VOX-005",
+    "title": "Tool gateway (auth, tenant resolution, idempotency, 2.5 s fallback)",
+    "workstream": "VOX",
+    "objective": "Build the HTTP tool gateway that authenticates each tool call, resolves the tenant, enforces idempotency and a 2.5 s budget, and returns a speakable fallback with a callback task on timeout or error.",
+    "priority": "P0",
+    "milestone": "A",
+    "phase": 3,
+    "dependencies": ["VOX-003", "VOX-004", "AI:tool layer"],
+    "existing_files": [],
+    "new_files": ["api/voice/ (tool gateway)"],
+    "details": "Tenant resolution order: voice_agents.provider_agent_id, then phone_numbers.e164 = to_number, then interactions(provider, provider_call_id). No match returns 404 and logs voice.unresolved_call. Tool calls may arrive before call_started, so the gateway get-or-creates the interaction from the tool payload. Lunex handler budget: asyncio.wait_for 2500 ms; on timeout or error return the speakable fallback and create a callback task in a separate short transaction. Retell side timeout 4000 ms so the fallback arrives first (section 5.5). Speakable fallbacks are AI-owned content enforced here: check_availability, book_visit, transfer_call (section 5.5). Local and Retell requests use the same gateway path (section 5.4).",
+    "ui_behavior": "",
+    "endpoints": ["POST /api/v1/voice/retell/tools/{name}", "POST /api/v1/voice/local/tools/{name}"],
+    "db_changes": "Writes voice_tool_invocations (VOX-004) and callback tasks (BE tasks).",
+    "security": "Retell requests: X-Retell-Signature over the raw body (HMAC-SHA256, reject skew over 5 min). Local requests: HMAC-SHA256 with LUNEX_LOCAL_VOICE_SECRET. Local routes return 404 unless LUNEX_VOICE_MODE=local. Constant-time compare. Rate limit per call id through rate_limit_hits. Tool args are validated by the tool schema; tenant never taken from args. Retell custom function max_retry set to 0.",
+    "tests": [
+      "Forced 3 s tool delay returns the speakable fallback within 2.6 s and creates exactly one callback task (section 10 A3)",
+      "Same tool request three times creates one interaction, one appointment and one task (section 10 A4)",
+      "Same args from local and from a Retell-format fixture produce an identical ToolResult (section 10 A2)",
+      "Unsigned or wrongly signed request returns 401; local endpoints return 404 when mode is not local (section 10 A7)"
+    ],
+    "acceptance_criteria": [
+      "Forced 3 s tool delay returns the speakable fallback within 2.6 s and creates exactly one callback task (section 10, milestone A item 3)",
+      "Replaying the same tool request 3 times creates one interaction, one appointment and one task (section 10, milestone A item 4)",
+      "Tool path in local mode returns identical ToolResult to a Retell-format fixture (section 10, milestone A item 2)",
+      "Unsigned or wrongly signed voice requests return 401 and local endpoints return 404 when mode is not local (section 10, milestone A item 7)"
+    ],
+    "complexity": "",
+    "definition_of_done": "All four milestone A gateway tests pass against the local provider and the Retell fixture."
+  },
+  {
+    "id": "VOX-006",
+    "title": "Call event ingestion and transcript normalisation",
+    "workstream": "VOX",
+    "objective": "Receive call events, store receipts, normalise the transcript into segments, and enqueue the extract_call job after the call ends.",
+    "priority": "P0",
+    "milestone": "A",
+    "phase": 3,
+    "dependencies": ["VOX-003", "VOX-004", "BE:jobs", "AI:extract_call"],
+    "existing_files": [],
+    "new_files": ["api/voice/ (event ingestion)"],
+    "details": "Ack after inserting the receipt; processing runs in the worker. Ack target under 1 s (section 5.6), target p95 under 200 ms (section 5.5). Transcript becomes transcript_segments from call_ended (BE table). Tool calls and rule hits become system segments with event_json (section 5.15). Interaction upsert on (provider, provider_call_id). Provider retry behaviour: Retell retries up to 3 times within 10 s on non-2xx (section 5.5).",
+    "ui_behavior": "",
+    "endpoints": ["POST /api/v1/voice/retell/events", "POST /api/v1/voice/local/events"],
+    "db_changes": "Writes provider_webhook_receipts (VOX-004), interactions and transcript_segments (BE).",
+    "security": "Signature check on Retell events; local events use HMAC with LUNEX_LOCAL_VOICE_SECRET. Never log bodies or phone numbers unmasked.",
+    "tests": [
+      "Replayed event returns 200 without reprocessing",
+      "Transcript segments are stored in order with system segments for tool calls"
+    ],
+    "acceptance_criteria": [
+      "Replaying the same event creates one interaction (section 10, milestone A item 4)",
+      "Within 10 s of a simulated call ending, the Inbox shows a phone-channel, is_test interaction with transcript, summary, lead and appointment (section 10, milestone A item 1)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Events are acked, receipts are stored, transcript is normalised, and extract_call is enqueued."
+  },
+  {
+    "id": "VOX-007",
+    "title": "LocalVoiceProvider: simulated call sessions on Ollama",
+    "workstream": "VOX",
+    "objective": "Run simulated call sessions turn by turn on the Lunex conversation runtime (Ollama), calling the same HTTP tool gateway and emitting the same normalised events as production.",
+    "priority": "P0",
+    "milestone": "A",
+    "phase": 3,
+    "dependencies": ["VOX-005", "VOX-006", "AI:runtime"],
+    "existing_files": [],
+    "new_files": ["api/voice/ (local provider)"],
+    "details": "Mode A (section 5.4): no audio, or browser speech through VOX-008. Tools go to /api/v1/voice/local/tools/{name} HMAC-signed. Events go to /api/v1/voice/local/events. Transfers are simulated (VOX-015). Labels say 'Appel simulé — aucun appel téléphonique' (section 3.6). Local model behaviour can differ from production (section 5.4); QA runs the same scenarios on both.",
+    "ui_behavior": "Label 'Appel simulé — aucun appel téléphonique' on the test call. Mode local is shown on the phone page.",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "Local endpoints are disabled unless LUNEX_VOICE_MODE=local. No telephony is opened.",
+    "tests": [
+      "Local provider calls the gateway over HTTP, not an in-process shortcut"
+    ],
+    "acceptance_criteria": [
+      "With LUNEX_VOICE_MODE=local and no paid credentials, a simulated call runs end to end through the same gateway as production (section 5.4)"
+    ],
+    "complexity": "",
+    "definition_of_done": "A simulated call completes through the gateway and produces the same events as production."
+  },
+  {
+    "id": "VOX-008",
+    "title": "VoiceTestCall widget (local text + browser speech)",
+    "workstream": "VOX",
+    "objective": "Provide the VoiceTestCall widget that lets an owner hold a simulated call by text or browser speech, reusing the existing chat speech code.",
+    "priority": "P0",
+    "milestone": "A",
+    "phase": 3,
+    "dependencies": ["VOX-007", "UX:primitives"],
+    "existing_files": ["web/src/components/LunexChat.jsx", "web/src/components/LunexReceptionist.jsx"],
+    "new_files": [],
+    "details": "Reuses browser SpeechRecognition with processLocally and speechSynthesis from LunexChat.jsx:31-117 (section 3.2). The widget is mounted by ONB/FE on Receptionist → Test (section 6.7). Widget file path is not specified in the plan. The UI says which local voice it uses (section 5.9).",
+    "ui_behavior": "Text or browser-speech call. Label 'Appel simulé — aucun appel téléphonique'. Asks 'Le collaborateur répond ?' (yes/no) when a transfer is attempted (section 5.12). Shows which local voice is in use.",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "No phone number is requested or stored from the browser.",
+    "tests": [
+      "Text call and browser-speech call both produce a simulated call session"
+    ],
+    "acceptance_criteria": [
+      "Owner opens Receptionist → Test, holds a simulated call, books a real slot, and within 10 s the Inbox shows a phone-channel, is_test interaction with transcript, summary, lead and appointment (section 10, milestone A item 1)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Widget works in text and browser-speech modes and the end-to-end flow in the acceptance criterion is demonstrated."
+  },
+  {
+    "id": "VOX-009",
+    "title": "Optional local speech server (whisper.cpp + Piper)",
+    "workstream": "VOX",
+    "objective": "Offer an optional local speech-to-text and text-to-speech server for the local voice test.",
+    "priority": "P3",
+    "milestone": "A",
+    "phase": 5,
+    "dependencies": ["VOX-008"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Optional. Section 5.4 calls this P2; the summary table gives P3. Table value used here, conflict logged in notes.",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "",
+    "tests": [],
+    "acceptance_criteria": [],
+    "complexity": "",
+    "definition_of_done": ""
+  },
+  {
+    "id": "VOX-010",
+    "title": "Scripted caller simulator CLI + scenario fixtures",
+    "workstream": "VOX",
+    "objective": "Provide a CLI that drives scripted caller scenarios against the local provider, so QA can run the same scenario set on local and production models.",
+    "priority": "P1",
+    "milestone": "A",
+    "phase": 3,
+    "dependencies": ["VOX-007"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Section 7 names this as the scripted caller driver used by QA's eval harness. Section 5.4: same scenarios run on both local and production models. Scenario count is set by the decision-gate kit (20 FR scenarios, VOX-001).",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "",
+    "tests": [
+      "Each scenario fixture runs to completion against the local provider"
+    ],
+    "acceptance_criteria": [
+      "The same scenario fixtures can be run against the local provider and the Retell path (section 5.4)"
+    ],
+    "complexity": "",
+    "definition_of_done": "CLI runs the scenario fixtures and reports outcomes."
+  },
+  {
+    "id": "VOX-011",
+    "title": "Messaging provider interfaces, Mailpit email, mock SMS",
+    "workstream": "VOX",
+    "objective": "Create the SMS and email provider interfaces, make the existing SMTP sender one EmailProvider, add a loopback-only plain SMTP variant for Mailpit, and add a mock SMS provider.",
+    "priority": "P0",
+    "milestone": "A",
+    "phase": 2,
+    "dependencies": ["VOX-002"],
+    "existing_files": ["api/lunex_mail.py", "api/lunex.py"],
+    "new_files": ["api/messaging/"],
+    "details": "Existing transport in api/lunex_mail.py becomes the smtp_tls provider. A smtp_plain_local variant is added for Mailpit (plain SMTP on 1025), allowed only on loopback. Password-reset rules must keep working: TLS-only in production, exact HTTPS origin, no logging of recipients, payloads or secrets (api/lunex.py:386-391). Mock SMS renders to Mailpit as email To sms+33612345678@sms.lunex.local, subject '[SMS simulé]', with a notifications_sent row provider='mock' (section 5.4).",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "notifications_sent rows (BE table) with provider values 'mock' or 'mailpit'.",
+    "security": "Plain SMTP only on loopback. Production keeps TLS-only transport. No logging of recipients, payloads or secrets.",
+    "tests": [
+      "tests/test_lunex_mail.py keeps passing (section 3.1)",
+      "Plain SMTP is refused for any non-loopback host"
+    ],
+    "acceptance_criteria": [
+      "Password-reset mail rules are unchanged: TLS-only in production and exact HTTPS origin (section 3.1)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Provider interfaces exist, Mailpit and mock SMS work locally, and the existing mail tests pass."
+  },
+  {
+    "id": "VOX-012",
+    "title": "Caller-facing templates FR/EN + GSM-7 segment linter",
+    "workstream": "VOX",
+    "objective": "Create the caller-facing SMS and email templates in French and English, and a linter that counts GSM-7 segments and blocks templates above two segments.",
+    "priority": "P0",
+    "milestone": "A",
+    "phase": 2,
+    "dependencies": ["VOX-011"],
+    "existing_files": [],
+    "new_files": ["api/messaging/"],
+    "details": "Templates reserve a {stop_footer} slot, switched on per provider config (section 5.13). Linter counts segments. Characters ç (lowercase), œ, ê, â, î, ô force UCS-2 at 70 characters per segment. Uppercase Ç is in GSM-7 (section 5.13). Blocks templates above 2 segments.",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "Templates must not include unnecessary personal data; manage link is the only personalised element (section 3.4).",
+    "tests": [
+      "Template containing ô or ç is flagged as UCS-2 and segment count is correct",
+      "Template above 2 segments fails the linter"
+    ],
+    "acceptance_criteria": [
+      "Templates exist in French and English and every template passes the segment linter (section 5.13)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Templates and linter exist and pass tests."
+  },
+  {
+    "id": "VOX-013",
+    "title": "send_notification delivery job (SMS/email)",
+    "workstream": "VOX",
+    "objective": "Deliver SMS and email from the notifications outbox through the messaging providers, recording a notifications_sent row per message.",
+    "priority": "P0",
+    "milestone": "A",
+    "phase": 2,
+    "dependencies": ["VOX-011", "BE:outbox", "BE:jobs"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Consumes the BE events outbox and runs as a BE background job. Checks contacts.sms_ok and the opt-out list before any SMS (VOX-014). Confirmation SMS and email carry a signed manage-booking link with the key in the URL fragment (section 3.4).",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "notifications_sent row per message (BE table).",
+    "security": "Signed manage-booking links. No provider URLs in logs. Secrets come from env via SEC's secrets module.",
+    "tests": [
+      "Booking creates one confirmation SMS and one email in Mailpit, labelled simulated"
+    ],
+    "acceptance_criteria": [
+      "A booking confirmation SMS and email appear in Mailpit, labelled simulated, with a working manage-booking link (section 10, milestone A item 5)",
+      "notifications_sent rows show provider='mock' for SMS and provider='mailpit' for email (section 10, milestone A item 5)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Milestone A item 5 is demonstrated locally."
+  },
+  {
+    "id": "VOX-014",
+    "title": "SMS opt-out list and send guards",
+    "workstream": "VOX",
+    "objective": "Keep a per-workspace opt-out list of SMS recipients and block any send to an opted-out or non-consenting contact.",
+    "priority": "P1",
+    "milestone": "A",
+    "phase": 2,
+    "dependencies": ["VOX-013"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Table sms_optouts keyed by workspace and E.164 digest (section 5.13). Synchronised from provider opt-out webhooks or lists; Twilio mechanism for FR alphanumeric is [VERIFY]. Every send checks contacts.sms_ok and the opt-out list.",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "New table sms_optouts (workspace + E.164 digest). Reads contacts.sms_ok (BE).",
+    "security": "Store E.164 as a digest. Opt-out must be checked before every send.",
+    "tests": [
+      "Send to an opted-out number is blocked and logged without the number",
+      "Send to a contact with sms_ok false is blocked"
+    ],
+    "acceptance_criteria": [
+      "No SMS is sent to a number on the opt-out list or to a contact with sms_ok false (section 5.13)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Opt-out list and guards exist and tests pass."
+  },
+  {
+    "id": "VOX-015",
+    "title": "Simulated transfer path in local mode",
+    "workstream": "VOX",
+    "objective": "Run the same transfer rule decision and failure path in local mode, with the tester answering whether the staff member picks up.",
+    "priority": "P1",
+    "milestone": "A",
+    "phase": 3,
+    "dependencies": ["VOX-007", "WF:transfer rules"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Section 5.12 local mode: the test widget asks 'Le collaborateur répond ?' (yes or no) and runs the same rule and failure path. Failure gives interaction outcome transfer_failed, an urgent callback task due now, and an SMS to the rule target and owner (WF rules decide targets).",
+    "ui_behavior": "Yes or no prompt when transfer_call is invoked in the test call.",
+    "endpoints": [],
+    "db_changes": "Interaction outcome transfer_failed (BE).",
+    "security": "",
+    "tests": [
+      "Answer 'no' produces transfer_failed, an urgent task and the notification to target and owner"
+    ],
+    "acceptance_criteria": [
+      "Local transfer failure follows the same rule and failure path as production (section 5.12)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Simulated transfer yes and no paths both run and tests pass."
+  },
+  {
+    "id": "VOX-016",
+    "title": "Forwarding instructions data + API",
+    "workstream": "VOX",
+    "objective": "Provide versioned French carrier forwarding instructions as a data file, with an API to read them.",
+    "priority": "P1",
+    "milestone": "A",
+    "phase": 4,
+    "dependencies": ["VOX-004"],
+    "existing_files": [],
+    "new_files": ["api/telephony/forwarding_fr.json"],
+    "details": "Data file api/telephony/forwarding_fr.json (section 5.8). Each row carries verified_on and source. Fixed and mobile rows separated to resolve the blueprint inconsistency (section 5.8). Codes are [VERIFY] per carrier before launch. Orange no-answer timer is about 20 s; SFR and Bouygues up to 30 s; Free 5 to 20 s (prior note).",
+    "ui_behavior": "Settings → Téléphone and onboarding step 6 show carrier-specific steps (mounted by ONB/FE).",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "",
+    "tests": [
+      "Every row has verified_on and source fields"
+    ],
+    "acceptance_criteria": [
+      "Forwarding data has separate fixed and mobile rows and every row is marked [VERIFY] until confirmed (section 5.8)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Data file and read API exist with every row sourced."
+  },
+  {
+    "id": "VOX-017",
+    "title": "Voice catalogue (keys → provider/browser voices)",
+    "workstream": "VOX",
+    "objective": "Map stable Lunex voice keys to provider voice ids and to local browser voices.",
+    "priority": "P1",
+    "milestone": "A",
+    "phase": 4,
+    "dependencies": ["VOX-003"],
+    "existing_files": [],
+    "new_files": ["api/voice/voices.json"],
+    "details": "Keys: fr_female_1, fr_male_1, en_female_1, en_male_1 (section 5.9). Persona name (for example Léo) is independent of the voice id. Exact French Retell voice ids come from the list-voices API at implementation time [VERIFY]. In local mode the keys map to installed fr-FR or en-* browser voices.",
+    "ui_behavior": "Local mode states which browser voice is in use.",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "",
+    "tests": [
+      "Every voice key resolves for each provider and for local mode"
+    ],
+    "acceptance_criteria": [
+      "Each stable voice key maps to a voice for every configured provider (section 5.9)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Catalogue file exists and the resolution tests pass."
+  },
+  {
+    "id": "VOX-018",
+    "title": "Retell adapter: signatures, event and tool parsing, contract tests",
+    "workstream": "VOX",
+    "objective": "Implement the Retell provider adapter: signature verification, event and tool-call parsing, and the normalised mapping, proven by contract tests.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-003", "VOX-001"],
+    "existing_files": [],
+    "new_files": ["api/voice/ (Retell adapter)"],
+    "details": "Signature header X-Retell-Signature v=<ms>,d=<hex>: HMAC-SHA256 over raw body plus timestamp using the webhook-badged key; reject skew over 5 min. Optional IP allow-list 100.20.5.228 (section 5.6). Read the raw body before parsing. Tool body is {name, call, args}. Retell webhooks are non-blocking, so tool calls can precede call_started (section 5.5).",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "Constant-time signature compare. Signature failures increment a metric and raise an alert (section 5.6).",
+    "tests": [
+      "Contract tests with Retell-format fixtures for events, tool calls and inbound calls",
+      "Tampered body or stale timestamp is rejected"
+    ],
+    "acceptance_criteria": [
+      "Retell-format fixtures parse to the same normalised models as the local provider (section 10, milestone A item 2 principle)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Retell adapter passes the contract tests against fixtures."
+  },
+  {
+    "id": "VOX-019",
+    "title": "Retell agent sync (draft/live) on save and publish",
+    "workstream": "VOX",
+    "objective": "Push the compiled receptionist prompt and tools to Retell as a draft agent on save and as the live agent on publish.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-018", "AI:compiled prompt", "ONB:publish"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "sync_agent(workspace_id, slot 'draft' or 'live', compiled). Draft is used by browser test calls; live by real calls. Each publish creates a new receptionist version reference on interactions (receptionist_version_id). Tool definitions point at /api/v1/voice/retell/tools/{name}.",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "voice_agents rows updated with agent references per slot (VOX-004).",
+    "security": "Agent sync uses the Retell API key from env only.",
+    "tests": [
+      "Save updates the draft slot only; publish updates the live slot only"
+    ],
+    "acceptance_criteria": [
+      "Publishing the receptionist updates the live Retell agent within 30 s and the next call uses the new version, recorded as receptionist_version_id on the interaction (section 10, milestone B item 4)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Draft and live sync work and publish-to-live is verified within 30 s."
+  },
+  {
+    "id": "VOX-020",
+    "title": "Retell inbound webhook (per-call variables, paused fallback)",
+    "workstream": "VOX",
+    "objective": "Answer Retell's inbound webhook with per-call dynamic variables from a fast lookup, falling back to agent defaults or the business line.",
+    "priority": "P1",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-018", "VOX-019"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Dynamic variables: local time, open or closed state, known caller name (section 5.5). Response within 1 s; target under 300 ms. If it fails, Retell uses the number's bound agent defaults [VERIFY timeout]. InboundDecision fallbacks: forward_to_business_line or voicemail (section 5.3). The term 'paused fallback' in the summary table is not defined elsewhere in the plan; interpreted as the fallback decision above, see notes.",
+    "ui_behavior": "",
+    "endpoints": ["POST /api/v1/voice/retell/inbound"],
+    "db_changes": "",
+    "security": "Signature verification as in VOX-018. Read-only, no writes on the inbound path.",
+    "tests": [
+      "Inbound lookup returns within 300 ms for a known number",
+      "Lookup failure returns the fallback decision"
+    ],
+    "acceptance_criteria": [
+      "Inbound response is returned within 1 s, otherwise the agent defaults apply (section 5.5)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Inbound endpoint answers with variables or fallback within budget."
+  },
+  {
+    "id": "VOX-021",
+    "title": "Browser test call via Retell web call",
+    "workstream": "VOX",
+    "objective": "Let the owner hold a browser test call against the draft receptionist through a Retell web call.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-019", "VOX-008"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "create_web_call(agent, metadata) returns an access token. Web calls cannot transfer at Retell, so transfer testing uses the local simulation or the real number (section 5.12).",
+    "ui_behavior": "Browser test call in Receptionist → Test, marked as a test call.",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "Access token is short-lived and not logged.",
+    "tests": [
+      "Test call uses the draft agent slot, never the live slot",
+      "Interaction is marked is_test"
+    ],
+    "acceptance_criteria": [
+      "A browser test call uses the draft agent and never the live one, and is marked is_test (section 10, milestone B item 3)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Browser test call runs against draft and is marked is_test."
+  },
+  {
+    "id": "VOX-022",
+    "title": "Twilio FR regulatory bundle (KYC) submission and status",
+    "workstream": "VOX",
+    "objective": "Submit the French regulatory bundle (business identity documents) to Twilio and track its status for each business before a number is bought.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-004", "ONB:phone UI"],
+    "existing_files": [],
+    "new_files": ["api/telephony/"],
+    "details": "Required (section 5.7): Extrait K-bis naming the authorised representative, proof of address, RCS or SIREN/SIRET, website, representative name and email, end-user identification. States: kyc_required, pending_kyc, kyc_rejected (resubmit), then provisioning on approval. Start KYC on day 1 of onboarding (section 9). Lunex does not send SMS from its call numbers (section 5.7).",
+    "ui_behavior": "Phone step in onboarding shows KYC upload and status (ONB/FE).",
+    "endpoints": [],
+    "db_changes": "New table kyc_submissions.",
+    "security": "K-bis and identity documents are personal data. Access and retention controls are for SEC to set; the plan lists retention jobs under SEC.",
+    "tests": [
+      "Status moves through kyc_required, pending_kyc, kyc_rejected and provisioning as documented"
+    ],
+    "acceptance_criteria": [
+      "A rejected bundle can be resubmitted and the number stays in pending_kyc until approval (section 5.7)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Bundle submission and status tracking work against Twilio sandbox or fixtures."
+  },
+  {
+    "id": "VOX-023",
+    "title": "Number purchase, SIP trunk link, Retell import, fallback URL",
+    "workstream": "VOX",
+    "objective": "Buy the French number at Twilio, attach it to the Elastic SIP trunk, import it into Retell, and set the fallback URL.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-022", "VOX-019"],
+    "existing_files": [],
+    "new_files": ["api/telephony/"],
+    "details": "Topology in section 5.7: Twilio FR local number, Elastic SIP trunk, Retell imported number, no Retell number fee for custom SIP. Price basis: $1.35/month number, $0.0100/min inbound, $0.0040/min SIP (section 5.11). import_number(e164, sip, agent). Lifecycle: provisioning to active (section 5.7). Twilio status and call callbacks are received here (see endpoint).",
+    "ui_behavior": "",
+    "endpoints": ["POST /api/v1/telephony/twilio/status"],
+    "db_changes": "phone_numbers state and provider ids (VOX-004).",
+    "security": "X-Twilio-Signature: HMAC-SHA1 over URL and sorted params with the auth token, constant-time compare. Idempotency key (sid, status).",
+    "tests": [
+      "Callback with bad signature returns 401",
+      "Duplicate (sid, status) callback is not reprocessed"
+    ],
+    "acceptance_criteria": [
+      "A number is bought, on the trunk, imported into Retell and has a fallback set before state becomes active (section 5.7)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Number reaches active with trunk, import and fallback in place."
+  },
+  {
+    "id": "VOX-024",
+    "title": "Forwarding verification (owner-initiated inbound window)",
+    "workstream": "VOX",
+    "objective": "Let the owner verify that the business line forwards to Lunex by opening a three-minute inbound window, without any automated outbound call.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-023", "VOX-016"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Flow (section 5.8): owner clicks Vérifier; 3-minute window opens for that number; UI says 'Appelez votre numéro professionnel depuis un autre téléphone et ne décrochez pas.'; any inbound call in the window passes, gets a short verification greeting and is tagged is_test; then phone_numbers.forwarding_verified_at is set and phone.forwarding_verified is audited. Whether Retell exposes the SIP Diversion header is [VERIFY]. Optional 'Lunex calls you' preview call is held until counsel or Twilio confirm it.",
+    "ui_behavior": "Vérifier button and 3-minute countdown with the instruction text above.",
+    "endpoints": [],
+    "db_changes": "New table forwarding_checks. phone_numbers.forwarding_verified_at set.",
+    "security": "No automated outbound calls from local or 09 numbers (Twilio prohibition, section 5.7). Verification is owner-initiated only.",
+    "tests": [
+      "Inbound call during the window is accepted and tagged is_test",
+      "Inbound call outside the window does not set forwarding_verified_at"
+    ],
+    "acceptance_criteria": [
+      "Successful verification sets forwarding_verified_at and writes an audit row for phone.forwarding_verified (section 5.8)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Verification flow completes with the audit row written."
+  },
+  {
+    "id": "VOX-025",
+    "title": "Retell warm transfer wiring and transfer-failure handling",
+    "workstream": "VOX",
+    "objective": "Wire warm transfers from Retell to a staff number chosen by the rule engine, with a private whisper, and handle transfer failure.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-015", "VOX-019"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Warm transfer with a private whisper to the staff member and an optional three-way intro (section 5.12). Destination number is set per call from the rule decision, never by the model. Caller ID on the transfer leg is the Lunex number. Failure events transfer_cancelled or transfer_ended without bridge map to outcome transfer_failed, an urgent callback task due now, and an SMS to the target and owner. Three failures to one target in a day raise a Home warning (WF/FE). Whisper timing before human detection is [VERIFY]. Bridged billing is [VERIFY].",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "Interaction outcome transfer_failed (BE).",
+    "security": "Destination chosen by the rule engine only. Caller ID is the Lunex number, not the caller's or the business's (MAN).",
+    "tests": [
+      "Transfer to an answering target bridges with the whisper",
+      "Transfer to a non-answering target yields transfer_failed, an urgent task and SMS"
+    ],
+    "acceptance_criteria": [
+      "Warm transfer to an answering target bridges with the whisper (section 10, milestone B item 5)",
+      "Transfer to a non-answering target yields transfer_failed, an urgent task and an SMS to target and owner within 60 s (section 10, milestone B item 5)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Both transfer outcomes meet the acceptance criteria on the real number."
+  },
+  {
+    "id": "VOX-026",
+    "title": "Recording policy: opt-in, disclosure, objection, proxy playback",
+    "workstream": "VOX",
+    "objective": "Implement the opt-in recording policy with a disclosure, an objection path, short retention, and playback proxied through Lunex with an audit row.",
+    "priority": "P1",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-006", "SEC:retention"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Off by default (blueprint 15.2). When on: greeting adds the notice and right to object ('dites \"pas d'enregistrement\"'). An objection stops recording for that call, or the recording is discarded at ingestion if mid-call stop is unsupported [VERIFY]; sets contacts.recording_objection. Lunex stores recording_ref and recording_expires (7 to 90 days, default 30). Erasure of a contact deletes the provider recording through the API (section 5.15).",
+    "ui_behavior": "Owner setting to opt in, with the disclosure text shown.",
+    "endpoints": ["GET /api/v1/w/{ws}/interactions/{id}/recording"],
+    "db_changes": "interactions.recording_ref, interactions.recording_expires; contacts.recording_objection (BE columns).",
+    "security": "Playback goes through RBAC check and writes an audit row. No provider URLs reach the browser. Legal review required [VERIFY, legal].",
+    "tests": [
+      "Recording is off by default",
+      "Objection sets recording_objection and no recording is stored",
+      "Playback without RBAC returns 403 and writes no audio"
+    ],
+    "acceptance_criteria": [
+      "Recording is off unless the owner opts in, and playback is audited and proxied (section 5.15)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Policy behaviour and playback proxy are tested."
+  },
+  {
+    "id": "VOX-027",
+    "title": "Twilio SMS provider + signed status callbacks",
+    "workstream": "VOX",
+    "objective": "Send caller SMS through Twilio with an alphanumeric sender, and receive signed delivery status callbacks.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-013"],
+    "existing_files": [],
+    "new_files": ["api/messaging/"],
+    "details": "Endpoints from section 5.6. Inbound opt-out keywords are forwarded only if Twilio provides them [VERIFY]. Confirmation SMS within 60 s of hang-up (section 10, milestone B item 2). SMS is one-way: every message ends with a link, not a reply request (section 5.13).",
+    "ui_behavior": "",
+    "endpoints": ["POST /api/v1/sms/twilio/status", "POST /api/v1/sms/twilio/inbound"],
+    "db_changes": "notifications_sent status updates (BE).",
+    "security": "X-Twilio-Signature check on status and inbound routes. Idempotency keys (message_sid, status) and (message_sid) for inbound.",
+    "tests": [
+      "Bad signature returns 401",
+      "Duplicate status callback is not reprocessed"
+    ],
+    "acceptance_criteria": [
+      "Caller receives an SMS from the registered sender within 60 s of hang-up on a real pilot line (section 10, milestone B item 2)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Twilio SMS send and signed callbacks work on the pilot account."
+  },
+  {
+    "id": "VOX-028",
+    "title": "Alphanumeric sender registration workflow",
+    "workstream": "VOX",
+    "objective": "Register a business's alphanumeric SMS sender with Twilio and show its status, falling back to email while pending.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-027"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Max 11 Latin alphanumeric characters, no special characters since the 1 March 2026 charter [3P]. Registration mandatory for transactional and marketing traffic [3P]. Twilio uses an LOA [3P]. Until approved, email only. STOP footer depends on provider config (section 5.13).",
+    "ui_behavior": "Settings → Téléphone shows 'Expéditeur SMS en attente' while pending.",
+    "endpoints": [],
+    "db_changes": "New table sms_senders.",
+    "security": "",
+    "tests": [
+      "Sender with a special character is rejected",
+      "Pending sender sends email only"
+    ],
+    "acceptance_criteria": [
+      "No SMS is sent from an unapproved sender; email is used instead (section 5.13)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Registration status is tracked and the pending fallback works."
+  },
+  {
+    "id": "VOX-029",
+    "title": "Production email provider (Scaleway TEM) + bounce suppression",
+    "workstream": "VOX",
+    "objective": "Send production transactional email through Scaleway Transactional Email and suppress addresses after bounces and complaints.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 5,
+    "dependencies": ["VOX-011"],
+    "existing_files": ["api/lunex_mail.py"],
+    "new_files": [],
+    "details": "Default provider per section 5.14 (EU stack, 300 free then €0.25 per 1 000). Brevo, AWS SES eu-west-3, Mailgun EU and Postmark are alternatives behind the same interface. SPF, DKIM and DMARC on the sending domain. Click tracking off for security mail. Bounce and complaint webhooks feed suppression.",
+    "ui_behavior": "",
+    "endpoints": ["POST /api/v1/email/{provider}/events"],
+    "db_changes": "New table email_suppressions.",
+    "security": "Provider signature or secret path token on the event route. Event idempotency key (provider_message_id, event).",
+    "tests": [
+      "Bounce event adds a suppression and later sends to that address are blocked",
+      "Event route rejects an unsigned request"
+    ],
+    "acceptance_criteria": [
+      "Bounce and complaint webhooks feed the suppression list (section 5.14)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Scaleway send works and suppression is enforced."
+  },
+  {
+    "id": "VOX-030",
+    "title": "Provider call reconciliation job (5-min poll)",
+    "workstream": "VOX",
+    "objective": "Poll the voice provider every five minutes for calls, to catch missed webhooks and raise alerts on gaps.",
+    "priority": "P1",
+    "milestone": "B",
+    "phase": 6,
+    "dependencies": ["VOX-018", "VOX-006"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Uses list_calls(since) from the provider contract (section 5.3). Reconciles against stored interactions. Webhook delivery gaps are a risk handled by receipts plus this job (section 9).",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "",
+    "tests": [
+      "A call present at the provider but missing from Lunex is ingested"
+    ],
+    "acceptance_criteria": [
+      "Webhook lag above 2 min and reconciliation gaps raise alerts (section 10, milestone B item 7)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Reconciliation runs every 5 min and gaps raise alerts."
+  },
+  {
+    "id": "VOX-031",
+    "title": "Call failure taxonomy, failure events and owner alerts",
+    "workstream": "VOX",
+    "objective": "Classify call failures, emit failure events, and alert the owner when signature failures, webhook lag or failed transfers occur.",
+    "priority": "P1",
+    "milestone": "B",
+    "phase": 6,
+    "dependencies": ["VOX-006", "WF:notification rules"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Signature failures increment a metric and alert (section 5.6, blueprint 17.10). Unresolved calls log voice.unresolved_call (section 5.5). Transfer failure alerts follow section 5.12.",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "Alerts carry no unmasked phone numbers.",
+    "tests": [
+      "A bad signature increments the metric and creates an alert",
+      "An unresolved call logs voice.unresolved_call"
+    ],
+    "acceptance_criteria": [
+      "Signature failures, webhook lag above 2 min and reconciliation gaps raise alerts (section 10, milestone B item 7)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Failure taxonomy and owner alerts are in place and tested."
+  },
+  {
+    "id": "VOX-032",
+    "title": "Usage and cost metering per call/SMS",
+    "workstream": "VOX",
+    "objective": "Record per-call and per-SMS usage and cost so ops and billing can see unit cost.",
+    "priority": "P1",
+    "milestone": "B",
+    "phase": 6,
+    "dependencies": ["VOX-006", "VOX-013"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Emits usage_events for billing (section 7: PRD/BE consume them). CallEvent carries provider_cost_micros. Cost model is section 5.11. Blueprint overage of 0,40 €/call is about 12 % gross margin against the modelled cost of about €0.35 per call; flagged to PRD (section 13 item 7).",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "usage_events rows (table owned by PRD/BE).",
+    "security": "",
+    "tests": [
+      "A completed call and each SMS emit a usage event with cost"
+    ],
+    "acceptance_criteria": [
+      "Per-call cost is visible in ops; monthly cost is within ±20 % of section 5.11 at the same volume (section 10, milestone B item 8)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Usage events are emitted and visible in ops."
+  },
+  {
+    "id": "VOX-033",
+    "title": "Provider-side data minimisation and erasure",
+    "workstream": "VOX",
+    "objective": "After ingestion, ask the provider to delete call data where its API allows, and delete provider data on contact erasure.",
+    "priority": "P1",
+    "milestone": "B",
+    "phase": 6,
+    "dependencies": ["VOX-018", "SEC:erasure"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Lunex is the system of record (section 5.15). delete_call_data(provider_call_id) on the contract. Retell delete-call and data-storage settings are [VERIFY]. Erasure of a contact deletes provider recordings.",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "Deletion is attempted after ingestion is confirmed and is logged without content.",
+    "tests": [
+      "After ingestion, delete_call_data is called once for that call"
+    ],
+    "acceptance_criteria": [
+      "Erasure of a contact deletes the provider recording through the API (section 5.15)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Minimisation and erasure hooks work where the provider API allows."
+  },
+  {
+    "id": "VOX-034",
+    "title": "Telephony kill switch / suspend → forward to business line",
+    "workstream": "VOX",
+    "objective": "Provide a kill-switch function that moves all affected numbers to forward to the business line, and a restore step that needs confirmation.",
+    "priority": "P0",
+    "milestone": "B",
+    "phase": 6,
+    "dependencies": ["VOX-023"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Lifecycle: active to suspended on tenant suspension or incident mode, and suspended to active on restore (section 5.7). VOX exposes the function; the ops console screen is owned by SEC or PRD (section 7). Must be in place before any real customer (section 12).",
+    "ui_behavior": "Restore requires explicit confirmation.",
+    "endpoints": [],
+    "db_changes": "phone_numbers state change to suspended.",
+    "security": "Kill switch access restricted to platform operators.",
+    "tests": [
+      "Kill switch moves all affected numbers to the business-line fallback"
+    ],
+    "acceptance_criteria": [
+      "Within 60 s all affected numbers forward to the business line, and restoring requires confirmation (section 10, milestone B item 6)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Kill switch verified within 60 s on the pilot number."
+  },
+  {
+    "id": "VOX-035",
+    "title": "Synthetic web-call canary (every 6 h)",
+    "workstream": "VOX",
+    "objective": "Run a synthetic web call every six hours to check the voice stack is healthy.",
+    "priority": "P2",
+    "milestone": "B",
+    "phase": 6,
+    "dependencies": ["VOX-021"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Uses web calls, not PSTN, because automated outbound PSTN calls are prohibited on French local and 09 numbers (section 13 item 1).",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "",
+    "tests": [
+      "Canary runs every 6 h and records pass or fail"
+    ],
+    "acceptance_criteria": [
+      "Canary uses web calls only and never places a PSTN call (section 13 item 1)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Canary runs on schedule and reports."
+  },
+  {
+    "id": "VOX-036",
+    "title": "Latency and tool-timing instrumentation",
+    "workstream": "VOX",
+    "objective": "Store provider latency fields and Lunex tool latencies per interaction and show p50 and p95 per tenant.",
+    "priority": "P1",
+    "milestone": "B",
+    "phase": 6,
+    "dependencies": ["VOX-005", "VOX-006"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Stored in interactions.metrics_json (section 5.10). Targets: caller turn p50 1.2 s, p95 2.0 s. Tool p50 at most 400 ms for read and 900 ms for book; p95 at most 2.5 s.",
+    "ui_behavior": "Ops console shows p50 and p95 per tenant.",
+    "endpoints": [],
+    "db_changes": "interactions.metrics_json.",
+    "security": "",
+    "tests": [
+      "Tool call writes its latency into metrics_json"
+    ],
+    "acceptance_criteria": [
+      "Per-call latency is visible in ops with p50 and p95 per tenant (section 10, milestone B item 8)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Latency values are stored and shown per tenant."
+  },
+  {
+    "id": "VOX-037",
+    "title": "Vapi adapter (fallback provider)",
+    "workstream": "VOX",
+    "objective": "Implement the Vapi provider adapter as the fallback, only if the decision gate picks it or Retell fails.",
+    "priority": "P3",
+    "milestone": "B",
+    "phase": 7,
+    "dependencies": ["VOX-018"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Endpoints per section 5.6: /api/v1/voice/vapi/{server,tools}. Vapi signs only when a custom credential is attached (HMAC-SHA256 with timestamp header). assistant-request hard limit 7.5 s; tool timeoutSeconds default 20 s; same 2.5 s internal budget. EU region exists only on the Premier package (section 5.16). Built only if section 12 conditions apply.",
+    "ui_behavior": "",
+    "endpoints": ["POST /api/v1/voice/vapi/{server,tools}"],
+    "db_changes": "",
+    "security": "Custom credential must be configured explicitly because Vapi signs only when one is attached.",
+    "tests": [
+      "Vapi fixtures pass the same contract tests as the Retell adapter"
+    ],
+    "acceptance_criteria": [
+      "Vapi adapter passes the provider contract tests (section 5.3)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Adapter passes contract tests; built only if triggered."
+  },
+  {
+    "id": "VOX-038",
+    "title": "Pilot telephony go-live runbook and checklist",
+    "workstream": "VOX",
+    "objective": "Write the go-live runbook and checklist for the first pilot business's telephony.",
+    "priority": "P1",
+    "milestone": "B",
+    "phase": 7,
+    "dependencies": ["VOX-023", "VOX-024", "VOX-025", "VOX-026", "VOX-027", "VOX-028", "VOX-029"],
+    "existing_files": [],
+    "new_files": [],
+    "details": "Summary table dependency 'VOX-023..029' is expanded to individual IDs here. Runbook covers forwarding setup, KYC, sender registration and the kill switch test. Blockers listed in section 9: Lunex legal entity, Twilio and Retell accounts, counsel answers, pilot K-bis.",
+    "ui_behavior": "",
+    "endpoints": [],
+    "db_changes": "",
+    "security": "",
+    "tests": [
+      "Runbook steps are walked end to end on the pilot number"
+    ],
+    "acceptance_criteria": [
+      "A real call to a pilot business line, forwarded on no answer, reaches the AI, books a visit, and the caller receives an SMS from the registered sender within 60 s of hang-up (section 10, milestone B item 2)"
+    ],
+    "complexity": "",
+    "definition_of_done": "Runbook exists and the pilot acceptance criterion is demonstrated."
+  }
+]

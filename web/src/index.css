@@ -1,8 +1,15 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "DM Sans";
+  src: url('/dm-sans.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
 @theme {
-  --font-sans: "Instrument Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: "DM Sans", sans-serif;
+  --font-mono: "DM Sans", sans-serif;
 
   --color-porcelain: #fcfbf9;
   --color-linen: #f5f3ef;

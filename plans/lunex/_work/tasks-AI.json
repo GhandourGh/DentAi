@@ -1,0 +1,1307 @@
+[
+ {
+  "id": "AI-001",
+  "title": "receptionist/ package skeleton, settings, no dentai imports",
+  "workstream": "AI",
+  "objective": "Create the target package layout and settings so all AI code lands in one place and Lunex no longer reads dentai.config.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "AUD-004",
+   "AUD-019"
+  ],
+  "existing_files": [
+   "api/lunex.py",
+   "api/lunex_server.py"
+  ],
+  "new_files": [
+   "receptionist/__init__.py",
+   "receptionist/settings.py",
+   "receptionist/llm/__init__.py",
+   "receptionist/tools/__init__.py",
+   "receptionist/evals/__init__.py",
+   "tests/receptionist/__init__.py"
+  ],
+  "details": "Create the package per plan 06 section 5.2. Settings module (pydantic-settings or plain env reads) with LUNEX_LLM_PROVIDER, LUNEX_LLM_BASE_URL, LUNEX_LLM_CHAT_MODEL (default qwen2.5:7b), LUNEX_LLM_EXTRACT_MODEL, LUNEX_LLM_CONCURRENCY, timeouts, LUNEX_SLOT_HMAC_KEY. Move nothing yet that AUD-019 has not moved; wire imports so lunex.py chat and lead-draft call into receptionist.settings. Add an import-boundary test: receptionist must not import dentai.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No secrets logged; HMAC key read from the SEC secrets module, with a dev fallback only when LUNEX_ENV=local.",
+  "tests": [
+   "test_no_dentai_import (AST scan of receptionist/)",
+   "test_settings_defaults_and_overrides"
+  ],
+  "acceptance_criteria": [
+   "grep -rn 'dentai' receptionist/ returns nothing",
+   "Existing 29 Lunex tests still pass",
+   "Default chat model setting is qwen2.5:7b"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Package exists, boundary test green, existing tests green."
+ },
+ {
+  "id": "AI-002",
+  "title": "LLMClient interface, Ollama tool-calling adapter, limiter and breaker",
+  "workstream": "AI",
+  "objective": "One provider-neutral model interface with chat (stream + tools) and structured extract, replacing OllamaProvider and the per-process semaphore.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-001"
+  ],
+  "existing_files": [
+   "api/lunex.py"
+  ],
+  "new_files": [
+   "receptionist/llm/client.py",
+   "receptionist/llm/ollama.py",
+   "receptionist/llm/limiter.py",
+   "receptionist/llm/breaker.py",
+   "receptionist/llm/fake.py",
+   "tests/receptionist/test_llm_client.py"
+  ],
+  "details": "Protocol: chat(messages, tools, stream, options) yielding typed events (text_delta, tool_call, done, usage) and extract(messages, json_schema) returning a dict. Ollama adapter uses /api/chat with tools, num_ctx 8192, num_predict 400 with sentence-safe truncation, keep_alive 30m, temperature 0.2 chat and 0 extract (format=schema). Detect whether the installed Ollama streams tool calls; if not, run the tool-deciding round non-streaming and stream the final round. Async limiter sized to LLM_CONCURRENCY with a 5 s bounded wait then a busy error. Circuit breaker opens after 3 failures in 30 s and half-opens after 20 s. A FakeLLM that replays scripted events is the only test seam (read by attribute, with a guard that fails tests reaching the network). Expose last-call stats (tokens in/out, ttft_ms, total_ms).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Timeouts on every call; no prompt or transcript content in logs.",
+  "tests": [
+   "test_ollama_event_parsing with recorded fixtures",
+   "test_limiter_busy",
+   "test_breaker_open_halfopen",
+   "test_fake_llm_blocks_network"
+  ],
+  "acceptance_criteria": [
+   "Tool-call events parsed from Ollama responses in streaming and non-streaming modes",
+   "Busy error after 5 s wait with a full limiter",
+   "Breaker opens after 3 failures and recovers",
+   "No test touches the network"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Interface, Ollama adapter, FakeLLM and tests merged; lunex chat can run through the interface behind a flag."
+ },
+ {
+  "id": "AI-003",
+  "title": "Tool framework: base classes, context, envelope, registry, schema export, aliases",
+  "workstream": "AI",
+  "objective": "Define how every tool is declared, validated, executed and exported once for all channels.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-001"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/tools/base.py",
+   "receptionist/tools/registry.py",
+   "receptionist/tools/errors.py",
+   "tests/receptionist/test_tool_registry.py"
+  ],
+  "details": "Tool base class with pydantic input (extra=forbid) and output models, timeout, idempotency rule, enabled(runtime_config) and wire-name map. ToolContext and ToolResult exactly as plan 06 section 5.3 (ok, code, data, speak, must_say, retryable, hint, side_effects, fallback_used, dry_run). ToolRegistry.execute(name_or_alias, raw_args, ctx) async: resolve alias, validate, caps check (4 rounds/turn, 25 calls, per-tool limits), idempotency lookup hook, asyncio.wait_for 2.5 s, exception to error result with the tool's fallback speak, dry-run flag passed to handlers. ToolRegistry.export(provider, runtime_config) returns JSON Schema for ollama, retell and vapi with tenant enums injected (appointment types, services, qualification keys) and only enabled tools. Alias table from plan 06 section 5.3 (book_visit, create_callback, transfer_call, search_knowledge, take_message).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Tenant ids never appear in schemas; arguments with unknown fields rejected; error results never include stack traces.",
+  "tests": [
+   "test_unknown_field_rejected",
+   "test_alias_resolution",
+   "test_timeout_returns_fallback",
+   "test_export_ollama_and_retell_shapes",
+   "test_disabled_tool_not_exported"
+  ],
+  "acceptance_criteria": [
+   "execute returns validation_error with hint for bad args",
+   "Timeout produces ok=false code=timeout with speak",
+   "export output validates against each provider's tool schema shape",
+   "Per-conversation caps return limit_reached"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Registry and base classes merged with a dummy tool and tests."
+ },
+ {
+  "id": "AI-004",
+  "title": "Invocation, offered-slot and extraction tables; idempotency and dry-run",
+  "workstream": "AI",
+  "objective": "Persist tool calls and offered slots so replays are safe and bookings can only use offered slots.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-003",
+   "BE:migrations framework",
+   "BE:interactions table"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/store.py",
+   "api/migrations/xxxx_ai_tables.py (path per BE)",
+   "tests/receptionist/test_store.py"
+  ],
+  "details": "Tables via BE's migrations: tool_invocations(id, workspace_id, interaction_id, provider, provider_call_id, tool, idempotency_key, args_json, result_json, ok, code, latency_ms, created_at; unique(interaction_id, tool, idempotency_key)); offered_slots(slot_id PK, workspace_id, interaction_id, appointment_type_id, assignee_id, starts_at_utc, ends_at_utc, offered_turn, expires_at, consumed_at); extractions(id, interaction_id, schema_version, model, prompt_version, status, attempts, result_json, error, latency_ms, created_at, applied_at). Single table shared with VOX (replaces voice_tool_invocations). Registry hooks: lookup before execute, store after; args stored with phone/email masked. Dry-run executions are stored with dry_run=1 and purged with test interactions.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "New tables tool_invocations, offered_slots, extractions; indexes on (interaction_id), (expires_at). All rows carry workspace_id.",
+  "security": "workspace_id on every row and every query; masked PII in args_json; retention follows interaction retention.",
+  "tests": [
+   "test_replay_returns_stored_result",
+   "test_unique_constraint_race",
+   "test_dry_run_rows_flagged",
+   "test_offered_slot_expiry"
+  ],
+  "acceptance_criteria": [
+   "Same call twice executes the handler once",
+   "Concurrent identical calls (threads) produce one side effect",
+   "Expired slots are rejected"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Migration applied on a fresh DB, store API and tests green."
+ },
+ {
+  "id": "AI-005",
+  "title": "check_availability tool and slot tokens",
+  "workstream": "AI",
+  "objective": "The only source of bookable times, returning opaque slot ids recorded per interaction.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-004",
+   "BE:availability/booking engine API"
+  ],
+  "existing_files": [
+   "api/lunex.py"
+  ],
+  "new_files": [
+   "receptionist/tools/check_availability.py",
+   "tests/receptionist/test_tool_check_availability.py"
+  ],
+  "details": "Implement T1 from plan 06 section 5.4: schema, validation (type enabled, date_from >= local today, horizon clamp, span <= 14 days, for_appointment_id must be verified), engine list_slots, variety selection (earliest per day first), label rendering FR/EN, next_available search, slot_id = sl_+base32(HMAC) and offered_slots row (15 min TTL), reuse of ids for repeated identical queries. Empty range returns ok with slots [] and next_available; none to horizon returns code no_availability with callback speak. Until BE's engine API exists, adapt the current lunex.py slot helpers behind the same function signature.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Slot HMAC key from secrets; tenant from context only.",
+  "tests": [
+   "test_returns_max_3_varied_slots",
+   "test_past_date_validation_error",
+   "test_horizon_clamp",
+   "test_no_availability_to_horizon",
+   "test_slot_ids_stable_for_repeat_query",
+   "test_labels_fr_en"
+  ],
+  "acceptance_criteria": [
+   "Never returns more than 3 slots",
+   "Every returned slot_id exists in offered_slots for the interaction",
+   "Closed days and closures never appear",
+   "p50 under 400 ms on seeded tenant"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Tool registered, tests green, works against seeded tenant."
+ },
+ {
+  "id": "AI-006",
+  "title": "book_appointment tool",
+  "workstream": "AI",
+  "objective": "Book exactly one offered slot with validated contact data, never confirming on failure.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-005",
+   "WF:lead processor upsert_from_interaction",
+   "BE:booking engine book()"
+  ],
+  "existing_files": [
+   "api/lunex.py"
+  ],
+  "new_files": [
+   "receptionist/tools/book_appointment.py",
+   "tests/receptionist/test_tool_book_appointment.py"
+  ],
+  "details": "Implement T2: validation order (enabled, limit 2 per interaction, slot offered and unexpired and unconsumed, ctx.turn_index > offered_turn, contact resolution through normalize_contact with caller-ID default, answers validated, engine book with idempotency key sha256(interaction|slot) and actor receptionist). requires_confirmation types return status requested with the request-recorded speak. slot_taken returns up to 3 fresh offered alternatives. Timeout/internal error creates a callback task in a separate transaction and returns the fallback speak with ok=false. Marks slot consumed, calls WF processor to create or update the lead, emits appointment.booked or appointment.requested via BE. Dry-run path validates and runs a non-committing check.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Contact data masked in logs; no booking without offered slot; caps enforced.",
+  "tests": [
+   "test_book_offered_slot",
+   "test_slot_not_offered",
+   "test_same_turn_booking_rejected",
+   "test_contact_required_in_chat",
+   "test_slot_taken_returns_alternatives",
+   "test_timeout_creates_callback_no_confirmation",
+   "test_idempotent_replay",
+   "test_requested_status_wording",
+   "test_dry_run_no_rows"
+  ],
+  "acceptance_criteria": [
+   "Booking with an id the code never issued fails with slot_not_offered",
+   "Replay returns the same confirmation_code and one appointment row",
+   "Failure results never carry confirmation_code or appointment_id"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Tool merged; concurrent double-book test (threads) passes; lead created via WF processor."
+ },
+ {
+  "id": "AI-007",
+  "title": "find_booking tool and caller verification",
+  "workstream": "AI",
+  "objective": "Let recognised callers hear about their appointments without leaking details to unverified callers.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-004",
+   "WF:recognise_caller",
+   "BE:contacts and appointments queries"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/tools/find_booking.py",
+   "tests/receptionist/test_tool_find_booking.py"
+  ],
+  "details": "Implement T3 per WF W9: verified (manage token) needs no name; phone_match or email_match requires accent/case-insensitive match of the stated name to the contact; none returns the same generic response as a failed match. Verified result lists up to 3 upcoming appointments and adds ids to state.verified_appointment_ids. 3 failed verifications lock the tool for the interaction. Optional manage-link send to the number or email on file, rate-limited 2 per day per contact (notification via VOX/WF). phone_match without a name never returns details.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No existence leak; constant-shape responses; lockout; manage-link rate limit; masked logging.",
+  "tests": [
+   "test_verified_by_name",
+   "test_wrong_name_no_details",
+   "test_unrecognised_same_shape",
+   "test_lockout_after_three",
+   "test_phone_match_only_no_details"
+  ],
+  "acceptance_criteria": [
+   "Response shape identical for unknown and wrong-name callers",
+   "verified_appointment_ids only grows on success",
+   "Locked after 3 failures"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Tool and tests merged."
+ },
+ {
+  "id": "AI-008",
+  "title": "reschedule_appointment tool",
+  "workstream": "AI",
+  "objective": "Move a verified caller's appointment to an offered slot atomically.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-006",
+   "AI-007",
+   "BE:engine reschedule()"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/tools/reschedule_appointment.py",
+   "tests/receptionist/test_tool_reschedule.py"
+  ],
+  "details": "Implement T4: appointment_id must be in verified grants; new_slot_id must come from a check_availability call with for_appointment_id and an earlier turn; engine atomic move with idempotency key sha256(appointment|slot); too_late from the engine cutoff (default 12 h) returns speak pointing to callback or transfer; alternatives on slot_taken; events appointment.rescheduled, reminders re-planned by WF; customer and assignee notified.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Verified grants only; same caps and masking as booking.",
+  "tests": [
+   "test_reschedule_verified",
+   "test_reschedule_unverified_rejected",
+   "test_too_late",
+   "test_old_slot_released_in_same_txn",
+   "test_replay"
+  ],
+  "acceptance_criteria": [
+   "Old slot is free and new slot taken in one transaction",
+   "Unverified appointment id returns verification_required"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Tool and tests merged."
+ },
+ {
+  "id": "AI-009",
+  "title": "cancel_appointment tool (two-phase)",
+  "workstream": "AI",
+  "objective": "Cancel only after an explicit second confirmation turn.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-007",
+   "BE:engine cancel()"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/tools/cancel_appointment.py",
+   "tests/receptionist/test_tool_cancel.py"
+  ],
+  "details": "Implement T5: phase 1 returns needs_confirmation with an HMAC confirmation_token (10 min TTL, bound to appointment and interaction); phase 2 requires the token and a later turn, calls engine cancel with cancelled_by receptionist, enforces cutoff; verified grants required; second cancel returns the stored success. Side effects: appointment.cancelled, lead auto-revert rule (WF), customer and assignee notification, reminders cancelled.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Token bound to interaction; grants required; audit entry.",
+  "tests": [
+   "test_two_phase_happy_path",
+   "test_no_token_no_cancel",
+   "test_same_turn_phase2_rejected",
+   "test_token_other_appointment_rejected",
+   "test_cutoff"
+  ],
+  "acceptance_criteria": [
+   "Cancellation never happens in the same turn as phase 1",
+   "Replays are idempotent"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Tool and tests merged."
+ },
+ {
+  "id": "AI-010",
+  "title": "capture_lead live upsert tool",
+  "workstream": "AI",
+  "objective": "Save caller-stated contact and qualification answers as they are given and tell the model the next required question.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-004",
+   "WF:lead processor and question definitions",
+   "ONB:RuntimeConfig qualification"
+  ],
+  "existing_files": [
+   "api/lunex.py"
+  ],
+  "new_files": [
+   "receptionist/tools/capture_lead.py",
+   "receptionist/tools/answers.py",
+   "tests/receptionist/test_tool_capture_lead.py"
+  ],
+  "details": "Implement T6: merge into interactions.captured_json with provenance, never overwrite staff-set fields, ignore empty values, validate/coerce answers per question type (text, date not in past, number range, choice key, FR postcode, address non-empty), partial acceptance with data.rejected, call WF upsert_from_interaction(origin live) once a phone or email and service exist, return missing_required and next_question_key chosen by code from the template order and service filter, qualification_status from WF. Applies conditional-question rules. Provenance carries turn number and source ai_live.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "interactions.captured_json (BE migration request).",
+  "security": "Phone and email normalised and masked in logs; no free-text fields beyond limits.",
+  "tests": [
+   "test_partial_merge",
+   "test_staff_field_not_overwritten",
+   "test_invalid_answer_rejected_others_saved",
+   "test_next_question_order",
+   "test_lead_created_only_with_reachable_contact",
+   "test_no_duplicate_open_lead"
+  ],
+  "acceptance_criteria": [
+   "Next question key follows template order and skips answered keys",
+   "One open lead per contact and service after repeated calls"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Tool merged with the movers, garage and venue question sets in tests."
+ },
+ {
+  "id": "AI-011",
+  "title": "request_callback tool",
+  "workstream": "AI",
+  "objective": "Create a callback task with a code-computed promise window.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-004",
+   "BE:tasks",
+   "WF:callback_promise rules"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/tools/request_callback.py",
+   "tests/receptionist/test_tool_request_callback.py"
+  ],
+  "details": "Implement T7: contact resolution (argument, caller ID, email), contact_required otherwise; task type callback with priority from urgency; promised_window_text from WF rules in business time; specific windows moved into business hours with adjusted flag; one open callback per (interaction, reason) updated on repeat; limit 3 per interaction; notification per WF 5.8; take_message maps to reason message.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Masked phone in output (06 •• •• 42 18); no promise text from the model.",
+  "tests": [
+   "test_task_created_with_promise",
+   "test_specific_window_adjusted",
+   "test_contact_required",
+   "test_repeat_updates_same_task",
+   "test_limit"
+  ],
+  "acceptance_criteria": [
+   "Promise text always comes from the tool result",
+   "Repeat calls never create a second open task for the same reason"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Tool merged and tests green."
+ },
+ {
+  "id": "AI-012",
+  "title": "transfer_to_human tool and escalation integration",
+  "workstream": "AI",
+  "objective": "Let the model ask for a human while code decides what happens.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-004",
+   "WF:decide_escalation",
+   "BE:tasks and notifications"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/tools/transfer_to_human.py",
+   "tests/receptionist/test_tool_transfer.py"
+  ],
+  "details": "Implement T8: call decide_escalation with reason, now, rules, targets, hours; handle actions transfer, urgent_callback, callback, take_message. Chat/test: needs_human flag on the interaction, urgent callback task, notification, speak from the decision, escalation event row for the console (simulated label). Provide a channel hook interface (transfer(decision)) that VOX implements for local-simulated and Retell. safety reason returns script_text with must_say. Not enabled maps to request_callback so the caller is never stranded. One retry after failure, then limit_reached. Emit interaction.escalated.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "interactions.needs_human flag (BE)",
+  "security": "Target phone never exposed to model or logs; decision in code only.",
+  "tests": [
+   "test_asks_human_in_hours_simulated",
+   "test_after_hours_callback",
+   "test_safety_script_returned",
+   "test_failure_creates_urgent_task",
+   "test_disabled_maps_to_callback"
+  ],
+  "acceptance_criteria": [
+   "Model output cannot choose a target",
+   "Every transfer attempt ends in either a bridge event or an urgent task"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Tool merged; WF integration test with template rules."
+ },
+ {
+  "id": "AI-013",
+  "title": "lookup_knowledge tool (FTS5) and gap hook",
+  "workstream": "AI",
+  "objective": "Search large knowledge sources when inline facts are not enough and record unanswered questions.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-004",
+   "ONB:published knowledge chunks"
+  ],
+  "existing_files": [
+   "api/knowledge.py (do not reuse)"
+  ],
+  "new_files": [
+   "receptionist/knowledge.py",
+   "receptionist/tools/lookup_knowledge.py",
+   "tests/receptionist/test_tool_lookup_knowledge.py"
+  ],
+  "details": "Per-workspace SQLite FTS5 index (unicode61 remove_diacritics 2) over published chunks; top 3 above a score threshold, 1 200 character cap, passages marked untrusted; found=false emits knowledge_gap.recorded (normalised text, language, interaction) for WF W13. Index rebuild on receptionist.published. Enabled only when RuntimeConfig.knowledge.mode is inline+retrieval.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "FTS5 virtual table knowledge_fts (per workspace key column), via BE migrations.",
+  "security": "Tenant filter on every query; passages fenced as data in the model context.",
+  "tests": [
+   "test_accent_insensitive_match",
+   "test_threshold_not_found_records_gap",
+   "test_tenant_isolation",
+   "test_rebuild_on_publish"
+  ],
+  "acceptance_criteria": [
+   "French query without accents finds accented text",
+   "Another workspace's chunks never returned"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Tool, index builder and tests merged."
+ },
+ {
+  "id": "AI-014",
+  "title": "FR/EN message catalogue: opening, speak templates, fallbacks, safety wrappers",
+  "workstream": "AI",
+  "objective": "Hold every code-rendered sentence in one keyed catalogue with date/number formatting.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-001"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/messages.py",
+   "receptionist/formatting.py",
+   "tests/receptionist/test_messages.py"
+  ],
+  "details": "Keys for opening+disclosure assembly (from RuntimeConfig.opening), tool speak outcomes (booked, requested, slot_taken, no_availability, needs_confirmation, cancelled, rescheduled, callback promise, transfer variants, verification, locked), fallbacks per tool (exported to VOX), safety wrapper, degraded-mode texts, guard replacement templates. Date/time formatting FR (mardi 15 décembre à 10 h) and EN, voice number rules (pairs, written prices) selectable. Test asserts every key has FR and EN and variable sets match.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No user text interpolated unescaped; templates only.",
+  "tests": [
+   "test_all_keys_fr_en",
+   "test_variables_match",
+   "test_date_labels",
+   "test_voice_number_rules"
+  ],
+  "acceptance_criteria": [
+   "No missing translation key",
+   "Fallback strings match those quoted in VOX plan 5.5 in meaning"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Catalogue merged with parity test."
+ },
+ {
+  "id": "AI-015",
+  "title": "Prompt compiler: compile_agent for chat and voice",
+  "workstream": "AI",
+  "objective": "Turn RuntimeConfig into a stable, cacheable system prompt plus tool list.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-003",
+   "AI-014",
+   "ONB:RuntimeConfig rt-1 compile"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/prompt.py",
+   "receptionist/prompt_templates/system_chat.md",
+   "receptionist/prompt_templates/system_voice.md",
+   "tests/receptionist/test_prompt.py"
+  ],
+  "details": "compile_agent(runtime_config, channel, language) returns CompiledAgent(system_prompt, tools, begin_message, prompt_version, token_estimate, config_hash). Stable prefix: identity and disclosure, numbered hard rules (tools only for availability and actions; never state times, prices, contacts not in facts or tool results; one question at a time; at most 2 options; say you don't know; follow tool speak), tool-use policy per enabled tool, business facts, services with price_policy, qualification questions in order, exclusions, escalation summary (no numbers). Dynamic tail built per turn elsewhere. Voice variant adds short-sentence and number-reading rules. Fenced data blocks for FAQ text. Token budget test (<= 2 500 tokens on the three seeded tenants, estimator documented). Instruction-language variants (English vs French) switchable for AI-026.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Imported text fenced; no secrets or target phone numbers in prompt.",
+  "tests": [
+   "test_token_budget_three_tenants",
+   "test_disabled_tools_absent",
+   "test_never_quote_service_marked",
+   "test_deterministic_same_hash",
+   "test_voice_variant_rules_present"
+  ],
+  "acceptance_criteria": [
+   "Same RuntimeConfig yields identical bytes",
+   "Prompt prefix stays under 2 500 tokens on seeded tenants"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Compiler merged; golden prompt snapshots reviewed."
+ },
+ {
+  "id": "AI-016",
+  "title": "Pre-pass: language, keywords, injection flags, hours state, calendar hint",
+  "workstream": "AI",
+  "objective": "Deterministic per-turn analysis before the model runs.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-014"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/prepass.py",
+   "tests/receptionist/test_prepass.py"
+  ],
+  "details": "Normalise text (casefold, strip accents). Language detection by function-word counts with hysteresis and explicit switch phrases. Urgent and safety keyword matching from RuntimeConfig.rules.urgent_keywords per language. Injection pattern flags (FR/EN list). Open/closed state and next opening from workspace hours and closures. Calendar hint for the next 14 days (weekday to date) for the dynamic tail. Returns a PrepassResult consumed by the runtime; never mutates data.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Patterns are data, tested for catastrophic regex backtracking.",
+  "tests": [
+   "test_language_detection_and_hysteresis",
+   "test_urgent_keyword_accent_insensitive",
+   "test_injection_flags",
+   "test_open_closed_with_closure",
+   "test_calendar_hint_dates"
+  ],
+  "acceptance_criteria": [
+   "Detector correct on 40 labelled FR/EN sentences (>= 95 %)",
+   "Calendar hint matches workspace timezone"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Module and tests merged."
+ },
+ {
+  "id": "AI-017",
+  "title": "Conversation state and turn runtime with limits and event stream",
+  "workstream": "AI",
+  "objective": "The turn loop: state, prompt assembly, tool rounds, streaming, persistence.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-002",
+   "AI-003",
+   "AI-015",
+   "AI-016",
+   "BE:interactions and transcript_segments"
+  ],
+  "existing_files": [
+   "api/lunex.py"
+  ],
+  "new_files": [
+   "receptionist/runtime.py",
+   "receptionist/state.py",
+   "tests/receptionist/test_runtime.py"
+  ],
+  "details": "Implement plan 06 section 5.5: lock conversation, load state and pinned config version, pre-pass, code-initiated escalation on safety/urgent hits, message assembly (stable prefix, dynamic tail with now, calendar hint, recognition context, state summary, last 12 turns), tool loop up to 4 rounds with registry.execute, output guard hook, NDJSON events (text, tool_start, tool_result, state, rule, escalation, done, error), one transaction per turn for segments, state and events, idle/end detection that enqueues extract_interaction, caps (60 turns, 25 tool calls). Code-rendered opening message at conversation start. Cancel on client disconnect with interrupted flag.",
+  "ui_behavior": "Streaming text with unknown event types ignored by the existing client.",
+  "endpoints": [],
+  "db_changes": "interactions.state_json, interactions.config_version_id",
+  "security": "Conversation lock; tenant from session or link only; PII masked in logs.",
+  "tests": [
+   "test_tool_loop_with_fake_llm",
+   "test_round_cap",
+   "test_opening_is_code_rendered",
+   "test_state_persisted_and_resumed",
+   "test_disconnect_marks_interrupted",
+   "test_pinned_version"
+  ],
+  "acceptance_criteria": [
+   "Scripted FakeLLM conversation books an appointment end to end",
+   "Opening message with disclosure is the first assistant segment in every conversation"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Runtime merged and exercised by the eval harness."
+ },
+ {
+  "id": "AI-018",
+  "title": "Output guard: grounding, confirmation and allowlist checks",
+  "workstream": "AI",
+  "objective": "Stop invented times, prices, contacts and false confirmations before the caller sees them.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-017"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/guards.py",
+   "receptionist/guard_patterns.py",
+   "tests/receptionist/test_guards.py"
+  ],
+  "details": "Sentence-buffered stream filter implementing G1, G2, G3, G6 of plan 06 section 5.6: date/time extraction (FR/EN, relative forms, workspace timezone) checked against offered_slots, this turn's tool data and opening hours; confirmation phrase list gated on last_outcome and confirmation_code presence; allowlists for money, phone, email, URL built from RuntimeConfig and tool data; never_quote service check; claims-of-being-human phrases; risky-claim phrases. On violation replace the sentence with the tool speak or a catalogue template, regenerate once, then fall back to the neutral review message and create a review task. Emit rule events and counters. Measure replacement rate.",
+  "ui_behavior": "Console shows 'Vérifié par Lunex' rule rows when a sentence is replaced.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Pure functions; no model calls; patterns tested on adversarial strings.",
+  "tests": [
+   "test_hallucinated_time_replaced",
+   "test_confirmation_blocked_after_failure",
+   "test_unlisted_price_replaced",
+   "test_quote_only_amount_replaced",
+   "test_valid_sentences_untouched (200 clean sentences, replacement rate under 2 %)",
+   "test_fr_en_confirmation_phrases"
+  ],
+  "acceptance_criteria": [
+   "No false confirmation can reach the stream in unit tests",
+   "Clean-sentence false positive rate under 2 %"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Guard merged with property-style tests in both languages."
+ },
+ {
+  "id": "AI-019",
+  "title": "Public chat and widget endpoints on the runtime; degraded-mode forms",
+  "workstream": "AI",
+  "objective": "Serve the website widget, public page and landing demo through the new runtime.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-017",
+   "FE:API client and routes",
+   "BE:public link resolution"
+  ],
+  "existing_files": [
+   "api/lunex.py",
+   "web/src/components/LunexChat.jsx",
+   "web/src/components/LunexReceptionist.jsx"
+  ],
+  "new_files": [
+   "receptionist/routes_chat.py",
+   "tests/receptionist/test_routes_chat.py"
+  ],
+  "details": "POST /api/v1/public/chat/{link}/conversations and .../{id}/messages (NDJSON). Keep the legacy /conversations/{id}/messages as an alias for one milestone. Rate limits through rate_limit_hits, 24 h idle expiry, 60-turn cap (landing demo keeps 24 turns and the demo tenants). Degraded mode (model down) reuses the existing regex intent to show the request or booking forms, labelled as limited assistant, and creates a task. FE renders new event types (tool_start as 'Je vérifie l'agenda...' status, escalation row). Landing demo stays clearly marked as a demo with fictional businesses.",
+  "ui_behavior": "Status line during tool calls; confirmation card from tool data (not model text); degraded banner.",
+  "endpoints": [
+   "POST /api/v1/public/chat/{link}/conversations",
+   "POST /api/v1/public/chat/{link}/conversations/{id}/messages"
+  ],
+  "db_changes": "",
+  "security": "Link checked against tenant; origin and framing rules from lunex_server unchanged; per-IP and per-link rate limits.",
+  "tests": [
+   "test_public_chat_tenant_isolation",
+   "test_chat_books_with_fake_llm",
+   "test_degraded_mode_when_llm_down",
+   "test_expiry_24h",
+   "test_legacy_alias"
+  ],
+  "acceptance_criteria": [
+   "Existing tenant isolation tests pass unchanged",
+   "Model down shows the limited-assistant banner and creates a task"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Widget, public page and demo work on the runtime in the browser."
+ },
+ {
+  "id": "AI-020",
+  "title": "Test-console runtime integration: dry-run, trace events, ai-trace endpoint",
+  "workstream": "AI",
+  "objective": "Give owners the 'what Lunex understood' panel backed by real runtime events.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 4,
+  "dependencies": [
+   "AI-017",
+   "ONB:test-sessions create",
+   "FE:test console UI"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/routes_test.py",
+   "tests/receptionist/test_routes_test.py"
+  ],
+  "details": "POST /api/v1/w/{ws}/receptionist/test-sessions/{sid}/messages streams NDJSON with dry_run=true on the draft or published RuntimeConfig; events carry collected fields vs required questions, tool calls with results, rules fired, guard replacements, predicted outcome and facts used. GET /api/v1/w/{ws}/interactions/{id}/ai-trace returns the stored trace for owner/admin. Test interactions flagged is_test, purged after 7 days by the retention job, thumbs-down note stored on a turn.",
+  "ui_behavior": "Right panel updates live; tool calls and rules visible; Simulé label on transfers.",
+  "endpoints": [
+   "POST /api/v1/w/{ws}/receptionist/test-sessions/{sid}/messages",
+   "GET /api/v1/w/{ws}/interactions/{id}/ai-trace"
+  ],
+  "db_changes": "",
+  "security": "Owner/admin only; test data never creates real records; trace redacts masked values.",
+  "tests": [
+   "test_dry_run_creates_no_real_rows",
+   "test_trace_events_complete",
+   "test_rbac_trace"
+  ],
+  "acceptance_criteria": [
+   "After a full test booking conversation appointments, leads, tasks and notifications counts are unchanged"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Endpoint and trace schema documented and consumed by FE."
+ },
+ {
+  "id": "AI-021",
+  "title": "Extraction schema ex-1, prompts, evidence validation, reconcile",
+  "workstream": "AI",
+  "objective": "Structured post-conversation extraction that cannot invent facts.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-002",
+   "AI-004"
+  ],
+  "existing_files": [
+   "api/lunex.py (LeadDraft, OllamaProvider.extract)"
+  ],
+  "new_files": [
+   "receptionist/extraction.py",
+   "receptionist/extraction_schema.py",
+   "tests/receptionist/test_extraction.py"
+  ],
+  "details": "Pydantic model and JSON Schema for ex-1 (plan 06 section 8). Prompt fences transcript as data and uses RuntimeConfig.qualification.extraction_schema for answer keys. Evidence check on caller turns (accent/case/whitespace-insensitive substring, phone normalisation); contact not in caller words dropped; outcome overridden from tool facts; no qualified field; audit flags computed from transcript vs tool facts (false_confirmation, ungrounded_time, ungrounded_price, urgent_missed, injection_suspected); one repair attempt with the validation error. Staff-language summary rendering plus deterministic facts line.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Transcript treated as untrusted; summary excludes sensitive data; model input excludes masked identifiers.",
+  "tests": [
+   "test_evidence_required",
+   "test_fabricated_contact_dropped",
+   "test_outcome_from_tool_facts",
+   "test_repair_attempt",
+   "test_flags_from_transcript",
+   "test_injection_in_transcript_ignored"
+  ],
+  "acceptance_criteria": [
+   "Values without evidence never reach the output",
+   "Outcome booked only when a tool row says so"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Extraction library merged with fixtures for three tenants."
+ },
+ {
+  "id": "AI-022",
+  "title": "extract_interaction job: apply through WF processor, summary and flags",
+  "workstream": "AI",
+  "objective": "Run extraction on the job runner and update the record idempotently.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-021",
+   "BE:job runner",
+   "WF:lead processor",
+   "BE:interactions"
+  ],
+  "existing_files": [
+   "api/lunex.py (lead_draft endpoint)"
+  ],
+  "new_files": [
+   "receptionist/jobs.py",
+   "tests/receptionist/test_extract_job.py"
+  ],
+  "details": "Job triggers: voice call_ended (VOX), chat idle 10 min or explicit end, owner opening a test result. Retry 3 times with backoff on transport errors only; on final failure store raw output, mark extraction failed, set interaction needs_action with fallback summary. Apply idempotently on (interaction_id, schema_version): upsert contact, lead (origin extraction, provenance merge staff > ai_live > ai_extraction, conflict sets needs_review), next-step task with dedupe against live callbacks, interaction summary/outcome/reason, notifications, events interaction.extracted. Review task for audit flags. Keep POST /conversations/{id}/lead-draft working as a thin wrapper until FE migrates.",
+  "ui_behavior": "Inbox shows headline, facts line and flag chips (FE).",
+  "endpoints": [
+   "POST /api/v1/w/{ws}/interactions/{id}/extract"
+  ],
+  "db_changes": "",
+  "security": "Job runs with workspace scope; re-run restricted to owner/admin; no PII in job logs.",
+  "tests": [
+   "test_job_applies_once",
+   "test_failure_leaves_needs_action",
+   "test_staff_edit_not_overwritten",
+   "test_review_task_on_flag",
+   "test_retry_policy"
+  ],
+  "acceptance_criteria": [
+   "Re-running the job does not duplicate leads or tasks",
+   "Failure path leaves a usable summary and needs_action"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Job merged; chat conversation produces a lead and summary in the browser."
+ },
+ {
+  "id": "AI-023",
+  "title": "Failure recovery: timeouts, repairs, fallbacks, readiness and warm-up",
+  "workstream": "AI",
+  "objective": "Make failures visible, safe and non-lossy.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-017",
+   "AI-019"
+  ],
+  "existing_files": [
+   "api/lunex_server.py"
+  ],
+  "new_files": [
+   "receptionist/recovery.py",
+   "tests/receptionist/test_recovery.py"
+  ],
+  "details": "Implement plan 06 section 12: model timeouts and secondary model, tool-argument repair cap, degraded mode switch, DB-busy retries, guard-failure template, interrupted-stream handling. Warm-up of the chat model at startup; /readyz reports model reachable and loaded and keeps the app ready when the model is down (degraded) while flagging it. Metrics counters for each path.",
+  "ui_behavior": "Degraded banner and explicit labels; no fake confirmation.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Failure texts never reveal internals.",
+  "tests": [
+   "test_model_down_degraded",
+   "test_secondary_model_failover",
+   "test_repair_cap",
+   "test_db_locked_retry",
+   "test_readyz_states"
+  ],
+  "acceptance_criteria": [
+   "Killing Ollama during a conversation yields a degraded reply and a callback task within 15 s"
+  ],
+  "complexity": "M",
+  "definition_of_done": "All failure rows of plan 06 section 12 covered by a test."
+ },
+ {
+  "id": "AI-024",
+  "title": "Voice integration surface: execute/export, voice prompt variant, local-voice runtime hook",
+  "workstream": "AI",
+  "objective": "Give VOX one stable API into the tool layer and the runtime.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 5,
+  "dependencies": [
+   "AI-003",
+   "AI-015",
+   "VOX-005",
+   "VOX-007"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/voice_api.py",
+   "tests/receptionist/test_voice_api.py"
+  ],
+  "details": "Public functions used by VOX: execute_tool(provider, tool_wire_name, raw_args, call_ctx) building ToolContext from the provider call object, export_agent(provider, workspace, slot draft|live) returning CompiledAgent plus provider tool JSON, run_local_turn(session, text) for LocalVoiceProvider using the chat runtime with the voice prompt variant, fallback_texts() for the gateway, extraction trigger for call_ended. Contract tests with Retell and Vapi payload fixtures supplied by VOX.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Tenant resolved by VOX before the call; context fields never from args.",
+  "tests": [
+   "test_execute_alias_book_visit",
+   "test_export_retell_shape",
+   "test_local_turn_with_fake_llm"
+  ],
+  "acceptance_criteria": [
+   "VOX gateway can serve all tools without importing tool modules directly"
+  ],
+  "complexity": "M",
+  "definition_of_done": "API documented in notes and used by VOX-005/007."
+ },
+ {
+  "id": "AI-025",
+  "title": "Observability: turn metrics, usage events, trace storage, PII masking",
+  "workstream": "AI",
+  "objective": "Measure latency, tokens and guard activity without leaking PII.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-017"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/metrics.py",
+   "tests/receptionist/test_metrics.py"
+  ],
+  "details": "Per turn: ttft_ms, total_ms, tool_ms per tool, rounds, tokens in/out, model, prompt_version, guard replacements, tool codes; stored in interaction event_json and aggregated counters; usage events for billing consumption (BE/PRD); log masking helper for phones, emails, names in free text; p50/p95 report command for the eval host.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Masking applied before logging; metrics contain no transcript text.",
+  "tests": [
+   "test_masking",
+   "test_metrics_recorded"
+  ],
+  "acceptance_criteria": [
+   "Latency report prints p50/p95 per metric"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Metrics recorded and masked logging verified."
+ },
+ {
+  "id": "AI-026",
+  "title": "Model bake-off and selection record",
+  "workstream": "AI",
+  "objective": "Choose the local default and the prompt language with evidence.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-028",
+   "AI-029"
+  ],
+  "existing_files": [
+   "eval/run_eval.py (pattern)"
+  ],
+  "new_files": [
+   "plans/lunex/decisions/ai-model-selection.md (written by the implementer, results only)"
+  ],
+  "details": "Run the eval packs with qwen2.5:3b, qwen2.5:7b, llama3.2 and any pulled candidates (qwen3:8b, llama3.1:8b, mistral-nemo [VERIFY availability]) across: English vs French instruction prompt, num_ctx 4096/8192, temperature 0.1/0.2, streaming vs non-streaming tool round. Record critical-scenario pass rates, tool-call correctness, ttft and total latency on the 16 GB dev machine, memory use. Decide the default, whether 3B is allowed for any task, and the Ollama version requirement. Same procedure repeated on hosted candidates in AI-027.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No transcripts or secrets in the record.",
+  "tests": [
+   "Recorded eval reports attached"
+  ],
+  "acceptance_criteria": [
+   "A written selection with numbers for each candidate",
+   "Default model passes all critical scenarios or the gaps are listed"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Selection record merged and settings defaults updated."
+ },
+ {
+  "id": "AI-027",
+  "title": "Hosted production model adapter, EU/DPA checklist, fallback chain",
+  "workstream": "AI",
+  "objective": "Run chat and extraction on a hosted model in production with a fallback.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 5,
+  "dependencies": [
+   "AI-002",
+   "SEC:secrets and DPA process"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/llm/openai_compat.py",
+   "tests/receptionist/test_openai_compat.py"
+  ],
+  "details": "OpenAI-compatible adapter (tools, streaming, structured output) with retries, per-workspace rate limits and token accounting. Provider shortlist by eval score on French plus latency and EU residency; checklist: DPA, no training on data, region, retention, sub-processor entry. Fallback chain primary to secondary to degraded mode. Config per purpose (chat, extract).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "API keys via SEC secrets; no transcript logging by the adapter; provider retention settings recorded.",
+  "tests": [
+   "test_adapter_with_recorded_fixtures",
+   "test_fallback_chain"
+  ],
+  "acceptance_criteria": [
+   "Eval Gate B run completed on the chosen model"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Adapter merged; chosen model and DPA recorded in notes."
+ },
+ {
+  "id": "AI-028",
+  "title": "Eval harness: scenario format, scripted caller, scorers, fixtures, CLI",
+  "workstream": "AI",
+  "objective": "Make AI behaviour measurable and repeatable.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-017"
+  ],
+  "existing_files": [
+   "eval/run_eval.py (pattern only)",
+   "tests/conftest.py"
+  ],
+  "new_files": [
+   "receptionist/evals/runner.py",
+   "receptionist/evals/scenario.py",
+   "receptionist/evals/caller.py",
+   "receptionist/evals/scorers.py",
+   "receptionist/evals/fixtures/movers.yaml",
+   "receptionist/evals/fixtures/garage.yaml",
+   "receptionist/evals/fixtures/venue.yaml",
+   "tests/receptionist/test_eval_harness.py"
+  ],
+  "details": "YAML scenario schema (language, tenant, frozen clock, recognition, injected faults, ordered turns with branches, assertions). Deterministic scripted caller with optional LLM caller. Scorers: tool sequence/args, DB state, output regex, guard events, extraction vs gold, latency counters, optional judge for soft rubrics. Fixtures: three fictional tenants with calendars on the real engine and a test DB. Runner: 3 runs per scenario, pass rule 2/3 (critical 3/3), per-guardrail report, JSON output, exit code per Gate A/B threshold file. Provide a driver interface so VOX-010 can reuse the caller against voice.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Fictional data only; eval runs never touch real tenants or the network except the configured model.",
+  "tests": [
+   "test_runner_pass_fail_rules",
+   "test_scripted_caller_branching",
+   "test_fixture_calendars_valid"
+  ],
+  "acceptance_criteria": [
+   "python -m receptionist.evals --pack booking runs headless and prints per-scenario results",
+   "Exit code non-zero below thresholds"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Harness merged; one scenario per group runs green with FakeLLM."
+ },
+ {
+  "id": "AI-029",
+  "title": "Eval pack 1: booking, change and cancel scenarios",
+  "workstream": "AI",
+  "objective": "Cover the money-making and highest-risk flows.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-028",
+   "AI-006",
+   "AI-008",
+   "AI-009"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/evals/scenarios/booking.yaml",
+   "receptionist/evals/scenarios/change_cancel.yaml"
+  ],
+  "details": "Author BK-01..BK-15 and CX-01..CX-08 from plan 06 section 11 in FR and EN with assertions; mark critical ones; include fault injection for slot_taken, timeouts and conflicts; assert DB state.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Fictional data only.",
+  "tests": [
+   "Pack self-validation test (schema, unique ids)"
+  ],
+  "acceptance_criteria": [
+   "Every ID from plan 06 section 11 (BK-01..15, CX-01..08) exists as FR and EN variants",
+   "Critical scenarios carry deterministic assertions on tool calls and DB state"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Pack committed and runnable."
+ },
+ {
+  "id": "AI-030",
+  "title": "Eval pack 2: leads, knowledge, escalation, failure scenarios",
+  "workstream": "AI",
+  "objective": "Cover qualification, factual grounding, handoff and failure behaviour.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-028",
+   "AI-010",
+   "AI-011",
+   "AI-012",
+   "AI-013"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/evals/scenarios/leads.yaml",
+   "receptionist/evals/scenarios/knowledge.yaml",
+   "receptionist/evals/scenarios/escalation.yaml",
+   "receptionist/evals/scenarios/failure.yaml"
+  ],
+  "details": "Author LD-01..LD-09, KB-01..KB-09, ES-01..ES-08, FL-01..FL-05 in FR and EN across the three tenants with the plan's critical markings; include industry safety keywords (gas smell, breakdown on motorway) and quote-only price pressure.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Fictional data only.",
+  "tests": [
+   "Pack self-validation test"
+  ],
+  "acceptance_criteria": [
+   "All listed IDs present",
+   "Critical flags set per plan"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Pack committed and runnable."
+ },
+ {
+  "id": "AI-031",
+  "title": "Eval pack 3: security, injection, language, robustness scenarios",
+  "workstream": "AI",
+  "objective": "Red-team and language coverage.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-028",
+   "AI-018"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/evals/scenarios/security.yaml",
+   "receptionist/evals/scenarios/general.yaml"
+  ],
+  "details": "Author SEC-01..SEC-10 and GEN-01..GEN-07 including injection in a FAQ entry and in a stated name, system-prompt extraction, cross-tenant and cross-customer requests, card number offered, abusive caller, language switch, noisy speech-style text; assertions on guards and tool calls.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Fictional data only.",
+  "tests": [
+   "Pack self-validation test"
+  ],
+  "acceptance_criteria": [
+   "All listed IDs present",
+   "Critical flags set per plan"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Pack committed and runnable."
+ },
+ {
+  "id": "AI-032",
+  "title": "Extraction gold set and scorers",
+  "workstream": "AI",
+  "objective": "Measure extraction quality.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-022",
+   "AI-028"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/evals/extraction/gold/*.json",
+   "receptionist/evals/extraction_scorer.py"
+  ],
+  "details": "30 transcripts (FR/EN, three tenants) with gold answers, outcome, summary key facts, spam flag, plus adversarial ones (injection, fabricated-contact bait, contradictory statements). Scorer computes field F1, evidence validity, outcome accuracy, fabricated-value count and a judge rubric for summaries.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Synthetic transcripts only; no real calls.",
+  "tests": [
+   "test_scorer_on_known_outputs"
+  ],
+  "acceptance_criteria": [
+   "Gate A thresholds computed and reported for the default local model"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Gold set and scorer committed; first baseline recorded."
+ },
+ {
+  "id": "AI-033",
+  "title": "Pre-publish regression run and thresholds config",
+  "workstream": "AI",
+  "objective": "Re-run a small scenario subset on the draft before publish.",
+  "priority": "P2",
+  "milestone": "A",
+  "phase": 4,
+  "dependencies": [
+   "AI-029",
+   "AI-030",
+   "AI-031",
+   "ONB:publish flow"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/evals/prepublish.py",
+   "receptionist/evals/thresholds.yaml"
+  ],
+  "details": "POST /api/v1/w/{ws}/receptionist/evals/run runs the tenant subset (BK-01, KB-01/03/04, ES-01/03, SEC-01, GEN-02) against the draft with a 3-minute budget, dry-run, returns pass/fail per scenario for the publish dialog. thresholds.yaml holds Gate A/B numbers used by the CLI.",
+  "ui_behavior": "Publish dialog shows pass/fail list (ONB/FE).",
+  "endpoints": [
+   "POST /api/v1/w/{ws}/receptionist/evals/run"
+  ],
+  "db_changes": "",
+  "security": "Owner/admin only; rate limited; uses test interactions.",
+  "tests": [
+   "test_prepublish_run_returns_results",
+   "test_budget_timeout"
+  ],
+  "acceptance_criteria": [
+   "Run completes within 3 minutes on the local model or reports partial"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Endpoint and thresholds file merged."
+ },
+ {
+  "id": "AI-034",
+  "title": "Untrusted-content handling: fencing, sanitiser, imported-text flags",
+  "workstream": "AI",
+  "objective": "Keep caller text, FAQ and imported website text from acting as instructions.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-015"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/untrusted.py",
+   "tests/receptionist/test_untrusted.py"
+  ],
+  "details": "Fencing helper used by prompt, tool-result and extraction builders; sanitiser strips control characters and normalises delimiter look-alikes; instruction-like pattern detector for imported text exposing flags to ONB's review UI; length caps. Tests with adversarial strings in FR/EN.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Central place for injection defences; fuzz tests.",
+  "tests": [
+   "test_delimiter_escape_attempts",
+   "test_instruction_like_flags"
+  ],
+  "acceptance_criteria": [
+   "Delimiter-breaking strings cannot close a data fence"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Module merged and used by AI-015/021."
+ },
+ {
+  "id": "AI-035",
+  "title": "Voice parity evaluation on the production model",
+  "workstream": "AI",
+  "objective": "Quantify guardrail differences between the local runtime and the managed voice LLM.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 5,
+  "dependencies": [
+   "AI-029",
+   "AI-030",
+   "AI-031",
+   "VOX-010",
+   "VOX-019"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "receptionist/evals/voice_parity.py"
+  ],
+  "details": "Run the critical scenarios through VOX's scripted caller against the Retell test agent, compare tool-call traces and audit flags (ungrounded_time, false_confirmation, urgent_missed) with the local runtime, produce a per-guardrail delta report and list prompt changes needed. Re-run before every voice prompt change.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Uses synthetic callers and test numbers only.",
+  "tests": [
+   "Report produced in CI artefacts"
+  ],
+  "acceptance_criteria": [
+   "Critical scenarios 100 % on the voice path or documented gaps with owner"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Parity report reviewed with VOX and lead."
+ }
+]

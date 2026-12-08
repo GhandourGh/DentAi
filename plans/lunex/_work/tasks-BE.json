@@ -1,0 +1,1624 @@
+[
+ {
+  "id": "BE-001",
+  "title": "Migration framework, baseline stamp, snapshot-before-migrate",
+  "workstream": "BE",
+  "objective": "Replace PRAGMA user_version + executescript with a numbered, checksummed, transactional migration runner so every later schema change is a file.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "AUD-015"
+  ],
+  "existing_files": [
+   "api/lunex.py",
+   "api/lunex_backup.py"
+  ],
+  "new_files": [
+   "lunex/core/migrate.py",
+   "lunex/migrations/0010_baseline.py",
+   "lunex/migrations/__init__.py",
+   "lunex/migrations/schema_snapshot.sql",
+   "lunex/__main__migrate.py (python -m lunex.migrate)",
+   "tests/test_migrate.py"
+  ],
+  "details": "Runner: discover NNNN_name.sql|.py, table schema_migrations(version,name,checksum,applied_at,duration_ms,app_version), apply unapplied in ascending order each in one BEGIN IMMEDIATE, header 'requires' check, checksum mismatch on an applied file = startup error. 0010_baseline creates the exact v10 schema on an empty DB and is only stamped when PRAGMA user_version=10 and schema_migrations is absent. Before applying pending migrations on a non-empty DB take an online backup to backups/pre-<version>-<ts>.sqlite3 (env LUNEX_MIGRATE_NO_SNAPSHOT=1 disables, tests only). Helper rebuild_table(conn,name,new_ddl,copy_sql) implements the SQLite 12-step rebuild with defer_foreign_keys and a final foreign_key_check. CLI: python -m lunex.migrate status|up|check (check compares live schema with schema_snapshot.sql). Number ranges per owner: BE 0010-0099, ONB 0100-0199, WF 0200-0299, VOX 0300-0399, SEC 0400-0499, INT 0500-0599, cleanup 0900+. Remove the per-process _schema_lock and the SCHEMA/INTAKE_SCHEMA strings (kept inside 0010).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "New table schema_migrations. 0010 reproduces v10 exactly.",
+  "security": "Never run migrations implicitly in request handlers: app startup calls up() once under a file lock; snapshot file permissions 0600; no secrets in migration logs.",
+  "tests": [
+   "Empty DB reaches v10 schema identical to old SCHEMA (compare sqlite_master)",
+   "Existing v10 fixture is stamped, not re-run",
+   "Checksum change on applied file fails startup",
+   "Failing migration rolls back and leaves version unchanged",
+   "Two processes start at once: one applies, one waits, both succeed",
+   "Snapshot created before pending migration and not created when nothing is pending",
+   "rebuild_table preserves rows and passes foreign_key_check"
+  ],
+  "acceptance_criteria": [
+   "python -m lunex.migrate up on a copy of logs/lunex.sqlite3 prints 'stamped 0010' and creates schema_migrations",
+   "python -m lunex.migrate check exits 0 on head and 1 on drift",
+   "All 29 Lunex tests pass unchanged"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-002",
+  "title": "DB layer: WAL pragmas, Tx, Scoped repository base, layering lint",
+  "workstream": "BE",
+  "objective": "One way to open connections and run transactions; turn on WAL; make tenant scoping structural.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-001"
+  ],
+  "existing_files": [
+   "api/lunex.py (db(), workspace_account)",
+   "tests/conftest.py"
+  ],
+  "new_files": [
+   "lunex/core/db.py",
+   "lunex/core/repo.py",
+   "lunex/core/dialect.py",
+   "tests/test_db_layer.py",
+   "tests/test_layering.py"
+  ],
+  "details": "connect(): PRAGMA journal_mode=WAL, synchronous=NORMAL, busy_timeout=5000, foreign_keys=ON, wal_autocheckpoint=1000, row_factory=Row. Tx context manager: Tx(write=False|True); write=True issues BEGIN IMMEDIATE; supports after_commit(callback) hooks and nested savepoints; rollback on exception; rejects use after close. Scoped(tx, workspace_id) base class for repositories: helper methods that append 'workspace_id = ?' and refuse queries without it. dialect.py hosts the only SQLite-specific helpers (json get, insert-or-ignore, now). Layering lint test: routes.py may not import repo modules or sqlite3; service modules may not import fastapi or requests; any module calling requests/httpx must not be called inside a Tx(write=True) (checked by a runtime guard in tests: Tx(write=True) sets a thread-local flag and provider adapters assert it is unset). Keep db() as a deprecated shim so AUD-split modules and tests keep working until BE-035.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "WAL enabled on first connect (persisted in file). No schema change.",
+  "security": "Foreign keys always on; Scoped repos make a missing workspace_id a programming error at call time.",
+  "tests": [
+   "Journal mode is wal after first connect and survives reopen",
+   "Write Tx blocks a second writer and the second succeeds after commit (threaded test)",
+   "after_commit hooks run only on commit",
+   "Scoped repo raises when called without workspace id",
+   "Layering lint fails on a fixture that violates each rule"
+  ],
+  "acceptance_criteria": [
+   "PRAGMA journal_mode returns 'wal' on a fresh DB",
+   "lunex_backup snapshot still passes its two tests under WAL"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-003",
+  "title": "Core primitives: prefixed ULIDs, clock, phone and email normalisation",
+  "workstream": "BE",
+  "objective": "Shared building blocks used by every domain.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "AUD-015"
+  ],
+  "existing_files": [
+   "api/lunex.py (new_id, now, normalize_contact, token_hash)",
+   "requirements.txt"
+  ],
+  "new_files": [
+   "lunex/core/ids.py",
+   "lunex/core/clock.py",
+   "lunex/core/normalize.py",
+   "tests/test_normalize.py",
+   "tests/test_ids.py"
+  ],
+  "details": "new_id(prefix) -> '<prefix>_<26-char ULID>' (own 30-line implementation, monotonic within a millisecond). clock.now() returns int epoch seconds and is the only time source (call as clock.now(), never from-import) with a freeze()/advance() test helper. normalize_phone(raw, default_region)->E.164|None using python-phonenumbers (pinned via AUD-009): accepts '06 12 34 56 78', '+33 6 12 34 56 78', '0033612345678', '+33 (0)6...' and FR 09 numbers; returns None for empty, 'anonymous', 'withheld', 'unknown', and invalid numbers; classify masked values with a separate is_withheld(raw). normalize_email: strip, NFKC, lower-case local and domain, reject whitespace. Keep legacy normalize_contact as a wrapper for the unchanged routes until BE-035. token_hash unchanged.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Normalisation never logs raw values; no PII in exceptions.",
+  "tests": [
+   "Table-driven FR formats map to one E.164",
+   "Withheld/invalid inputs return None without raising",
+   "Email case and Unicode forms collapse",
+   "ULIDs sort by creation time and are unique over 100k generated",
+   "Frozen clock affects every module that calls clock.now()"
+  ],
+  "acceptance_criteria": [
+   "phonenumbers added to requirements with a pin",
+   "Existing normalize_contact tests (lead uniqueness) still pass"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-004",
+  "title": "API conventions: error envelope FR/EN, cursor pagination, Idempotency-Key, /api/v1 skeleton",
+  "workstream": "BE",
+  "objective": "Implement the cross-cutting HTTP conventions once.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-002",
+   "BE-003"
+  ],
+  "existing_files": [
+   "api/lunex_server.py",
+   "api/lunex.py"
+  ],
+  "new_files": [
+   "lunex/core/errors.py",
+   "lunex/core/pagination.py",
+   "lunex/core/idempotency.py",
+   "lunex/router_v1.py",
+   "lunex/core/messages_fr.py",
+   "lunex/core/messages_en.py",
+   "tests/test_conventions.py"
+  ],
+  "details": "AppError(code,status,details) + handler producing {error:{code,message,details,request_id}} with FR default and EN by Accept-Language; request_id middleware (header X-Request-ID echoed). Legacy routes keep the FastAPI {detail} shape: the handler is applied only under /api/v1. Pagination helper: opaque base64 cursor over (sort_value,id), validates limit 1-100, returns {data,next_cursor}. Idempotency dependency: stores (scope,key,request_hash,status,response) in idempotency_keys (table created in migration 0017, BE-023 creates it; until then helper in-memory behind interface) and replays; mismatch 422; in-flight 409. Unknown request fields rejected by a shared pydantic base model (extra='forbid'). router_v1 mounts all v1 routers under /api/v1 and /api/v1/w/{ws}.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "idempotency_keys table (0017).",
+  "security": "Error messages never include SQL, paths or stack traces; 500 handler returns code internal + request_id only.",
+  "tests": [
+   "FR/EN message selection",
+   "Validation error lists fields",
+   "Cursor round-trip and tamper rejection",
+   "Idempotent replay returns identical body with Idempotent-Replay header",
+   "Different body with same key returns 422",
+   "Concurrent duplicate returns 409 request_in_progress"
+  ],
+  "acceptance_criteria": [
+   "A /api/v1/_ping route exercises all conventions in a test",
+   "Legacy error shape unchanged on /api/lunex"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-005",
+  "title": "Test harness: v10 fixture DB, factories, migration test pattern",
+  "workstream": "BE",
+  "objective": "Give every migration and service test a fast, realistic starting state.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-001"
+  ],
+  "existing_files": [
+   "tests/conftest.py",
+   "tests/test_lunex.py"
+  ],
+  "new_files": [
+   "lunex/testing/factories.py",
+   "lunex/testing/v10_fixture.py",
+   "tests/fixtures/v10_sample.sql",
+   "tests/test_migrations_fixture.py"
+  ],
+  "details": "v10_fixture builds a schema-v10 SQLite file (two workspaces, owners with/without team_roles, sessions, invites, leads incl. email and phone contacts, customer_requests, conversations with/without public_chats, messages, appointments with and without booking_management, reply timings) so each migration test starts from it. factories: make_workspace, make_user, make_membership, make_contact, make_lead, make_appointment, make_interaction using the real services where they exist. Pattern doc in the module docstring: arrange v10 fixture, run migrate up to N-1, insert edge rows, run N, assert. Add helper to copy the real logs/lunex.sqlite3 (when present) for a smoke migration, skipped in CI.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Fixtures use fictional data and fake password hashes only.",
+  "tests": [
+   "Fixture loads in under 100 ms",
+   "Factories produce rows satisfying all constraints at head",
+   "Smoke test skipped cleanly when no local DB"
+  ],
+  "acceptance_criteria": [
+   "BE-006 can write its migration test using only the harness"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-006",
+  "title": "Migration 0011: workspaces, users, memberships, invitations, sessions (data migration + SQL rewrite)",
+  "workstream": "BE",
+  "objective": "Move to the target identity model without logging anyone out.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-001",
+   "BE-005",
+   "AUD-020"
+  ],
+  "existing_files": [
+   "api/lunex.py",
+   "api/lunex_backup.py",
+   "tests/test_lunex.py",
+   "web/src/components/LunexTeam.jsx (labels only)"
+  ],
+  "new_files": [
+   "lunex/migrations/0011_identity.py",
+   "tests/test_migration_0011.py"
+  ],
+  "details": "Follow draft-17 'Migration path 0011' exactly: rename businesses->workspaces and add slug/industry/country/timezone/locale/hours_json/closures_json/status/created/updated; rebuild owners->users (email unique, grandfather email_verified_at); memberships from owners.business + team_roles (absent row => owner; >1 implicit owner => keep earliest, demote rest to admin and stash for audit); invitations from team_invites; rebuild sessions copying digests (token->token_digest, add id, workspace_id, last_seen, absolute_expires, user_agent); password_resets account->user_id + created; RENAME COLUMN business->workspace_id on leads, appointments, intake_links, customer_requests, conversations, transcript_retention and recreate indexes; add UNIQUE(workspace_id,id) parents. Same change rewrites every SQL string in the AUD-split modules (mechanical) and keeps the legacy routes' JSON shapes (role names, field names) unchanged. Profile JSON stays in workspaces.profile. Lunex_backup restore revocation now deletes from sessions by digest table name.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "See draft-17 (workspaces, users, memberships, invitations, sessions).",
+  "security": "Session digests copied verbatim; no plaintext tokens ever stored; partial unique index guarantees one active owner; migration logs ids only.",
+  "tests": [
+   "v10 fixture upgrades; row counts equal for every migrated table",
+   "Existing session cookie still authenticates after migration",
+   "Implicit owner without team_roles becomes role owner",
+   "Duplicate implicit owners handled",
+   "Slug collision produces unique slugs",
+   "Disabled team member stays disabled",
+   "foreign_key_check returns no rows",
+   "All 29 Lunex tests green after SQL rewrite"
+  ],
+  "acceptance_criteria": [
+   "A copy of the real local DB migrates and the workspace UI loads with the previously issued cookie",
+   "No SQL in the package still mentions owners, team_roles or business columns (grep test)"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-007",
+  "title": "RBAC: capability catalogue, Ctx dependency, /w/{ws} resolution, GET /me",
+  "workstream": "BE",
+  "objective": "Single enforcement point for who may do what, read from PRD's matrix.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-006",
+   "BE-004",
+   "PRD-001"
+  ],
+  "existing_files": [
+   "api/lunex.py (workspace_account, MANAGERS, OWNER_ONLY)"
+  ],
+  "new_files": [
+   "lunex/core/capabilities.py",
+   "lunex/deps.py",
+   "lunex/auth/routes.py (me)",
+   "tests/test_rbac.py"
+  ],
+  "details": "capabilities.py: dict capability_key -> set(roles) generated from PRD-001 (home.view ... ops.support_access) plus helper caps_for(role). deps.ctx(ws) resolves cookie -> sessions(token_digest,not revoked,not expired) -> users(not disabled) -> memberships(slug match, not disabled) in ONE query and returns Ctx(user_id, workspace_id, slug, role, caps, session_id, request_id); sliding idle expiry update at most once per minute. require('lead.edit') dependency factory raises 403 forbidden for members lacking the cap, 404 for non-members, 401 when unauthenticated, 423 when workspace suspended (reads allowed for owner only). PublicCtx for link-resolved routes and SystemCtx(workspace_id, actor) for workers. GET /api/v1/me returns user, memberships with per-workspace capability lists (FE never hard-codes roles). Role is read per request (preserved).",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /me",
+   "GET /w/{ws}"
+  ],
+  "db_changes": "",
+  "security": "Never trust workspace id from body/query; cross-tenant -> 404 not 403; suspended workspaces blocked server-side; timing-safe lookup by digest.",
+  "tests": [
+   "Matrix test: every capability x role x workspace membership",
+   "Non-member of slug gets 404",
+   "Disabled member loses access immediately",
+   "Role change effective on next request",
+   "Suspended workspace returns 423"
+  ],
+  "acceptance_criteria": [
+   "Table-driven test over the capability catalogue passes",
+   "GET /me lists capabilities that match the PRD matrix file"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-008",
+  "title": "Auth v1: signup, login, logout, sessions list/revoke, profile",
+  "workstream": "BE",
+  "objective": "Expose the preserved auth mechanism through /api/v1 and add session management.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-007"
+  ],
+  "existing_files": [
+   "api/lunex.py (register, login, logout, issue_session, profile)",
+   "web/src/components/LunexWorkspace.jsx"
+  ],
+  "new_files": [
+   "lunex/auth/passwords.py",
+   "lunex/auth/sessions.py",
+   "lunex/auth/service.py",
+   "lunex/auth/routes.py",
+   "tests/test_auth_v1.py"
+  ],
+  "details": "Move scrypt hash/verify, dummy-hash timing defence and re-check inside BEGIN IMMEDIATE as-is into passwords.py/sessions.py. Signup creates workspace (slug, status onboarding), user, owner membership, default notification_rules and retention_policies rows (hooks, filled by BE-027/031), session; emits workspace.created, audit row. Login returns memberships and default workspace. Sessions: id, user_agent, ip_hash, last_seen, idle 7 days sliding, absolute 30 days (REC, SEC may adjust). POST /me/password revokes other sessions. Duplicate email on signup: neutral 202 when verification enabled, otherwise legacy 409 behind LUNEX_REVEAL_DUPLICATE_EMAIL (default 1 in A, 0 in B). LUNEX_PUBLIC_REGISTRATION flag preserved.",
+  "ui_behavior": "",
+  "endpoints": [
+   "POST /api/v1/auth/signup",
+   "POST /api/v1/auth/login",
+   "POST /api/v1/auth/logout",
+   "GET /api/v1/auth/capabilities",
+   "PATCH /api/v1/me",
+   "POST /api/v1/me/password",
+   "GET /api/v1/me/sessions",
+   "DELETE /api/v1/me/sessions/{id}"
+  ],
+  "db_changes": "Uses sessions columns from 0011.",
+  "security": "scrypt n=16384 r=8 p=1 unchanged; constant-time compare; rate limit login/signup; cookie flags from settings; session ids are not the token.",
+  "tests": [
+   "Port the existing login/register/concurrent-reset tests to v1",
+   "Unknown email costs the same hashing time",
+   "Revoking another session logs it out",
+   "Password change revokes other sessions only",
+   "Signup creates exactly one owner membership and one workspace atomically"
+  ],
+  "acceptance_criteria": [
+   "Legacy and v1 login both work against the same sessions table",
+   "All ported tests pass"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-009",
+  "title": "Team and invitations v1 (admin manages staff, explicit owner)",
+  "workstream": "BE",
+  "objective": "Adopt the PRD matrix: admins invite and remove staff, only the owner manages admins.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-007",
+   "BE-026"
+  ],
+  "existing_files": [
+   "api/lunex.py (team routes 440-556)",
+   "web/src/components/LunexTeam.jsx"
+  ],
+  "new_files": [
+   "lunex/team/service.py",
+   "lunex/team/invitations.py",
+   "lunex/team/routes.py",
+   "tests/test_team_v1.py"
+  ],
+  "details": "Port invite digest (24 h, single use, email must match), remove/restore member with session revocation, last-owner guard. New: admin may invite/remove/restore staff; owner only for admins and role changes; invitation response omits key when email delivery is configured (key emailed via notifications, BE-028); neutral 409 message that never reveals whether the address has an account elsewhere (audit S7). accept: existing user in another workspace joins with password confirmation. Emit member.* events; audit rows for invite, role change, disable, remove.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/team",
+   "POST /api/v1/w/{ws}/team/invitations",
+   "DELETE /api/v1/w/{ws}/team/invitations/{id}",
+   "PATCH /api/v1/w/{ws}/team/members/{user_id}",
+   "DELETE /api/v1/w/{ws}/team/members/{user_id}",
+   "POST /api/v1/w/{ws}/team/members/{user_id}/restore",
+   "POST /api/v1/invitations/accept"
+  ],
+  "db_changes": "invitations/memberships from 0011.",
+  "security": "Capability checks per PRD rows 21-22; an admin cannot demote or remove the owner or another admin; revocation of sessions on disable/remove preserved.",
+  "tests": [
+   "Admin invites staff 201, admin invites admin 403",
+   "Staff cannot see member emails",
+   "Neutral error for existing account in other tenant",
+   "Removed member's sessions die immediately",
+   "Owner cannot be removed or demoted",
+   "Concurrent accept of one invitation yields one success"
+  ],
+  "acceptance_criteria": [
+   "Ported legacy team test passes against v1",
+   "Audit rows exist for each mutation"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-010",
+  "title": "Password recovery v1",
+  "workstream": "BE",
+  "objective": "Move reset flow onto v1 and the notification pipeline without weakening it.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-008"
+  ],
+  "existing_files": [
+   "api/lunex.py (394-438)",
+   "api/lunex_mail.py",
+   "tests/test_lunex_mail.py"
+  ],
+  "new_files": [
+   "lunex/auth/recovery.py",
+   "tests/test_recovery_v1.py"
+  ],
+  "details": "Keep: digest single-use token, 30 min expiry, 60 s per-account cool-down, always 202 on request, revoke all sessions on complete, 'password changed' notice, disabled unless LUNEX_ORIGIN https and a mail provider are configured. Mail goes through notifications.request(template='password_reset') once BE-028 exists; until then call the existing ResetMailer behind the same interface.",
+  "ui_behavior": "",
+  "endpoints": [
+   "POST /api/v1/auth/password-reset/request",
+   "POST /api/v1/auth/password-reset/complete"
+  ],
+  "db_changes": "password_resets.created for cool-down.",
+  "security": "Token never logged; same response for unknown email; link built only from LUNEX_ORIGIN.",
+  "tests": [
+   "Ported concurrent-reset test",
+   "Cool-down respected",
+   "Expired/used token returns 410",
+   "All sessions revoked"
+  ],
+  "acceptance_criteria": [
+   "Legacy test_lunex_mail still passes"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-011",
+  "title": "Migration 0012: contacts, identifiers and resolve_or_create",
+  "workstream": "BE",
+  "objective": "Create the contact table and the dedupe service all channels use.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-006",
+   "BE-003"
+  ],
+  "existing_files": [
+   "api/lunex.py (leads, normalize_contact)"
+  ],
+  "new_files": [
+   "lunex/migrations/0012_contacts.py",
+   "lunex/contacts/repo.py",
+   "lunex/contacts/service.py",
+   "tests/test_contacts_service.py",
+   "tests/test_migration_0012.py"
+  ],
+  "details": "Implement draft-17 contacts and contact_identifiers (unique (workspace_id,kind,value), composite FK). Service API: resolve_or_create(tx,ctx,phone=,email=,name=,source=,name_source=) following 05 section 5.4 (phone beats email; conflicting identifiers => use phone contact and emit contact.merge_suggested; IntegrityError retry makes concurrent first contacts one row; staff-entered name never overwritten). Also get, update (with version), add_identifier, find_by_identifier, touch_last_interaction. Migration backfill from leads.contact and customer_requests.contact with workspace country for digits, unparseable text into legacy_contact_raw+name. Emits contact.created/updated.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "contacts, contact_identifiers.",
+  "security": "Identifiers unique per workspace only; values are PII: excluded from events/logs; composite FKs prevent cross-tenant links.",
+  "tests": [
+   "Same number in 4 formats -> one contact",
+   "Email case variants -> one contact",
+   "Phone and email on two different contacts -> phone wins, merge_suggested emitted",
+   "20 threads create contact for one number -> one row",
+   "Staff name not overwritten by AI",
+   "Migration maps legacy leads (email and digits) correctly and keeps unparseable text"
+  ],
+  "acceptance_criteria": [
+   "Migration runs on the v10 fixture; contact counts equal distinct normalised identifiers",
+   "resolve_or_create is the only creator of contacts in the package (grep test)"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-012",
+  "title": "Contacts API: CRUD, search, timeline, export, lookup",
+  "workstream": "BE",
+  "objective": "Expose contacts to the Contacts page, Lead drawer and AI.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-011",
+   "BE-007"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/contacts/routes.py",
+   "tests/test_contacts_api.py"
+  ],
+  "details": "Endpoints per draft-16 section 5. List ordered last_interaction_at DESC with cursor; q matches name, normalised phone, email prefix. POST returns existing contact with X-Dedupe: matched when identifiers match (never an error). PATCH with If-Match; identifier conflict returns 409 duplicate with the other contact id. Timeline is a read model unioning interactions, leads, appointments, tasks, notes. Export JSON allowlist (no secrets) audited. Erase endpoint delegates to SEC's privacy.erase_contact and returns 202.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/contacts",
+   "POST /api/v1/w/{ws}/contacts",
+   "GET /api/v1/w/{ws}/contacts/{id}",
+   "PATCH /api/v1/w/{ws}/contacts/{id}",
+   "GET /api/v1/w/{ws}/contacts/{id}/timeline",
+   "GET /api/v1/w/{ws}/contacts/{id}/export",
+   "DELETE /api/v1/w/{ws}/contacts/{id}",
+   "GET /api/v1/w/{ws}/contacts/lookup"
+  ],
+  "db_changes": "",
+  "security": "contact.edit / contact.export / contact.erase capabilities; cross-tenant 404; export audited.",
+  "tests": [
+   "Search by phone typed with spaces finds contact",
+   "Staff cannot export or erase",
+   "Cross-tenant id 404",
+   "Timeline pagination stable under inserts",
+   "If-Match conflict returns fresh resource"
+  ],
+  "acceptance_criteria": [
+   "FE can render Contacts list and Contact page from these endpoints only"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-013",
+  "title": "Email verification (signup and invite)",
+  "workstream": "BE",
+  "objective": "Verify addresses before commercial use.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "BE-028",
+   "BE-008"
+  ],
+  "existing_files": [
+   "api/lunex.py"
+  ],
+  "new_files": [
+   "lunex/auth/verification.py",
+   "tests/test_verification.py"
+  ],
+  "details": "email_verifications rows (digest, expires 24 h, single use), POST /auth/verify/request and /complete, gating: when LUNEX_REQUIRE_VERIFIED_EMAIL=1 unverified users can sign in but capabilities exclude channels.manage, team.invite and billing until verified; invite acceptance via the emailed link counts as verification of that address. Existing users grandfathered by 0011.",
+  "ui_behavior": "",
+  "endpoints": [
+   "POST /api/v1/auth/verify/request",
+   "POST /api/v1/auth/verify/complete"
+  ],
+  "db_changes": "email_verifications (0019).",
+  "security": "Token single-use digest; resend cool-down; no enumeration.",
+  "tests": [
+   "Token lifecycle",
+   "Gating by flag",
+   "Invite link verifies"
+  ],
+  "acceptance_criteria": [
+   "Flag on: unverified owner cannot enable phone channel; flag off: no behaviour change"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-014",
+  "title": "Migration 0013: interactions, transcript segments and ingest service",
+  "workstream": "BE",
+  "objective": "Create the unified interaction store and the single idempotent entry point all channels use.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-011"
+  ],
+  "existing_files": [
+   "api/lunex.py (conversations, messages, customer_requests, public_chats)"
+  ],
+  "new_files": [
+   "lunex/migrations/0013_interactions.py",
+   "lunex/interactions/repo.py",
+   "lunex/interactions/service.py",
+   "lunex/interactions/ingest.py",
+   "tests/test_interactions_service.py"
+  ],
+  "details": "Tables per draft-17 (interactions, transcript_segments, demo_conversations, demo_messages). ingest(tx,ctx,IngestPayload) natural key (workspace_id,provider,provider_call_id): create or merge segments by seq, resolve contact via resolve_or_create, set state by the blueprint rule (needs_action when outcome in lead_captured-without-appointment, callback_requested, transfer_failed, unanswered_question, failed, or channel form), emit interaction.created/updated, update contacts.last_interaction_at. append_segment(tx,interaction_id,speaker,text) for streaming chat. Records metrics_json (replaces public_reply_timings) and reply_lock_until (replaces conversations.busy). This task creates tables and services; backfill and chat/intake switch are BE-015.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "interactions, transcript_segments, demo_*.",
+  "security": "Segments carry workspace_id for retention; recording_ref is a reference only; transcripts are PII: events carry ids only.",
+  "tests": [
+   "Re-ingest same provider_call_id twice -> one row, segments merged by seq",
+   "State rule table-driven",
+   "Test interactions flagged and hidden by default queries",
+   "Concurrent ingest of same call -> one interaction",
+   "Cascade delete removes segments"
+  ],
+  "acceptance_criteria": [
+   "VOX simulator can post a call through ingest and it appears with segments"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-015",
+  "title": "Backfill legacy requests and chats into interactions; switch intake and public chat storage",
+  "workstream": "BE",
+  "objective": "Make the unified store the only store for customer conversations.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-014",
+   "AI:chat runtime owner agrees on writer interface"
+  ],
+  "existing_files": [
+   "api/lunex.py (intake 639-750, conversations 1107-1445)",
+   "api/lunex_server.py"
+  ],
+  "new_files": [
+   "lunex/migrations/0013b_backfill_interactions.py",
+   "tests/test_migration_0013.py"
+  ],
+  "details": "Backfill per draft-17 migration 0013: customer_requests -> form interactions, public chats -> chat interactions with public_link, playground chats -> is_test=1, messages -> segments (user=>caller, assistant=>receptionist), reply timings -> metrics_json, request_chats -> lead/interaction links, landing demo conversations -> demo_*; legacy tables renamed legacy_*. Same PR switches intake submit, handled toggle, conversation create/messages/lead-draft/delete, privacy export, retention purge, analytics and the legacy routes' queries to interactions (legacy JSON shapes preserved via mappers). Workspace 100-row truncation (audit S14) replaced by paginated queries. Coordinate with AI so the streaming runtime appends segments through interactions.service.",
+  "ui_behavior": "",
+  "endpoints": [
+   "(legacy routes behaviour unchanged)"
+  ],
+  "db_changes": "Backfill and rename only.",
+  "security": "Transcript delete still preserves linked bookings; export allowlist still excludes secrets; retention behaviour identical.",
+  "tests": [
+   "v10 fixture counts: requests, chats, messages, timings all accounted for",
+   "Handled flag maps to state done",
+   "Playground chats hidden from Inbox",
+   "Existing public chat, intake and privacy tests pass",
+   "Landing demo chat still works with TTL"
+  ],
+  "acceptance_criteria": [
+   "No code path reads legacy_* tables (grep test)",
+   "Manual smoke: public chat creates an interaction visible in the new inbox endpoint"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-016",
+  "title": "Inbox API: views, state, assign, snooze, spam, bulk, delete",
+  "workstream": "BE",
+  "objective": "Serve the Inbox page and make it the product's work queue.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-014",
+   "BE-007"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/interactions/routes.py",
+   "lunex/interactions/inbox.py",
+   "tests/test_inbox_api.py"
+  ],
+  "details": "Endpoints per draft-16 section 6. todo view = state needs_action OR (snoozed AND snoozed_until<=now); mine; all; spam; tests always excluded; counts endpoint; segments endpoint paged; PATCH with If-Match, snooze must be future, 'take' semantics with force flag notifying previous assignee through notification.requested; bulk in one transaction max 100; delete interaction (owner, admin) leaves linked lead/appointment. Staff scope setting 'inbox.staff_scope' (B). Emits interaction.state_changed/assigned/deleted and audit rows for delete.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/inbox",
+   "GET /api/v1/w/{ws}/inbox/counts",
+   "GET /api/v1/w/{ws}/interactions/{id}",
+   "GET /api/v1/w/{ws}/interactions/{id}/segments",
+   "PATCH /api/v1/w/{ws}/interactions/{id}",
+   "POST /api/v1/w/{ws}/interactions/bulk",
+   "POST /api/v1/w/{ws}/interactions",
+   "DELETE /api/v1/w/{ws}/interactions/{id}"
+  ],
+  "db_changes": "Indexes from 0013.",
+  "security": "inbox.view/act/interaction.delete caps; staff cannot delete.",
+  "tests": [
+   "View semantics table-driven incl. snooze expiry via frozen clock",
+   "Bulk all-or-nothing",
+   "Staff delete 403",
+   "Pagination stable",
+   "Segments paged"
+  ],
+  "acceptance_criteria": [
+   "FE Inbox can be built using only these endpoints"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-017",
+  "title": "Migration 0014: leads and appointments evolution",
+  "workstream": "BE",
+  "objective": "Link leads and appointments to contacts and prepare the engine columns without touching engine behaviour.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-011",
+   "BE-014",
+   "PRD:appointment status decision"
+  ],
+  "existing_files": [
+   "api/lunex.py (leads 590-790, appointments 978-1025)"
+  ],
+  "new_files": [
+   "lunex/migrations/0014_leads_appointments.py",
+   "tests/test_migration_0014.py"
+  ],
+  "details": "Per draft-17 0014. Leads: contact_id from 0012, stage mapping (New->new, Qualified->new+qualification_status qualified, Contacted->contacted, Booked->visit_planned, Converted->won, Lost->lost, unknown->new), WF columns (service_key, qualification_status, missing_keys_json, score, band, priority, priority_source, quote_cents, quote_valid_until, won_reason, lost_note, closed_at, version), notes -> notes rows (table created here if 0016 not applied: split DDL), drop lead_contact unique, create partial unique (workspace_id,contact_id,COALESCE(service_key,'')) WHERE stage NOT IN won,lost; collision keeps newest and appends the other's text. Appointments: contact_id, lead_id, interaction_id, type_key, blocks_from/blocks_until (=starts/ends), capacity_group 'default', max_concurrent 1, assignee_user_id, location, notes, cancel_reason, cancelled_by, cancelled_at, reschedule_count, created_by, version, updated; statuses unchanged (confirmed/cancelled) plus CHECK allowing requested, completed, no_show; booking_management gains expires, workspace_id, last_used_at, revoked_at. Replace appointment_lookup with the new index. Legacy status strings (New...) are still returned by legacy routes via mapper until BE-035.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "leads and appointments columns, partial unique index, composite FKs.",
+  "security": "Composite FKs on contact_id/lead_id; manage-link expiry set so no old key is valid forever.",
+  "tests": [
+   "Stage map table-driven",
+   "Colliding open leads merged without data loss",
+   "Existing appointment overlap tests pass unchanged",
+   "blocks_* equal starts/ends after migration",
+   "booking_management.expires = ends + 86400",
+   "foreign_key_check clean"
+  ],
+  "acceptance_criteria": [
+   "Legacy lead and appointment routes keep their JSON shapes and pass the existing tests"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-018",
+  "title": "Leads service and API",
+  "workstream": "BE",
+  "objective": "Contact-linked leads with the open-lead rule, WF stage hook and permission fixes.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-017"
+  ],
+  "existing_files": [
+   "api/lunex.py (lead routes, export 770-790)"
+  ],
+  "new_files": [
+   "lunex/leads/repo.py",
+   "lunex/leads/service.py",
+   "lunex/leads/routes.py",
+   "lunex/leads/export.py",
+   "tests/test_leads_v1.py"
+  ],
+  "details": "Service: create (409 duplicate with lead_id), open_or_update (used by AI/automation, returns existing open lead for same contact+service_key), update (If-Match; staff edits set priority_source staff), set_stage(tx,ctx,lead_id,to,**args) calling a pluggable guard registered by WF (default permissive map until WF-0xx lands) and emitting lead.stage_changed, delete (owner, admin). List: table and board views, cursor, filters. CSV export keeps formula-injection guard, now owner+admin, audited. Replace silent 100-row truncation. Emits lead.created/updated/assigned/deleted.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/leads",
+   "POST /api/v1/w/{ws}/leads",
+   "GET /api/v1/w/{ws}/leads/{id}",
+   "PATCH /api/v1/w/{ws}/leads/{id}",
+   "DELETE /api/v1/w/{ws}/leads/{id}",
+   "GET /api/v1/w/{ws}/leads/export.csv"
+  ],
+  "db_changes": "",
+  "security": "lead.edit / lead.delete / data.export_csv; staff cannot hard-delete or export.",
+  "tests": [
+   "Second open lead same contact+service -> 409; different service -> 201",
+   "open_or_update idempotent",
+   "Won lead frees the slot for a new open lead",
+   "CSV formula guard test ported",
+   "Board view returns per-stage pages"
+  ],
+  "acceptance_criteria": [
+   "Existing lead search/export tests ported and green"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-019",
+  "title": "Booking engine v2: capacity groups, buffers, policy provider, requested status",
+  "workstream": "BE",
+  "objective": "Generalise the overlap rule while preserving the atomic check.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-017",
+   "ONB-001"
+  ],
+  "existing_files": [
+   "api/lunex.py (overlaps 809, save_appointment 978, confirm_public_booking 863, change_managed_booking 945, public_slots 827)",
+   "tests/test_lunex.py"
+  ],
+  "new_files": [
+   "lunex/booking/rules.py",
+   "lunex/booking/availability.py",
+   "lunex/booking/engine.py",
+   "lunex/booking/policy.py",
+   "tests/test_booking_engine.py"
+  ],
+  "details": "Move the three overlap writers behind engine.reserve(tx,ctx,spec) (BEGIN IMMEDIATE held by Tx(write=True); count overlapping confirmed rows in same capacity_group using blocks_from/blocks_until; allow when count < max_concurrent) and engine.reschedule/cancel/confirm/set_status. availability.py is pure (slots from policy, hours, closures, lead time, horizon, per-day max, DST skip). policy.policy_for(tx,workspace_id,type_key) resolves BookingPolicy from the published receptionist_versions config rules.booking (WF template shapes: duration, buffers, lead_time, horizon, max_per_day, eligible assignees, capacity mode per_assignee|pooled|workspace, max_concurrent) with fallback to a default derived from workspaces.profile (today's single service, capacity 1 business-wide). requested status does not hold capacity; confirm re-checks. Errors: slot_taken with up to 3 nearest suggestions, outside_hours, closed_day, too_soon, beyond_horizon, max_per_day. Admin-only override_rules flag audited. Keep the three concurrency tests green unchanged and add per-assignee and pooled concurrency tests. Postgres plan documented in docstring (exclusion constraint / advisory lock) but not built.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "Uses 0014 columns.",
+  "security": "Engine is the only writer of appointments (grep test); override_rules needs admin; every status change audited and emitted.",
+  "tests": [
+   "Existing three double-booking tests pass",
+   "Two estimators book same time -> both succeed; same estimator -> one 409",
+   "Garage pool max_concurrent 2: third booking 409",
+   "Buffers block neighbours",
+   "requested does not block, confirm after taken -> 409 with suggestions",
+   "DST ambiguity still skipped",
+   "20-thread race for last slot yields exactly one winner"
+  ],
+  "acceptance_criteria": [
+   "Staff, public and manage-link paths all call engine.reserve",
+   "No SQL touching appointments outside lunex/booking (lint)"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-020",
+  "title": "Availability, public booking v1 and manage links (expiry, regenerate)",
+  "workstream": "BE",
+  "objective": "Caller-facing booking over the new engine with the audit's link fixes.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-019"
+  ],
+  "existing_files": [
+   "api/lunex.py (intake public 689-750, slots 846, bookings 863, booking-management 904-975)",
+   "web/src/components/LunexIntake.jsx",
+   "web/src/components/LunexBooking.jsx"
+  ],
+  "new_files": [
+   "lunex/booking/manage.py",
+   "lunex/booking/public_routes.py",
+   "lunex/booking/routes.py",
+   "tests/test_public_booking_v1.py"
+  ],
+  "details": "Port: public config, slots, booking confirm (creates contact via resolve_or_create, interaction, appointment, WF/lead hooks later), manage view/slots/change/cancel with expected_starts and expected_version. New: manage key expires at ends+24h (410 gone), revocable, regenerate endpoint that sends via notifications (email/SMS) or shows once; customer change cutoff (workspace setting, default 12 h) -> 422 too_late; Idempotency-Key on bookings and requests; every customer change emits appointment.rescheduled/cancelled events and a task for staff instead of only a customer_requests row; response never includes internal ids beyond the appointment shape. Per-link and per-IP rate limits retained.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/public/b/{link}",
+   "POST /api/v1/public/b/{link}/requests",
+   "GET /api/v1/public/b/{link}/slots",
+   "POST /api/v1/public/b/{link}/bookings",
+   "POST /api/v1/public/m/view",
+   "POST /api/v1/public/m/slots",
+   "POST /api/v1/public/m/change",
+   "POST /api/v1/public/m/cancel",
+   "GET /api/v1/w/{ws}/availability",
+   "POST /api/v1/w/{ws}/appointments/{id}/manage-link"
+  ],
+  "db_changes": "booking_management expires/revoked_at.",
+  "security": "Key only as digest; key from POST body; 410 on expiry; disabled links 404; rate limits; consent flag required on public booking.",
+  "tests": [
+   "Ported stale-reschedule and key tests",
+   "Expired key -> 410",
+   "Same Idempotency-Key twice -> one appointment",
+   "Cutoff enforced",
+   "Regenerate revokes old key",
+   "Slot race on public path yields one 201 one 409"
+  ],
+  "acceptance_criteria": [
+   "Legacy public routes call the same services and keep passing their tests"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-021",
+  "title": "Staff appointments API, calendar range, ICS builder",
+  "workstream": "BE",
+  "objective": "Calendar page backend with filters and no truncation.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-019"
+  ],
+  "existing_files": [
+   "api/lunex.py (appointments 978-1025)",
+   "web/src/components/LunexCalendarDownload.jsx"
+  ],
+  "new_files": [
+   "lunex/booking/staff_routes.py",
+   "lunex/booking/ics.py",
+   "tests/test_appointments_api.py"
+  ],
+  "details": "Endpoints per draft-16 section 8: list by range (max 62 days, cursor), create (confirmed or requested), PATCH reschedule/edit, cancel with reason (idempotent), confirm, get with manage-link state, .ics. Staff default assignee filter = mine. ICS builder pure function reused by notifications (VTIMEZONE or UTC, UID stable, SEQUENCE=reschedule_count, METHOD REQUEST/CANCEL). DELETE kept as cancel for legacy only.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/appointments",
+   "POST /api/v1/w/{ws}/appointments",
+   "GET /api/v1/w/{ws}/appointments/{id}",
+   "PATCH /api/v1/w/{ws}/appointments/{id}",
+   "POST /api/v1/w/{ws}/appointments/{id}/cancel",
+   "POST /api/v1/w/{ws}/appointments/{id}/confirm",
+   "GET /api/v1/w/{ws}/appointments/{id}.ics"
+  ],
+  "db_changes": "",
+  "security": "appointment.edit; staff may cancel/reschedule (preserved) but every change audited with actor.",
+  "tests": [
+   "Range query includes far-future rows (fixes audit S14)",
+   "ICS valid and stable across reschedules",
+   "Cancel twice idempotent",
+   "Version conflict returns fresh resource"
+  ],
+  "acceptance_criteria": [
+   "Calendar week view data loads from one request"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-022",
+  "title": "Tasks and notes (migration 0016, service, API)",
+  "workstream": "BE",
+  "objective": "Follow-up work items and internal notes tied to the record model.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-011",
+   "BE-014"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/migrations/0016_tasks_notes.py",
+   "lunex/tasks/repo.py",
+   "lunex/tasks/service.py",
+   "lunex/tasks/routes.py",
+   "lunex/notes/service.py",
+   "lunex/notes/routes.py",
+   "tests/test_tasks_notes.py"
+  ],
+  "details": "Tables per draft-17. tasks.create supports dedupe_key (unique among open) so WF effects are idempotent; due_state computed (due_soon 30 min, overdue). complete with result; reopen; list views mine/all/unassigned ordered due_at NULLS LAST. Notes belong to the contact, optional interaction/lead/appointment; mentions create in-app notifications through notifications.request. Emits task.created/updated/completed/reopened, note.created.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/tasks",
+   "POST /api/v1/w/{ws}/tasks",
+   "PATCH /api/v1/w/{ws}/tasks/{id}",
+   "POST /api/v1/w/{ws}/tasks/{id}/complete",
+   "POST /api/v1/w/{ws}/tasks/{id}/reopen",
+   "GET /api/v1/w/{ws}/contacts/{id}/notes",
+   "POST /api/v1/w/{ws}/notes",
+   "PATCH /api/v1/w/{ws}/notes/{id}",
+   "DELETE /api/v1/w/{ws}/notes/{id}"
+  ],
+  "db_changes": "tasks, notes.",
+  "security": "task.edit; only author or owner/admin edit notes; mentions validated against memberships.",
+  "tests": [
+   "Dedupe key blocks a second open task, allows after completion",
+   "Overdue computed with frozen clock",
+   "Mention creates one notification",
+   "Cross-tenant link attempt rejected by composite FK"
+  ],
+  "acceptance_criteria": [
+   "Home 'tasks' block can be served from the list endpoint"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-023",
+  "title": "Event outbox: table, emit, dispatcher, consumer registry",
+  "workstream": "BE",
+  "objective": "Atomic domain events with independent consumers.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-002",
+   "BE-025"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/migrations/0017_events_jobs.py",
+   "lunex/core/events.py",
+   "lunex/worker/dispatcher.py",
+   "tests/test_outbox.py"
+  ],
+  "details": "events and idempotency_keys tables (jobs/worker_heartbeats created by BE-025 in the same migration file group). emit(tx,type,entity,data,actor,workspace_id) inserts with global seq inside the caller's tx; data validated against a small allowlist (ids and field names, no PII; test rejects keys like email/phone/name). Registry: @on_event(pattern,consumer=name) at import. Dispatcher job (every 1 s, wake-on-commit in inline mode) selects undispatched events in seq order, inserts one jobs row per matching consumer with dedupe_key event:<id>:<consumer>, sets dispatched_at, in one tx. Handlers must be idempotent and order-tolerant; test shuffles delivery. Prune dispatched events after 90 days. Event catalogue from draft-16 section 12 lives in events_catalogue.py and is the source for notification_rules validation.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "events, idempotency_keys.",
+  "security": "No PII in payloads; consumer names are code constants; failed handler never blocks other consumers.",
+  "tests": [
+   "Rollback after emit leaves no event",
+   "Two consumers each get one job per event",
+   "Re-running dispatcher does not duplicate jobs",
+   "Shuffled order does not break sample handlers",
+   "PII-key guard rejects a payload with email"
+  ],
+  "acceptance_criteria": [
+   "emit() used by contacts, leads, appointments, tasks services"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-024",
+  "title": "SSE stream per workspace",
+  "workstream": "BE",
+  "objective": "Real-time invalidation for Inbox, Home, Calendar.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-023",
+   "BE-007"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/workspaces/sse.py",
+   "tests/test_sse.py"
+  ],
+  "details": "GET /w/{ws}/events: async generator; shared in-process poller reads MAX(seq) every 500 ms (and wakes on after_commit in the same process) and fans out to subscribers; each message is {seq,type,entity:{type,id},at} only, filtered by workspace_id; honours since/Last-Event-ID (replay up to 500 events, else sends a 'resync' event); heartbeat comment every 20 s; max 5 connections per user; closes on logout/role revocation check every 60 s. Uses run_in_threadpool for DB reads. Reverse-proxy note: no buffering.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/events"
+  ],
+  "db_changes": "",
+  "security": "Cookie auth; workspace filter; no data in stream so a leak reveals only ids and types; connection caps.",
+  "tests": [
+   "Event appears within 1 s of commit",
+   "Reconnect with Last-Event-ID replays",
+   "Other workspace's events never delivered",
+   "Cap enforced",
+   "Heartbeat sent"
+  ],
+  "acceptance_criteria": [
+   "FE can invalidate caches from the stream"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-025",
+  "title": "Job runner, scheduler, worker process, heartbeat",
+  "workstream": "BE",
+  "objective": "Reliable background work for a solo developer, no Redis or Celery.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-002"
+  ],
+  "existing_files": [
+   "api/lunex_server.py (lifespan retention task 68-85)"
+  ],
+  "new_files": [
+   "lunex/worker/__main__.py",
+   "lunex/worker/runner.py",
+   "lunex/worker/scheduler.py",
+   "lunex/core/jobs.py",
+   "lunex/worker/handlers/__init__.py",
+   "tests/test_jobs.py"
+  ],
+  "details": "jobs and worker_heartbeats tables (0017). enqueue(tx,kind,payload,workspace_id=,run_after=,dedupe_key=,pool=,priority=) transactional; cancel_by_key(tx,prefix); claim in BEGIN IMMEDIATE with locked_until=now+60; heartbeat extends lock; backoff 5 s,20 s,80 s,5 min,20 min,1 h, max 6 attempts then failed (dead letter); reaper requeues expired locks. Handler registry @job('kind', pool='default'|'llm', timeout=). Pools: default 4 threads, llm 1 thread. Handlers run with no open write transaction and open short transactions for results. Scheduler: code-declared periodic jobs enqueued with dedupe_key kind:bucket (retention.purge hourly, backup.snapshot 15 min, jobs.reap 1 min, events.prune daily, idempotency.prune hourly). Modes LUNEX_WORKER=inline|external|off; inline starts a daemon thread in the API lifespan, external is python -m lunex.worker, off for tests with run_pending(). /readyz uses heartbeat age < 30 s. Replace the hourly retention loop in lunex_server with the scheduled job.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "jobs, worker_heartbeats (0017).",
+  "security": "Job payloads contain ids not PII; handler exceptions truncated to 500 chars in last_error with no secrets; ops can retry/cancel only through audited endpoints.",
+  "tests": [
+   "Duplicate dedupe_key enqueues once",
+   "Worker killed mid-job: another claims after lock expiry",
+   "Six failures -> failed",
+   "Backoff schedule honoured with frozen clock",
+   "Two workers never run the same job",
+   "Inline mode runs a job within 2 s of commit",
+   "Retention loop test replaced by job test"
+  ],
+  "acceptance_criteria": [
+   "python -m lunex.worker runs and shows heartbeat in /readyz",
+   "API alone with LUNEX_WORKER=inline processes jobs"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-026",
+  "title": "Audit log: immutable table, writer, endpoint, wiring",
+  "workstream": "BE",
+  "objective": "Every sensitive change is recorded in the same transaction.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-007"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/migrations/0018_audit_log.py",
+   "lunex/core/audit.py",
+   "lunex/workspaces/audit_routes.py",
+   "tests/test_audit_log.py"
+  ],
+  "details": "audit.record(tx,actor,action,target,diff,reason) with per-target allowlisted diff builders (never passwords, tokens, secrets, transcripts); actor types user/receptionist/system/operator; ip_hash and request_id from context. Triggers: UPDATE aborts, DELETE aborts for rows newer than 12 months. GET /w/{ws}/audit (owner, admin) with filters and cursor; platform rows (workspace_id NULL) only via /ops. Wiring for existing mutations: signup, login failures optional (SEC), invite/role change/remove, business settings, appointment cancel/reschedule by staff, interaction/lead delete, exports, retention change, session revoke, password change. SEC-009 owns the action catalogue; BE implements the writer and the wiring that exists when this lands, later services call record() themselves.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/audit"
+  ],
+  "db_changes": "audit_log (0018).",
+  "security": "Append-only enforced by triggers; no PII beyond ids; staff cannot read.",
+  "tests": [
+   "UPDATE and recent DELETE raise",
+   "Old row delete allowed by retention job",
+   "Diff allowlist drops secret fields",
+   "Rollback of the business change also removes its audit row",
+   "Staff gets 403"
+  ],
+  "acceptance_criteria": [
+   "Audit page data available; each listed mutation has a test asserting its audit row"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-027",
+  "title": "Notifications core: rules, prefs, in-app, planner, notifications_sent",
+  "workstream": "BE",
+  "objective": "Decide who gets told what, once.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-023",
+   "BE-025"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/migrations/0019_notifications.py",
+   "lunex/notifications/rules.py",
+   "lunex/notifications/planner.py",
+   "lunex/notifications/routes.py",
+   "lunex/notifications/service.py",
+   "tests/test_notifications_core.py"
+  ],
+  "details": "Tables notification_rules, notifications, notifications_sent (+email_verifications DDL). notifications.request(tx,template,to,data,dedupe_key,workspace_id) emits notification.requested (callable by any service and WF). Planner consumer resolves recipients: owner, admins, assignee, user:<id>, everyone, or a contact (email/phone) for caller messages; merges WF default routing table (08 section 5.8) seeded per workspace at creation; applies membership prefs and quiet hours; writes one notifications row per in-app recipient and one notifications_sent row per (event,channel,recipient,template) (unique => idempotent) in one tx and enqueues notification.send. Channel availability check: sms/push 'not connected' => skipped with status skipped and reason, never silently dropped. Endpoints for in-app list/read, rules get/put (validated against event catalogue), prefs get/put. Emits SSE-relevant event notification.created.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/notifications",
+   "POST /api/v1/w/{ws}/notifications/read",
+   "GET /api/v1/w/{ws}/notification-rules",
+   "PUT /api/v1/w/{ws}/notification-rules",
+   "GET /api/v1/me/notification-prefs",
+   "PUT /api/v1/me/notification-prefs"
+  ],
+  "db_changes": "notification_rules, notifications, notifications_sent, email_verifications.",
+  "security": "Recipient fields are PII: retention job nulls them after 90 days; rules edit needs notifications.workspace; users read only their own in-app rows.",
+  "tests": [
+   "Same event delivered twice -> one row per recipient/channel",
+   "Assignee missing -> falls back to owner",
+   "Quiet hours defer non-urgent",
+   "Disconnected channel recorded as skipped",
+   "Cross-user read blocked"
+  ],
+  "acceptance_criteria": [
+   "lead.qualified style event produces an in-app notification for the right person in a test"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-028",
+  "title": "Notification delivery: sender job, provider interface, FR/EN templates, SMTP adapter",
+  "workstream": "BE",
+  "objective": "Actually send the messages, with one place for templates and providers.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-027"
+  ],
+  "existing_files": [
+   "api/lunex_mail.py",
+   "tests/test_lunex_mail.py"
+  ],
+  "new_files": [
+   "lunex/notifications/sender.py",
+   "lunex/notifications/providers/base.py",
+   "lunex/notifications/providers/smtp.py",
+   "lunex/notifications/providers/mock.py",
+   "lunex/notifications/templates/*.py",
+   "tests/test_notification_send.py"
+  ],
+  "details": "notification.send job: loads row, renders template (FR/EN, plain text + simple HTML, GSM-7 aware SMS variants), calls provider.send(channel adapter) outside any write tx, records provider_message_id/status/attempts; retries via job backoff; permanent failure sets failed and emits notification.failed. Provider interface EmailProvider.send / SmsProvider.send implemented by VOX for real providers; BE ships smtp (existing TLS-only rules preserved, loopback plain allowed for Mailpit when mode=local) and mock (writes to notifications_sent only). Core templates: password_reset, password_changed, invitation, booking_confirmation (with manage link and ICS), booking_changed, booking_cancelled, staff_new_booking, task_due, mention. Link host from LUNEX_ORIGIN only.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Production SMTP requires TLS and https origin (as today); templates escape user content; no secrets or full tokens logged; unsubscribe/consent flag respected for SMS (contacts.sms_ok).",
+  "tests": [
+   "Template render FR and EN snapshot tests",
+   "Failure then retry then success",
+   "Permanent failure emits notification.failed",
+   "TLS-only enforced in production mode",
+   "Booking confirmation contains working manage link and ICS"
+  ],
+  "acceptance_criteria": [
+   "Existing mail test passes through the new interface",
+   "Mailpit shows a booking confirmation in the local showcase"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-029",
+  "title": "Migration 0015: receptionist_versions DDL and interaction links",
+  "workstream": "BE",
+  "objective": "Give ONB the table and constraints so config versioning is one migration timeline.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-014"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/migrations/0015_receptionist_versions.py",
+   "tests/test_migration_0015.py"
+  ],
+  "details": "Create receptionist_versions with ONB's columns (draft-17), partial unique indexes (one draft, one published per workspace), unique (workspace_id,number), trigger rejecting UPDATE of config_json/config_hash on published rows, FKs from interactions.receptionist_version_id. No repository or endpoints (ONB-002). The v1 backfill from profile is ONB-003 as migration 0100.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "receptionist_versions + trigger.",
+  "security": "Published rows immutable at DB level.",
+  "tests": [
+   "Second draft rejected",
+   "Second published rejected",
+   "Published row edit rejected",
+   "Number unique per workspace"
+  ],
+  "acceptance_criteria": [
+   "ONB-002 can build on the table without schema edits"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-030",
+  "title": "Workspace settings, Home aggregate, global search, analytics port",
+  "workstream": "BE",
+  "objective": "Backend for Home and Settings pages.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-018",
+   "BE-021",
+   "BE-022"
+  ],
+  "existing_files": [
+   "api/lunex.py (workspace 1082, analytics 1028, profile 558)"
+  ],
+  "new_files": [
+   "lunex/workspaces/routes.py",
+   "lunex/workspaces/home.py",
+   "lunex/workspaces/search.py",
+   "lunex/workspaces/settings.py",
+   "tests/test_home_settings.py"
+  ],
+  "details": "GET /w/{ws}/home returns fixed, small, role-aware blocks per draft-16 (needs_action, tasks mine+unassigned for staff, upcoming 7 d, KPIs, setup checklist from onboarding_progress when present). PATCH settings/business with validation (IANA tz, non-overlapping hours, closures), If-Match, audit before/after, emits workspace.updated (resolved at compile time by ONB). Search over contacts and leads (prefix/normalised phone). Analytics ported from legacy with days param and without 100-row truncation.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}",
+   "GET /api/v1/w/{ws}/home",
+   "GET /api/v1/w/{ws}/settings/business",
+   "PATCH /api/v1/w/{ws}/settings/business",
+   "GET /api/v1/w/{ws}/search",
+   "GET /api/v1/w/{ws}/analytics"
+  ],
+  "db_changes": "",
+  "security": "settings.business owner/admin; staff Home scoped to mine+unassigned; KPIs workspace-wide per PRD row 1.",
+  "tests": [
+   "Staff Home excludes others' tasks",
+   "Hours overlap rejected",
+   "Business change audited and emitted",
+   "Home answers within one request under 100 ms on 5k rows"
+  ],
+  "acceptance_criteria": [
+   "FE Home renders from one call"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-031",
+  "title": "Retention policies on the job runner; extended export; deletion_requests",
+  "workstream": "BE",
+  "objective": "Generalise per-data-type retention and run it as a scheduled job.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "BE-025"
+  ],
+  "existing_files": [
+   "api/lunex.py (privacy 1134-1200, purge_expired_public_transcripts 1190)",
+   "api/lunex_server.py"
+  ],
+  "new_files": [
+   "lunex/migrations/0020_retention_usage.py",
+   "lunex/privacy/retention.py",
+   "lunex/privacy/export.py",
+   "lunex/worker/handlers/retention.py",
+   "tests/test_retention_v1.py"
+  ],
+  "details": "retention_policies (transcript, recording, chat, test_interaction fixed 7 d, audit_log, events) migrated from transcript_retention; defaults 180/30/180/7. Job retention.purge hourly: deletes expired transcript_segments (keeping interaction summary per policy), test interactions, demo conversations, rate_limit rows, idempotency keys, old jobs/events; never deletes linked leads/appointments (preserved behaviour); emits retention.purged with counts. Workspace export extended to all new tables with the allowlist (no secrets/hashes), audited. deletion_requests table created; erasure cascade itself is SEC-owned using this table. Endpoints GET/PUT /privacy/retention (owner).",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/privacy/retention",
+   "PUT /api/v1/w/{ws}/privacy/retention",
+   "GET /api/v1/w/{ws}/privacy/export"
+  ],
+  "db_changes": "retention_policies, deletion_requests, usage_events DDL (0020).",
+  "security": "privacy.manage owner only; export excludes digests, password hashes, tokens, recording URLs; purge logs counts only.",
+  "tests": [
+   "Ported retention tests",
+   "Test interactions purged after 7 d",
+   "Bookings survive transcript purge",
+   "Export contains no hashes",
+   "Policy change audited"
+  ],
+  "acceptance_criteria": [
+   "Lifespan retention loop removed"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-032",
+  "title": "Backup tool evolution and scheduled snapshots",
+  "workstream": "BE",
+  "objective": "Keep the verified backup tool correct under WAL and the new schema, and run it on a schedule.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "BE-025",
+   "BE-006"
+  ],
+  "existing_files": [
+   "api/lunex_backup.py",
+   "tests/test_lunex_backup.py"
+  ],
+  "new_files": [
+   "lunex/ops/backup.py",
+   "lunex/worker/handlers/backup.py",
+   "tests/test_backup_v2.py"
+  ],
+  "details": "Move to lunex/ops/backup.py (python -m lunex.ops.backup snapshot|restore|verify). Snapshot via sqlite3 online backup API (works in WAL), then integrity_check and migration-version record in a sidecar JSON; restore to a NEW file, verify, revoke all sessions (table sessions, by deleting rows) and operator_sessions. Scheduled job backup.snapshot every 15 min keeping last 96 plus daily 35 days; hook used by BE-001 pre-migration snapshot. Offsite encrypted copy and restore drill are SEC-owned; BE exposes snapshot file list and size to /ops/health.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Snapshots 0600, never inside web root; restore never overwrites live file; sessions revoked on restore (preserved).",
+  "tests": [
+   "Existing two backup tests ported",
+   "Snapshot during concurrent writes is consistent",
+   "Restore then migrate up works",
+   "Retention of old snapshots"
+  ],
+  "acceptance_criteria": [
+   "Restore of a snapshot passes migrate check"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-033",
+  "title": "Operator backend: operators, ops auth, tenants, failed jobs",
+  "workstream": "BE",
+  "objective": "Platform admin API for the /ops console.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "BE-025",
+   "BE-026"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/migrations/0021_operators.py",
+   "lunex/ops/operators.py",
+   "lunex/ops/routes.py",
+   "tests/test_ops_api.py"
+  ],
+  "details": "operators and operator_sessions (separate cookie lunex_ops, separate table, never a membership); CLI python -m lunex.ops.operator create (no web signup). Endpoints per draft-16 section 14: tenants list/detail (counts and health only, no content), suspend/resume with reason (status change + audit actor operator, tenant API returns 423), failed jobs list/retry/cancel, platform audit, health (queue age, heartbeat, last backup, migration). TOTP and IP allow-list enforced by SEC-026..028 on top.",
+  "ui_behavior": "",
+  "endpoints": [
+   "POST /api/v1/ops/auth/login",
+   "GET /api/v1/ops/tenants",
+   "GET /api/v1/ops/tenants/{id}",
+   "POST /api/v1/ops/tenants/{id}/suspend",
+   "POST /api/v1/ops/tenants/{id}/resume",
+   "GET /api/v1/ops/jobs",
+   "POST /api/v1/ops/jobs/{id}/retry",
+   "GET /api/v1/ops/audit",
+   "GET /api/v1/ops/health"
+  ],
+  "db_changes": "operators, operator_sessions, support_access_grants DDL.",
+  "security": "Operator sessions cannot call tenant routes and tenant sessions cannot call /ops; every operator action audited; no tenant content returned without a grant (BE-039).",
+  "tests": [
+   "Tenant cookie rejected on /ops and vice versa",
+   "Suspend blocks tenant API with 423",
+   "Retry failed job audited",
+   "Tenant list contains no names of customers"
+  ],
+  "acceptance_criteria": [
+   "Operator can find a failed job and retry it in a test"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-034",
+  "title": "Usage events ledger",
+  "workstream": "BE",
+  "objective": "Record metered consumption for LLM calls now and voice/SMS later.",
+  "priority": "P2",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "BE-025"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/usage/service.py",
+   "tests/test_usage.py"
+  ],
+  "details": "usage.record(tx,kind,quantity,provider,unit,cost_micros,interaction_id,occurred) into usage_events (table from 0020) with idempotency on (workspace,kind,interaction) for call kinds; daily usage.rollup job for the ops console. AI calls record llm_call with tokens in quantity and cost 0 for Ollama. Billing periods and subscriptions are out of scope (B, owner PRD).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "usage_events.",
+  "security": "Contains no content, only counts and costs.",
+  "tests": [
+   "Duplicate call usage ignored",
+   "Rollup sums per workspace per day"
+  ],
+  "acceptance_criteria": [
+   "SEC-019 can consume the service"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-035",
+  "title": "Legacy /api/lunex adapters, route parity test, drop legacy tables",
+  "workstream": "BE",
+  "objective": "Retire the old surface safely once the frontend has moved.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-018",
+   "BE-021",
+   "BE-020",
+   "FE:pages migrated to /api/v1"
+  ],
+  "existing_files": [
+   "api/lunex.py",
+   "api/lunex_server.py",
+   "tests/test_lunex.py"
+  ],
+  "new_files": [
+   "lunex/router_legacy.py",
+   "tests/test_route_parity.py",
+   "lunex/migrations/0900_drop_legacy.py"
+  ],
+  "details": "While FE migrates: every legacy route is a thin adapter over the same service as its v1 twin (mapping table in this task's notes: register->/auth/signup, intake/public/*->public/b/*, booking-management/*->public/m/*, workspace->home+lists, etc.), preserving legacy JSON/errors. Route-parity test lists legacy routes and asserts each either exists or is on an explicit removal list approved after FE no longer calls it (check via FE grep in the test fixture). Final step: migration 0900 drops legacy_* tables, workspaces.profile, leads.notes_legacy, contacts.legacy_contact_raw after a verified backup, and legacy routes plus the db() shim are deleted.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "0900 drop legacy.",
+  "security": "Do not remove before backup verified; keep old cookie name.",
+  "tests": [
+   "Parity test",
+   "Legacy-shape tests pass until removal",
+   "0900 runs on a migrated copy and schema check passes"
+  ],
+  "acceptance_criteria": [
+   "No import of lunex.legacy remains; API docs list only /api/v1"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-036",
+  "title": "OpenAPI export and contract snapshot test",
+  "workstream": "BE",
+  "objective": "Let FE generate a typed client and catch accidental contract drift.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-004"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/test_openapi_snapshot.py",
+   "tests/snapshots/openapi.json",
+   "scripts/export_openapi.py"
+  ],
+  "details": "Tag routes by domain, stable operationIds, error schema registered, Idempotency-Key/If-Match documented via shared dependencies. Snapshot committed; test fails on diff with instruction to run scripts/export_openapi.py. Removes legacy routes from the v1 document.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Docs endpoint disabled in B or ops-only.",
+  "tests": [
+   "Snapshot matches",
+   "Every v1 route has a tag and operationId",
+   "Every non-public route declares auth"
+  ],
+  "acceptance_criteria": [
+   "FE client generation runs from the snapshot"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-037",
+  "title": "Postgres readiness rehearsal",
+  "workstream": "BE",
+  "objective": "Prove the move is a one-week job, without doing it in production.",
+  "priority": "P3",
+  "milestone": "B",
+  "phase": 7,
+  "dependencies": [
+   "BE-035"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/core/dialect_pg.py",
+   "scripts/rehearse_postgres.py",
+   "docs/postgres-move.md"
+  ],
+  "details": "Run the full test suite against a local Postgres container via a dialect switch (JSON, upserts, boolean, tstzrange exclusion constraint for max_concurrent=1 groups, advisory lock for pooled), translate migrations to a pg flavour, data copy script SQLite->Postgres with row-count and checksum verification, RLS policy sketch with SET LOCAL app.workspace_id, measure lock wait p95 and decide against the triggers in 05 section 5.9. Output: decision memo and a list of failing tests.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "Rehearsal only.",
+  "security": "RLS as second wall; no production credentials.",
+  "tests": [
+   "Suite pass rate against Postgres reported",
+   "Double-booking race test passes with exclusion constraint",
+   "Data copy verified"
+  ],
+  "acceptance_criteria": [
+   "Memo with go/no-go and effort estimate"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-038",
+  "title": "Contact merge",
+  "workstream": "BE",
+  "objective": "Let staff resolve duplicate contacts safely.",
+  "priority": "P2",
+  "milestone": "B",
+  "phase": 5,
+  "dependencies": [
+   "BE-012"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/contacts/merge.py",
+   "tests/test_contact_merge.py"
+  ],
+  "details": "POST /contacts/{id}/merge {into_contact_id}: single write tx moves identifiers (dedupe), interactions, leads, appointments, tasks, notes, notifications_sent recipient link; if both have an open lead for the same service return 409 so UI asks which to keep; sets contact.merged event, redirects old id (merged_into on a tombstone row removed after 30 days via job), audit with counts. Triggered from contact.merge_suggested tasks.",
+  "ui_behavior": "",
+  "endpoints": [
+   "POST /api/v1/w/{ws}/contacts/{id}/merge"
+  ],
+  "db_changes": "contacts.merged_into (nullable).",
+  "security": "contact.edit owner/admin; both ids must be in workspace; audited.",
+  "tests": [
+   "All child rows moved",
+   "Open-lead conflict 409",
+   "Idempotent second call",
+   "Tenant isolation"
+  ],
+  "acceptance_criteria": [
+   "Merge of two sample contacts leaves one contact with all history"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ },
+ {
+  "id": "BE-039",
+  "title": "Support-access grants",
+  "workstream": "BE",
+  "objective": "Time-boxed operator read access to tenant content, owner-visible.",
+  "priority": "P2",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "BE-033"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/ops/support_access.py",
+   "tests/test_support_access.py"
+  ],
+  "details": "support_access_grants service: tenant toggle or ticket creates grant (scope read|config, starts, expires <= 24 h), operator content endpoints require an active grant and write an audit row for every read; owner sees active/past grants in Settings > Privacy; revoke anytime.",
+  "ui_behavior": "",
+  "endpoints": [
+   "POST /api/v1/ops/support-access",
+   "GET /api/v1/w/{ws}/privacy/support-access",
+   "DELETE /api/v1/w/{ws}/privacy/support-access/{id}"
+  ],
+  "db_changes": "support_access_grants.",
+  "security": "Default deny; every read audited; expiry enforced server-side.",
+  "tests": [
+   "No grant -> 403",
+   "Expired grant -> 403",
+   "Each read logged",
+   "Owner revoke effective immediately"
+  ],
+  "acceptance_criteria": [
+   "Operator transcript read only possible with grant in test"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged, tests listed above pass in the full suite, no regression in the 29 existing Lunex tests, task notes added to docs."
+ }
+]

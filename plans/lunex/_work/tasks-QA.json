@@ -1,0 +1,1089 @@
+[
+ {
+  "id": "QA-001",
+  "title": "Pytest foundation: Lunex-first layout, markers, offline guard, coverage config",
+  "workstream": "QA",
+  "objective": "One pytest setup for Lunex tests with markers and the existing offline guard.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "AUD-002",
+   "BE-005"
+  ],
+  "existing_files": [
+   "tests/conftest.py",
+   "pytest.ini"
+  ],
+  "new_files": [
+   "tests/lunex/conftest.py",
+   "pytest.ini (edit)",
+   "tests/README.md"
+  ],
+  "details": "Keep the socket guard from tests/conftest.py but move legacy autouse fixtures (calendar, caches) out of the Lunex path so they stop running for Lunex tests. Markers: unit, api, e2e, slow, ollama, nightly, flaky, legacy. Default run excludes ollama and nightly. Add pytest-xdist, pytest-timeout (10 s default), pytest-randomly seed printed. Coverage via coverage.py with a ratchet file (no drop allowed on lunex/).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Run suite twice with different random seeds: same result",
+   "A test that opens a socket fails with the offline message",
+   "Marker selection test via pytest --collect-only"
+  ],
+  "acceptance_criteria": [
+   "pytest -m 'not ollama and not nightly' runs offline and passes",
+   "Per-test timeout of 10 s enforced",
+   "Coverage ratchet file committed and failing when lunex/ coverage drops"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-002",
+  "title": "Deterministic time, ids and randomness helpers",
+  "workstream": "QA",
+  "objective": "Shared frozen-clock and seeded-id fixtures so time-dependent suites are deterministic.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-003",
+   "QA-001"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/support/clock.py",
+   "tests/support/ids.py"
+  ],
+  "details": "Wrap BE's clock.freeze() as a fixture (freeze, advance, tz). Seeded ULID generator. Fixture for workspace IANA timezones including Europe/Paris DST change days (last Sundays of March and October). No sleep() in tests.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Reminder due at 24 h before an appointment across the Paris DST switch",
+   "Advance clock 31 days: retention job picks exactly the expected rows"
+  ],
+  "acceptance_criteria": [
+   "No test uses time.sleep over 50 ms (lint grep in CI)",
+   "DST-day fixtures exist for both switch dates"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-003",
+  "title": "Test world fixture: workspaces, roles, contacts, calendars",
+  "workstream": "QA",
+  "objective": "A single builder for the multi-tenant world used by isolation, permission and E2E suites.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-005",
+   "BE-007",
+   "QA-001"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/support/world.py",
+   "tests/support/factories.py"
+  ],
+  "details": "world() creates workspaces A (moving, fr), B (garage, fr), C (home services, en), users owner/admin/staff per workspace, one user with memberships in A and B, one platform operator, contacts, leads, appointments, interactions, tasks, knowledge items, a published receptionist version, an API key, a webhook endpoint, a manage link, an invitation. Returns typed handles (ids per entity per workspace). Reuses BE-005 factories; same builder feeds the Playwright global setup via a CLI (python -m tests.support.world --db path).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Builder is idempotent on a fresh DB",
+   "Every tenant table has at least one row in each of A and B (schema introspection test)"
+  ],
+  "acceptance_criteria": [
+   "world() builds in under 1.5 s",
+   "Introspection test fails when a new tenant table is not populated by the builder"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-004",
+  "title": "Tenant-isolation suite: every endpoint x foreign workspace",
+  "workstream": "QA",
+  "objective": "Prove no endpoint returns, mutates or reveals the existence of another workspace's data.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "QA-003",
+   "SEC-004",
+   "BE-007",
+   "BE-004"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/lunex/security/test_tenant_isolation.py",
+   "tests/support/route_walker.py"
+  ],
+  "details": "Route walker enumerates every route from the SEC-004 permission registry (fails if a route is missing from it). For every route with a path or body reference to an entity id, call with: (1) a valid session of workspace B using ids of workspace A, (2) a session of A using the wrong /w/{ws} prefix, (3) the platform operator without a support grant, (4) no session. Expect 404 (never 403) for foreign ids, 401 unauthenticated, identical body and similar timing class for foreign and nonexistent ids. List endpoints: assert zero foreign rows via marker strings seeded in A. Also cover SSE stream, search, export, ICS feed token, API key, manage link, webhook replay and public chat session ids. Static SQL guard from SEC-003 remains separate; this is the behavioural check.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Generated parametrised test count equals routes x cases and is printed",
+   "Remove a workspace_id filter in a scratch branch: suite fails (mutation sanity check documented)",
+   "Foreign and nonexistent ids give byte-identical error bodies"
+  ],
+  "acceptance_criteria": [
+   "Zero leaks across all registered routes",
+   "A route absent from the registry fails CI",
+   "404 not 403 for foreign ids on every tenant route"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-005",
+  "title": "Permission-matrix suite generated from the PRD capability catalogue",
+  "workstream": "QA",
+  "objective": "Role x endpoint conformance generated from the single catalogue, closing PRD-005.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "PRD-001",
+   "BE-007",
+   "QA-003",
+   "SEC-004"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/lunex/security/test_permission_matrix.py"
+  ],
+  "details": "Load the catalogue data file (PRD-001). For each route in the registry, read its required capability; for each role (owner, admin, staff, unauthenticated, operator) compute expected outcome: 2xx/validation-error-but-not-403 when the role holds the capability, 403 with error.code=forbidden otherwise. Owner-only actions (billing, delete workspace, transfer ownership, owner role changes) denied to admin. Staff scoping (PRD-006): staff sees mine+unassigned only, 404 on others' assigned items where the rule says so. Matrix is also written as docs/permission-matrix.md artefact to detect drift. Adding a capability without test expectation fails.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Add a dummy capability to the catalogue: suite demands registry entries",
+   "Role downgrade mid-session takes effect on next request"
+  ],
+  "acceptance_criteria": [
+   "Every endpoint returns 403 for every role lacking the capability (PRD-005)",
+   "Every endpoint is reachable by every role holding it",
+   "Suite runs on every PR"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-006",
+  "title": "Booking concurrency and double-booking tests",
+  "workstream": "QA",
+  "objective": "Show the engine never oversells a slot under parallel callers over SQLite WAL.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-019",
+   "BE-020",
+   "QA-003",
+   "QA-002"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/lunex/booking/test_concurrency.py",
+   "tests/lunex/booking/test_capacity.py"
+  ],
+  "details": "Scenarios using a real file DB (not :memory:) and threads plus a multiprocessing variant: N=20 parallel public bookings for one slot (capacity 1) gives exactly 1 success and 19 slot_taken; capacity group of 2; buffer overlap between different appointment types; staff booking racing public booking; reschedule into a slot being booked; cancel and rebook race; the same Idempotency-Key replayed 10 times concurrently creates one appointment; offered-slot token expiry (AI-005) and slot_not_offered for forged tokens (AI-006); DB busy path returns a retryable error, not a 500. After each test run an invariant checker: no two overlapping confirmed appointments beyond capacity, every appointment has an event row.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Repeat each race 25 times per CI run",
+   "Invariant checker runs after every test in the module"
+  ],
+  "acceptance_criteria": [
+   "0 double bookings in 25 repetitions of every race",
+   "Replayed idempotency key returns the identical confirmation_code",
+   "SQLITE_BUSY never surfaces as HTTP 500"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-007",
+  "title": "Contact and lead dedupe test suite",
+  "workstream": "QA",
+  "objective": "Verify one person becomes one contact and one open lead per contact and service regardless of channel.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-011",
+   "WF-012",
+   "WF-014",
+   "QA-003"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/lunex/contacts/test_dedupe.py"
+  ],
+  "details": "Table-driven phone variants (+33 6 12 34 56 78, 06 12 34 56 78, 0033..., spaces, dots, Unicode digits), email case and plus-tags, same phone from chat then call then form, two contacts sharing a landline (household) not merged unsafely, hidden caller id creates a contact without identifiers, merge and unmerge, resolve_or_create called concurrently 20 times gives 1 contact, repeated call within 24 h updates the open lead rather than creating a second (409 open_lead_exists on manual reopen), returning customer recognition policy (WF-015). Hypothesis property test: normalise is idempotent and stable.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Property: normalise(normalise(x)) == normalise(x)",
+   "20 concurrent resolve_or_create calls: 1 row",
+   "Grep test: only resolve_or_create inserts contacts (complements BE-011)"
+  ],
+  "acceptance_criteria": [
+   "All phone/email variants resolve to one contact",
+   "One open lead per contact and service after repeated calls from any channel",
+   "Concurrent creation yields one contact"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-008",
+  "title": "Webhook retry and idempotency suites (inbound and outbound)",
+  "workstream": "QA",
+  "objective": "Guarantee at-least-once delivery out and exactly-once effect in.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "INT-005",
+   "INT-008",
+   "VOX-005",
+   "VOX-006",
+   "SEC-023",
+   "QA-002"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/lunex/webhooks/test_inbound.py",
+   "tests/lunex/webhooks/test_outbound.py",
+   "tests/support/fake_receiver.py"
+  ],
+  "details": "Outbound: fake receiver (INT-008 sink) scripted to return 200, 500, timeout, 410, slow; assert backoff schedule on frozen clock, Standard Webhooks signature verifies with the reference algorithm, same event id and delivery id across retries, dead-letter after schedule, circuit breaker open and half-open, secret rotation overlap, replay from the log, per-workspace isolation (workspace A failures do not delay B). Inbound (voice and any provider): replay the same signed event 3 times gives one interaction/appointment/task; stale timestamp rejected; wrong signature 401; out-of-order call_ended before call_started; duplicate tool call with the same invocation id (tool_invocations, L6); tool gateway 2.5 s fallback creates exactly one callback task. Reuse, do not duplicate, INT-027 cases; this task owns the shared fake receiver and the cross-cutting idempotency invariants.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Delivery attempts counted equal schedule length",
+   "Crash-restart of the worker mid-delivery does not double-send beyond at-least-once with the same delivery id"
+  ],
+  "acceptance_criteria": [
+   "Each retry reuses the event id",
+   "Replaying an inbound event 3 times creates one effect",
+   "Dead-letter reached exactly after the configured schedule"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-009",
+  "title": "Fault-injection harness and failure-recovery suite",
+  "workstream": "QA",
+  "objective": "Standard toggles to break dependencies and assert graceful behaviour.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-023",
+   "BE-025",
+   "VOX-005",
+   "QA-001"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/support/faults.py",
+   "tests/lunex/resilience/test_failures.py"
+  ],
+  "details": "Fixtures: llm_down (connection refused), llm_slow (exceeds turn timeout), llm_garbage (invalid tool JSON), provider_timeout (voice/SMS/email), smtp_down, db_locked (hold a write transaction from another connection), disk_full surrogate (write error), worker_dead (no heartbeat), clock skew. Assertions: chat degrades to limited-assistant form and creates a callback task within 15 s (AI-023); booking write under db_locked retries then returns a typed retryable error, no partial rows; outbox row and state change commit atomically (kill between steps); jobs resume after worker restart without duplicates; notification sender failure leaves in-app notification and a retry; /readyz reports degraded components; no stack trace or secret in any error body; failed provider call creates the owner alert (VOX-031).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Each fault runs against chat, public booking, extraction job and notification job",
+   "Atomicity test kills the process between state change and outbox via an injected exception"
+  ],
+  "acceptance_criteria": [
+   "LLM down: degraded reply plus task within 15 s",
+   "DB locked: no partial writes, retryable code",
+   "Every failure path writes a log line without PII and a visible state in UI data"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-010",
+  "title": "Frontend unit and component testing: Vitest + Testing Library + MSW",
+  "workstream": "QA",
+  "objective": "Fast component and hook tests with an API mocked at the network layer.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-001",
+   "AUD-022"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/vitest.config.js",
+   "web/src/test/setup.js",
+   "web/src/test/msw/handlers.js"
+  ],
+  "details": "Dev dependencies only: vitest, @testing-library/react, user-event, jest-dom, jsdom, msw (decision D-QA-1). Test util render() wraps router, i18n (FR default, EN switch), theme, query client. MSW handlers generated from the OpenAPI snapshot (BE) so mocks cannot drift. Include jest-axe style quick a11y assertion helper on components. npm run test, test:watch, coverage. Replace nothing in the production bundle.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Smoke tests for Button, Field, Dialog, i18n FR/EN switch",
+   "A handler missing for a called endpoint fails the test"
+  ],
+  "acceptance_criteria": [
+   "npm test runs under 60 s on CI",
+   "Unhandled network request fails a test",
+   "Production build output unchanged in size"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-011",
+  "title": "Playwright infrastructure: servers, auth states, projects, traces",
+  "workstream": "QA",
+  "objective": "One reliable E2E rig that every journey test uses (also the infra ONB-039 and WF-035 asked for).",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "QA-003",
+   "QA-001",
+   "SEC-001",
+   "FE:app shell and routes"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "e2e/playwright.config.ts",
+   "e2e/global-setup.ts",
+   "e2e/fixtures/*.ts",
+   "scripts/e2e-up.sh"
+  ],
+  "details": "Global setup: create temp DB, run migrations, build world (QA-003), start FastAPI with LUNEX_WORKER=inline, LLM stub (QA-012), Mailpit or mock SMTP (VOX-011), serve built web. Saved storageState per role (owner, admin, staff, A and B workspaces). Fixtures: frozen server clock endpoint available only in test env, clean-db-per-file, helper to read outbox events and sent emails. Projects: desktop-chromium 1440, tablet 768, mobile 390 (Pixel/iPhone emulation), firefox and webkit nightly only. Trace, video and screenshot retained on failure; retries 1 on CI, never on local. Default timeout 15 s, no waitForTimeout (lint).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Healthcheck spec logs in as each role",
+   "Rig boots from clean checkout with two commands"
+  ],
+  "acceptance_criteria": [
+   "npx playwright test --project=desktop-chromium runs headless offline",
+   "No test uses a fixed sleep (lint)",
+   "Failure uploads trace artefact"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-012",
+  "title": "Deterministic LLM stub server (Ollama-compatible) for PR-time E2E",
+  "workstream": "QA",
+  "objective": "Make AI-dependent E2E and API tests fast and deterministic without Ollama.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "AI-002",
+   "AI-017",
+   "QA-001"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/support/llm_stub.py",
+   "tests/support/llm_scripts/*.yaml"
+  ],
+  "details": "A small ASGI app speaking the endpoints AI-002 uses (chat with tools and streaming, extraction call). Behaviour is scripted: match on a scenario id header or on last-user-message patterns and return a canned tool call or text; also modes for fault injection (QA-009). Scripts record which tool calls the real runtime would be expected to make for each journey so the real tool layer, guard, DB and UI run for real while only the model is replaced. Real model quality is never asserted against the stub: that is the eval suite's job. Include a script-coverage check that each E2E scenario has a script.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Stub answers a booking dialogue end to end through real tools",
+   "Unknown scenario fails loudly, not with a default reply"
+  ],
+  "acceptance_criteria": [
+   "Stub-backed chat journey completes in under 5 s",
+   "Switching LUNEX_LLM_URL to real Ollama requires no test code change"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-013",
+  "title": "E2E journeys 1: onboarding, test console, activation, chat to lead to booking, staff follow-up",
+  "workstream": "QA",
+  "objective": "Automate blueprint journeys 12.1, 12.2-12.4 (chat channel in A) and 12.5 using the scenarios in 11-TESTING-STRATEGY section 13.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "QA-011",
+   "QA-012",
+   "ONB-019",
+   "ONB-023",
+   "ONB-035",
+   "AI-019",
+   "BE-016",
+   "BE-018",
+   "BE-020",
+   "FE:Inbox and Lead pages"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "e2e/journeys/j01-onboarding.spec.ts",
+   "e2e/journeys/j02-caller-booking.spec.ts",
+   "e2e/journeys/j05-staff-followup.spec.ts"
+  ],
+  "details": "Implement the given/when/then scenarios J1, J2, J3, J4, J5. Assert both UI and data (API read-back, events in outbox, notification created). Include the time-to-first-test and step-count assertion shared with ONB-039 (reuse its helper, do not duplicate).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "J1 onboarding to first test under 10 min of scripted time and within the step budget",
+   "J2 chat to confirmed appointment visible in staff calendar",
+   "J5 staff calls back, adds note, moves stage"
+  ],
+  "acceptance_criteria": [
+   "All scenarios J1-J5 pass on desktop and mobile projects",
+   "Each scenario asserts an audit or event row, not only UI text"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-014",
+  "title": "E2E journeys 2: unknown question, escalation, business-info update, publish",
+  "workstream": "QA",
+  "objective": "Automate journeys 12.6, 12.7, 12.8.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "QA-013",
+   "WF-026",
+   "WF-024",
+   "ONB-009",
+   "ONB-034",
+   "ONB-040"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "e2e/journeys/j06-knowledge-gap.spec.ts",
+   "e2e/journeys/j07-escalation.spec.ts",
+   "e2e/journeys/j08-update-info.spec.ts"
+  ],
+  "details": "Scenarios J6, J7, J8 including: gap appears in Inbox, owner adds FAQ from it, publishes, a second chat now answers correctly (stub script switches on the published version content hash); urgent keyword leads to simulated transfer row plus urgent task plus notification, labelled not connected in A; price change edit, test, publish, history shows a human-readable diff, restore.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "J6 second conversation uses the published FAQ",
+   "J7 safety script precedes any other action",
+   "J8 restore returns previous version and republish works"
+  ],
+  "acceptance_criteria": [
+   "Scenarios J6-J8 pass on desktop and mobile",
+   "Draft edits do not affect live answers until publish"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-015",
+  "title": "E2E journeys 3: analytics review, invite, failure, usage limit, erasure",
+  "workstream": "QA",
+  "objective": "Automate journeys 12.9 to 12.13.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "QA-014",
+   "BE-030",
+   "BE-009",
+   "SEC-014",
+   "BE-034",
+   "AI-023"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "e2e/journeys/j09-analytics.spec.ts",
+   "e2e/journeys/j10-invite.spec.ts",
+   "e2e/journeys/j11-failure.spec.ts",
+   "e2e/journeys/j12-usage-limit.spec.ts",
+   "e2e/journeys/j13-erasure.spec.ts"
+  ],
+  "details": "J9 number on analytics equals count of seeded booked interactions; J10 invite email (Mailpit) to join as staff, staff cannot reach billing/team routes; J11 stop the LLM stub mid-run: degraded banner and callback task, owner alert; J12 usage meter at 80 and 100 percent behaviour as defined by PRD; J13 contact deletion, kept-data explanation, export beforehand, rows gone via API and DB assertion.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "J10 staff sees no restricted nav items and direct URL gives forbidden page",
+   "J13 erased contact absent from search, timeline, exports, and webhooks payload hydrator"
+  ],
+  "acceptance_criteria": [
+   "Scenarios J9-J13 pass",
+   "J13 asserts 100 percent of seeded linked rows removed"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-016",
+  "title": "E2E public manage-booking page and caller-facing flows",
+  "workstream": "QA",
+  "objective": "Automate blueprint 15.5: signed link, reschedule, cancel, expiry, abuse.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "QA-011",
+   "BE-020",
+   "SEC-011",
+   "VOX-012"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "e2e/journeys/j14-manage-booking.spec.ts"
+  ],
+  "details": "J14 scenarios: valid link shows only own booking; reschedule picks an offered slot and confirmation email arrives; cancel then rebook; expired link shows the clear message and no data; tampered token 404 same as unknown; link of workspace A cannot act on B; mobile 360 px; FR and EN.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Token tampering and expiry cases",
+   "Rate limit on manage endpoints returns 429 with retry hint"
+  ],
+  "acceptance_criteria": [
+   "No personal data shown on expired or invalid link",
+   "Reschedule respects capacity at the moment of the action"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-017",
+  "title": "Responsive viewport matrix and visual regression",
+  "workstream": "QA",
+  "objective": "Prove every surface works at 360, 390, 768, 1024, 1440 px in both themes and languages.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "QA-011",
+   "UX-027",
+   "UX-016",
+   "FE:Home, Inbox, Calendar pages"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "e2e/responsive/*.spec.ts",
+   "e2e/visual/*.spec.ts"
+  ],
+  "details": "For every route in the PRD-002 route manifest: no horizontal scroll, primary action reachable, touch targets at least 44x44 CSS px on mobile, MobileTabBar replaces Sidebar below the breakpoint, tables degrade to cards, drawers become sheets, text at 130 percent zoom without clipping, FR strings (longer) fit. Screenshot baselines for /__ui gallery and 8 key pages, light and dark, threshold 0.2 percent pixel diff, updated only via labelled PR. Run mobile project on every PR for 6 key routes, full matrix nightly.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Overflow detector helper run on every route",
+   "FR string-length stress mode (pseudo-locale +35 percent)"
+  ],
+  "acceptance_criteria": [
+   "Zero horizontal overflow on all manifest routes at 360 px",
+   "Visual diffs over threshold fail CI"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-018",
+  "title": "Accessibility suite: axe, keyboard journeys, reduced motion, screen-reader names",
+  "workstream": "QA",
+  "objective": "WCAG 2.2 AA conformance checks for every page and primary flow.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "QA-011",
+   "UX-028",
+   "UX-030",
+   "FE:app shell and routes"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "e2e/a11y/axe.spec.ts",
+   "e2e/a11y/keyboard.spec.ts"
+  ],
+  "details": "@axe-core/playwright (decision D-QA-1) scans every route in light and dark, FR and EN, with open dialog/drawer/menu states. Keyboard-only scripts: login, inbox triage, book appointment in calendar, publish receptionist, accept invitation. Assertions: visible focus, no keyboard trap, skip link, landmark structure, form errors announced via live region, prefers-reduced-motion disables non-essential animation, contrast via UX-030, public chat widget and manage-booking page also scanned. Zero serious or critical violations; minor violations recorded in an allowlist file with owner and expiry date.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Scan matrix generated from route manifest",
+   "Allowlist entries expire and fail CI after expiry"
+  ],
+  "acceptance_criteria": [
+   "0 critical or serious axe violations on all routes",
+   "Every journey J1-J14 is completable by keyboard only for the steps listed"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-019",
+  "title": "Performance budgets and benchmark harness",
+  "workstream": "QA",
+  "objective": "Enforce measurable budgets for API latency, bundle size and web vitals.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "BE-030",
+   "BE-016",
+   "BE-020",
+   "QA-003",
+   "FE:code-splitting"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/perf/seed_big.py",
+   "tests/perf/test_api_budgets.py",
+   "e2e/perf/lighthouse.config.js",
+   "web/size-budget.json"
+  ],
+  "details": "Seed one workspace with 10,000 interactions, 3,000 contacts, 1,500 appointments over SQLite WAL. Budgets (section 14 of the strategy): Inbox list p95 400 ms, Home aggregate p95 500 ms, availability p95 250 ms, booking write p95 300 ms, global search p95 300 ms. Bundle: initial JS at most 200 KB gzip for the app shell, landing at most 150 KB gzip, each lazy route at most 100 KB gzip, checked in CI from the Vite build stats. Lighthouse CI on landing and public booking page, mobile throttled: LCP 2.5 s, CLS 0.1, TBT 200 ms. Results stored as artefacts and compared with the previous main run (regression over 20 percent fails nightly, warns on PR).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Benchmarks run 50 iterations after warm-up",
+   "Budget file is the single source of numbers"
+  ],
+  "acceptance_criteria": [
+   "All listed budgets pass on the reference CI runner",
+   "A deliberately added 300 KB dependency fails the size check"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-020",
+  "title": "PR CI pipeline: stages, caching, sharding, required checks",
+  "workstream": "QA",
+  "objective": "The per-PR gate: fast, offline, deterministic.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "QA-001",
+   "QA-010",
+   "SEC-037",
+   "AUD-020"
+  ],
+  "existing_files": [
+   "scripts/check.sh"
+  ],
+  "new_files": [
+   ".github/workflows/pr.yml",
+   "scripts/check.sh (edit)"
+  ],
+  "details": "Stages: lint (ruff, eslint), unit+API (xdist), migration-from-v10 and OpenAPI snapshot (BE-005), SQL tenant guard (SEC-003), Vitest, web build with size check, Playwright smoke (desktop + mobile, tagged @smoke, sharded 2), AI eval PR subset on the stub (QA-022), security scans from SEC-037. Budget 10 minutes wall time. Required status checks list documented. scripts/check.sh runs the same stages locally in the same order. Path filters skip e2e for docs-only changes but never skip unit and security.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Workflow dry-run on a branch",
+   "check.sh and CI run identical commands (diff check)"
+  ],
+  "acceptance_criteria": [
+   "PR pipeline under 10 min p90",
+   "Required checks configured and documented",
+   "Docs-only PR skips E2E but runs gitleaks"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-021",
+  "title": "Nightly pipeline including Ollama-backed tests and full browser matrix",
+  "workstream": "QA",
+  "objective": "Run everything that is slow, model-dependent or cross-browser once a night.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "QA-020",
+   "QA-012",
+   "QA-022",
+   "AI-026"
+  ],
+  "existing_files": [],
+  "new_files": [
+   ".github/workflows/nightly.yml",
+   "scripts/ollama-ci.sh"
+  ],
+  "details": "Runner: self-hosted machine (the dev Mac or a GPU/CPU VM) with Ollama preinstalled, model pinned by digest from AI-026, model pull cached, warm-up call before tests, concurrency 1 for model tests. Jobs: full eval packs against real model, Playwright chromium+firefox+webkit with the full viewport matrix, a11y full scan, perf benchmarks and Lighthouse, concurrency repeat x100, mutation sanity (SEC/QA-004), dependency audit, restore drill (SEC-020). Failure posts a summary and opens an issue with artefact links. If the Ollama runner is unavailable the job is marked skipped-infra, not green, and an alert is raised after 2 consecutive nights. Hosted-GitHub-only fallback: stub-based jobs still run.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Ollama health and digest check precedes tests",
+   "Skipped-infra distinguishable from pass in the report"
+  ],
+  "acceptance_criteria": [
+   "Nightly completes within 90 minutes",
+   "Model digest mismatch fails fast with a clear message"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-022",
+  "title": "AI eval harness CI wiring, thresholds and trend tracking",
+  "workstream": "QA",
+  "objective": "Own only how the AI eval suite is run, gated and reported in CI. Scenario content stays with AI-029 to AI-032.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "AI-028",
+   "AI-029",
+   "AI-030",
+   "AI-031",
+   "AI-033",
+   "QA-012"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "scripts/run_evals.sh",
+   "evals/thresholds.json (consumes AI-033)",
+   "tests/ci/eval_report.py"
+  ],
+  "details": "PR: run the deterministic subset (scorers, schema, tool contract, guard, injection fixtures) against the LLM stub, under 2 minutes. Nightly: all packs on the real model, k=3 repeats for variance, results JSON stored as artefact and appended to a trend file; gate reads thresholds from AI-033 config; regression versus last green main reported per scenario; pack failures list scenario id, transcript and tool trace. Same harness invoked by ONB-040 pre-publish regression (no fork). Extraction gold set (AI-032) scores included. Failing eval never auto-retries to pass; flaky scenarios flagged by k-variance, quarantined with owner via QA-024 rules.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Harness exit code non-zero below thresholds",
+   "Trend file append is idempotent per commit"
+  ],
+  "acceptance_criteria": [
+   "PR eval subset under 2 min",
+   "Nightly report shows per-pack pass rate and delta versus previous night",
+   "Threshold change requires a labelled PR (CODEOWNERS)"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-023",
+  "title": "Migration, OpenAPI snapshot and schema-drift gates",
+  "workstream": "QA",
+  "objective": "Make the upgrade path and the API contract tamper-evident in CI.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-005",
+   "BE-004",
+   "QA-020"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/lunex/test_migrations_ci.py",
+   "tests/lunex/test_openapi_snapshot.py"
+  ],
+  "details": "Run every migration from the v10 fixture to head and from an empty DB; compare resulting schemas; integrity_check and foreign_key_check clean; migration is rerun-safe where promised; OpenAPI snapshot diff must be acknowledged by updating the snapshot file; every route has an error-envelope and capability in the registry; frontend MSW handlers regenerate from the snapshot (QA-010).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Schema from v10-upgrade equals schema from empty DB (modulo allowed legacy tables)",
+   "Snapshot diff fails the build until updated"
+  ],
+  "acceptance_criteria": [
+   "Both migration paths pass in CI",
+   "Breaking API change without snapshot update fails"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-024",
+  "title": "Flaky-test policy, quarantine and test reporting",
+  "workstream": "QA",
+  "objective": "Keep the suite trustworthy and replace the stale hand-written TEST_REPORT.md.",
+  "priority": "P2",
+  "milestone": "A",
+  "phase": 3,
+  "dependencies": [
+   "QA-020",
+   "QA-001"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/ci/quarantine.json",
+   "scripts/test_report.py",
+   "docs/testing-policy.md"
+  ],
+  "details": "A test failing then passing on retry is logged as flaky; 3 flakes in 14 days moves it to quarantine.json (still runs, non-blocking, owner and expiry 14 days). Generate test-report.md from JUnit and eval results each main build (counts, durations, slowest 10, quarantined, coverage, budgets) and commit it as an artefact, not by hand. PR comment summary.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Quarantine expiry fails CI",
+   "Report counts equal pytest and Vitest totals"
+  ],
+  "acceptance_criteria": [
+   "TEST_REPORT.md is generated, not hand-edited",
+   "Quarantine list is empty at Milestone A exit"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-025",
+  "title": "Privacy and logging verification: PII-in-logs scan and erasure completeness",
+  "workstream": "QA",
+  "objective": "Generic checks that new tables and logs cannot silently break privacy promises.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "SEC-012",
+   "SEC-014",
+   "SEC-013",
+   "QA-003"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/lunex/privacy/test_pii_logs.py",
+   "tests/lunex/privacy/test_erasure_complete.py"
+  ],
+  "details": "Run all E2E-ish API scenarios with log capture; assert no phone, email, name from the world fixture, session token, API key or webhook secret appears in logs, error bodies, traces or the outbound payloads of level minimal. Schema introspection: every table with contact_id or workspace_id must appear in the erasure cascade registry or in an explicit retained-with-reason list (SEC-013/014); erase a fully populated contact and assert zero remaining references including FTS indexes and search tables, and that contact.erased is emitted once.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Add a new table with contact_id in a scratch branch: test fails",
+   "Seeded canary strings found nowhere after erasure"
+  ],
+  "acceptance_criteria": [
+   "No canary PII in captured logs",
+   "Erasure registry covers 100 percent of contact-linked tables"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-026",
+  "title": "Definition-of-Done enforcement: PR template, DoD checker, CODEOWNERS",
+  "workstream": "QA",
+  "objective": "Make the standard DoD mechanical.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "QA-020",
+   "AUD-002"
+  ],
+  "existing_files": [],
+  "new_files": [
+   ".github/pull_request_template.md",
+   "scripts/dod_check.py",
+   "CODEOWNERS"
+  ],
+  "details": "PR template reproduces the 14-point DoD from 11-TESTING-STRATEGY section 19 as checkboxes; dod_check.py (CI) verifies automatable points: new route in registry with capability, new table in tenant-guard list, new user-facing string in both FR and EN catalogues, new event has JSON Schema, migration test present, no new axe violations, coverage ratchet, no console errors in E2E. Task JSON field definition_of_done for all workstreams points to the same list.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Missing FR key fails the checker",
+   "Route not in registry fails (also by QA-004)"
+  ],
+  "acceptance_criteria": [
+   "Checker runs in PR pipeline",
+   "A PR template renders the 14 checkboxes"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-027",
+  "title": "Milestone A exit showcase smoke test",
+  "workstream": "QA",
+  "objective": "Executable version of the showcase script (PRD-008) used as the A exit gate.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 7,
+  "dependencies": [
+   "QA-013",
+   "QA-014",
+   "QA-015",
+   "QA-018",
+   "QA-019",
+   "PRD-008",
+   "PRD-009"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "e2e/showcase/showcase.spec.ts"
+  ],
+  "details": "Walk the six fictional businesses: reset demo data, run the scripted tour (chat inquiry, booking, reschedule through manage link, lead follow-up, escalation, publish change, analytics), verify every not-connected label from the feature-status registry (PRD-004) is present and no dead button exists (click every visible button and link on every route; each must navigate, mutate or be labelled).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Dead-control crawler per route",
+   "Demo reset is repeatable 5 times in a row"
+  ],
+  "acceptance_criteria": [
+   "Showcase spec passes 5 consecutive nightly runs",
+   "Dead-control crawler reports zero unlabelled no-op controls"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-028",
+  "title": "Usability test kit and results protocol (blueprint section 21)",
+  "workstream": "QA",
+  "objective": "Prepare the 10 owner/staff tasks and caller-side test for moderated sessions.",
+  "priority": "P2",
+  "milestone": "A",
+  "phase": 7,
+  "dependencies": [
+   "WF-034",
+   "ONB-038",
+   "PRD-008"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "docs/usability/protocol.md",
+   "docs/usability/tasks-fr.md",
+   "docs/usability/scorecard.csv"
+  ],
+  "details": "Staging workspace seed with fictional data, French task cards, success criteria, SEQ and time sheets, consent form (no recording without written consent), observer notes template, caller scenario cards (quote, question, urgent, English speaker, hidden number), pass bar: tasks 1,3,4,5 succeed for at least 5 of 6 participants, caller task success at least 85 percent, 100 percent understand it is an AI. Findings logged as issues tagged usability with severity.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Dry run with one internal tester produces a filled scorecard",
+   "Reset script restores staging seed in under 1 minute"
+  ],
+  "acceptance_criteria": [
+   "Kit contains all 10 tasks with success criteria and metrics",
+   "Pass bar thresholds encoded in the scorecard"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-029",
+  "title": "Load and soak test for pilot readiness",
+  "workstream": "QA",
+  "objective": "Show the single-VM SQLite deployment holds the pilot load.",
+  "priority": "P2",
+  "milestone": "B",
+  "phase": 7,
+  "dependencies": [
+   "QA-019",
+   "SEC-035",
+   "VOX-036",
+   "QA-021"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/load/locustfile.py",
+   "docs/load-test-report.md"
+  ],
+  "details": "Locust or k6 against staging: 25 concurrent chat sessions, 5 concurrent simulated calls via tool gateway, 50 req/s mixed staff traffic, 2 h soak; watch WAL size, busy errors, job lag, memory, p95 latency against budgets; run during a backup and a deploy. Output sets the documented pilot capacity limit.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Soak shows no memory growth over 20 percent",
+   "Backup during load does not exceed busy budget"
+  ],
+  "acceptance_criteria": [
+   "Zero 5xx and p95 within budgets at pilot load",
+   "Capacity limit written into the runbook"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ },
+ {
+  "id": "QA-030",
+  "title": "Milestone B provider contract and canary test pack",
+  "workstream": "QA",
+  "objective": "Verify real-provider fixtures replay identically through the local path and define live pilot checks.",
+  "priority": "P2",
+  "milestone": "B",
+  "phase": 7,
+  "dependencies": [
+   "VOX-018",
+   "VOX-035",
+   "VOX-010",
+   "QA-008"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/lunex/voice/test_contract_fixtures.py",
+   "docs/pilot-test-plan.md"
+  ],
+  "details": "Recorded Retell/Twilio payload fixtures (scrubbed) replayed through ingestion; same scenarios from VOX-010 run on local and provider path with identical ToolResults; checklist for live acceptance calls (FR scenarios, forwarding, transfer fail, hidden number, English), scored with the caller-side protocol of QA-028. Results feed PRD-012.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Test data is fictional; no real secrets or personal data in fixtures; test-only endpoints exist only when LUNEX_ENV=test and are unreachable in production mode.",
+  "tests": [
+   "Scrubber leaves no real PII in committed fixtures (QA-025 scan)",
+   "Schema-drift fixture fails contract test"
+  ],
+  "acceptance_criteria": [
+   "Fixture replay passes on both paths",
+   "Pilot live checklist signed off before go-live"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Inherits the QA-DOD standard Definition of Done (see 11-TESTING-STRATEGY section 19)."
+ }
+]
