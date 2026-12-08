@@ -54,8 +54,10 @@ def database_ready():
 
 
 def model_ready():
+    if lunex.provider.name != "ollama":
+        return lunex.provider.ready()
     # Listing installed models avoids loading weights just to answer a probe.
-    model = lunex.MODEL if ":" in lunex.MODEL.rsplit("/", 1)[-1] else f"{lunex.MODEL}:latest"
+    model =lunex.MODEL if ":" in lunex.MODEL.rsplit("/", 1)[-1] else f"{lunex.MODEL}:latest"
     try:
         response = requests.get(lunex.config.OLLAMA_URL.rstrip("/") + "/api/tags",
                                 timeout=(.6, 1), allow_redirects=False)

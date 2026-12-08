@@ -1,5 +1,7 @@
 # 22 — MVP for the Upwork showcase
 
+> **Superseded:** the product now targets beauty salons first. See [23-SALON-MVP.md](23-SALON-MVP.md). Items M1, M2 and M7 below are done.
+
 The full plan (406 tasks, A1 alone 182 dev-days) is the product roadmap. This file cuts out the smallest slice that makes a convincing portfolio piece. Target: about 2–3 weeks of work, mostly reusing what already runs.
 
 ## What already works (no work needed)

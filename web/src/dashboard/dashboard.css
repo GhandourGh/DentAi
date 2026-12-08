@@ -1,0 +1,60 @@
+@layer components {
+.lx {
+  --lx-bg: #f7f7f5;
+  --lx-card: #ffffff;
+  --lx-line: #e9e8e4;
+  --lx-line-strong: #d9d7d1;
+  --lx-ink: #17171a;
+  --lx-muted: #6b6b73;
+  --lx-faint: #9b9ba3;
+  --lx-accent: #0a6b66;
+  --lx-accent-soft: #e6f1ef;
+  --lx-radius: 14px;
+  min-height: 100dvh;
+  background: var(--lx-bg);
+  color: var(--lx-ink);
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-feature-settings: "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+}
+.lx * { box-sizing: border-box; }
+.lx-sidebar { width: 248px; background: var(--lx-card); border-right: 1px solid var(--lx-line); }
+.lx-nav a { display: flex; align-items: center; gap: 11px; padding: 8px 12px; border-radius: 10px; color: var(--lx-muted); font-size: 14px; font-weight: 500; transition: background .15s, color .15s; }
+.lx-nav a:hover { background: #f3f3f0; color: var(--lx-ink); }
+.lx-nav a[aria-current="page"] { background: var(--lx-accent-soft); color: var(--lx-accent); }
+.lx-nav a svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.lx-card { background: var(--lx-card); border: 1px solid var(--lx-line); border-radius: var(--lx-radius); }
+.lx-muted { color: var(--lx-muted); }
+.lx-faint { color: var(--lx-faint); }
+.lx-label { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--lx-faint); }
+.lx-btn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 600; border: 1px solid var(--lx-line-strong); background: #fff; color: var(--lx-ink); transition: background .15s, border-color .15s, transform .1s; }
+.lx-btn:hover { background: #f6f6f3; }
+.lx-btn:active { transform: scale(.98); }
+.lx-btn svg { width: 16px; height: 16px; }
+.lx-btn-primary { background: var(--lx-ink); border-color: var(--lx-ink); color: #fff; }
+.lx-btn-primary:hover { background: #2b2b30; }
+.lx-btn-ghost { border-color: transparent; background: transparent; }
+.lx-input { height: 38px; width: 100%; padding: 0 12px; border-radius: 10px; border: 1px solid var(--lx-line-strong); background: #fff; font-size: 14px; color: var(--lx-ink); }
+textarea.lx-input { height: auto; padding: 10px 12px; line-height: 1.5; }
+.lx-input:focus, .lx-btn:focus-visible, .lx-nav a:focus-visible { outline: 2px solid var(--lx-accent); outline-offset: 1px; }
+.lx-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.lx-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--lx-faint); padding: 10px 16px; border-bottom: 1px solid var(--lx-line); white-space: nowrap; }
+.lx-table td { padding: 12px 16px; border-bottom: 1px solid var(--lx-line); vertical-align: middle; }
+.lx-table tr:last-child td { border-bottom: 0; }
+.lx-table tbody tr { transition: background .12s; }
+.lx-table tbody tr:hover { background: #fafaf8; }
+.lx-badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.lx-tabs { display: inline-flex; padding: 3px; border-radius: 11px; background: #efefeb; }
+.lx-tabs button { height: 30px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--lx-muted); }
+.lx-tabs button[aria-selected="true"] { background: #fff; color: var(--lx-ink); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.lx-drawer { position: fixed; inset: 0 0 0 auto; width: min(440px, 100%); background: #fff; border-left: 1px solid var(--lx-line); box-shadow: -12px 0 40px rgb(0 0 0 / .08); z-index: 40; animation: lx-in .2s ease-out; }
+@keyframes lx-in { from { transform: translateX(16px); opacity: 0; } }
+.lx-scrim { position: fixed; inset: 0; background: rgb(23 23 26 / .18); z-index: 39; }
+.lx-switch { width: 38px; height: 22px; border-radius: 999px; background: #d6d5cf; position: relative; transition: background .15s; flex: none; }
+.lx-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: transform .15s; }
+.lx-switch[aria-checked="true"] { background: var(--lx-accent); }
+.lx-switch[aria-checked="true"]::after { transform: translateX(16px); }
+.lx-cal-grid { display: grid; }
+.lx-cal-event { border-radius: 8px; padding: 4px 7px; font-size: 12px; line-height: 1.3; overflow: hidden; border-left: 3px solid; }
+.lx-sample { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #855000; background: #fbf3e3; border-radius: 999px; padding: 3px 10px; }
+}

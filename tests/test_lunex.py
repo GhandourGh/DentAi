@@ -379,14 +379,16 @@ def test_embedded_chat_uses_only_public_facts_and_revokes_existing_sessions(api,
     cid = guest.post(start, json={"public_link": slug}).json()["id"]
     private_cid = a.post(start, json={}).json()["id"]
 
-    def fake_stream(messages):
+    def fake_complete(messages, tools):
         system = messages[0]["content"]
         assert "Bike check costs €39." in system
         assert "Use a warm, friendly tone." in system
         assert "Owner-only" not in system and "private@example.test" not in system
-        yield "A bike check costs €39."
+        # Booking is off for this business, so the model is not offered booking tools.
+        assert {tool["function"]["name"] for tool in tools} == {"request_callback", "capture_lead"}
+        return {"content": "A bike check costs €39.", "tool_calls": []}
 
-    monkeypatch.setattr(lunex.provider, "stream", fake_stream)
+    monkeypatch.setattr(lunex.provider, "complete", fake_complete)
     body = {"public_link": slug, "message": "What does a bike check cost?"}
     assert "error" in events(guest.post(f"{start}/{private_cid}/messages", json=body))[0]
     assert "error" in events(guest.post(f"{start}/{cid}/messages", json={"message": "Hi"}))[0]
@@ -400,6 +402,7 @@ def test_embedded_chat_uses_only_public_facts_and_revokes_existing_sessions(api,
 
 
 def test_chat_suggests_booking_and_links_only_its_own_submissions(api, monkeypatch):
+    monkeypatch.setenv("LUNEX_AGENT", "0")  # form-suggestion mode, without AI tools
     a, b, guest = TestClient(api), TestClient(api), TestClient(api)
     register(a, "Alpha")
     register(b, "Bravo")
@@ -574,6 +577,7 @@ def test_password_reset_expiration(api, monkeypatch):
 
 
 def test_privacy_export_and_delete_preserve_linked_appointments(api, monkeypatch):
+    monkeypatch.setenv("LUNEX_AGENT", "0")  # form-suggestion mode, without AI tools
     a, b, guest = TestClient(api), TestClient(api), TestClient(api)
     register(a, "Alpha")
     register(b, "Bravo")

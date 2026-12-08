@@ -172,6 +172,8 @@ export function LunexChat({ example, publicLink, welcome, onComplete, onConversa
       let buffer = '';
       let reply = '';
       let finished = false;
+      const cards = [];
+      const show = () => setLines([...prior, { role: 'user', text }, { role: 'assistant', text: reply }, ...cards]);
       try {
         while (true) {
           const { value, done } = await reader.read();
@@ -185,9 +187,13 @@ export function LunexChat({ example, publicLink, welcome, onComplete, onConversa
             if (event.error) throw new Error(event.error);
             if (event.done) finished = true;
             if (event.action && !controller.signal.aborted) onAction?.(event.action);
+            if (event.proposal) {
+              cards.push({ role: 'proposal', proposal: event.proposal });
+              if (!controller.signal.aborted) show();
+            }
             if (event.text) {
               reply += event.text;
-              if (!controller.signal.aborted) setLines([...prior, { role: 'user', text }, { role: 'assistant', text: reply }]);
+              if (!controller.signal.aborted) show();
             }
           }
         }
@@ -227,7 +233,9 @@ export function LunexChat({ example, publicLink, welcome, onComplete, onConversa
             </div>
           </div>
         )}
-        {lines.map(({ role, text }, index) => (
+        {lines.map(({ role, text, proposal }, index) => role === 'proposal' ? (
+          <BookingProposal key={proposal.id} proposal={proposal} publicLink={publicLink} conversation={session.current} english={!proposal.french} />
+        ) : (
           <div key={index} className={`service-message${role === 'user' ? ' service-message-caller' : ''}`}>
             <strong>{role === 'user' ? t('Vous', 'You') : 'Lunex.ai'}</strong>
             <p>{text || t('Réponse en cours…', 'Working on a reply…')}</p>
@@ -252,6 +260,51 @@ export function LunexChat({ example, publicLink, welcome, onComplete, onConversa
         </div>
       )}
       {voiceStatus && <p role="status">{voiceStatus}</p>}
+    </div>
+  );
+}
+
+function BookingProposal({ proposal, publicLink, conversation, english }) {
+  const [state, setState] = useState('ready');
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const t = (fr, en) => english ? en : fr;
+  const when = new Intl.DateTimeFormat(english ? 'en-GB' : 'fr-FR', {
+    weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: proposal.timezone,
+  }).format(new Date(proposal.starts * 1000));
+
+  async function confirm() {
+    setState('saving');
+    setError('');
+    try {
+      const response = await lunexRequest(`/intake/public/${publicLink}/agent-bookings`, {
+        method: 'POST', body: { proposal: proposal.id, conversation },
+      });
+      setResult(await response.json());
+      setState('booked');
+    } catch (reason) {
+      setError(reason.message);
+      setState('ready');
+    }
+  }
+
+  return (
+    <div className="service-message lunex-proposal" role="group" aria-label={t('Confirmation du rendez-vous', 'Booking confirmation')}>
+      <strong>{state === 'booked' ? t('Rendez-vous confirmé', 'Appointment confirmed') : t('À confirmer', 'Please confirm')}</strong>
+      <p>{proposal.service} · {when} ({proposal.timezone})<br />{proposal.name}</p>
+      {state === 'booked' ? (
+        <p>
+          {t('Référence', 'Reference')}: <span className="break-all">{result.reference}</span>{' '}
+          <a href={`/manage-booking#${result.management_key}`} target="_blank" rel="noreferrer">
+            {t('Gérer le rendez-vous', 'Manage appointment')}
+          </a>
+        </p>
+      ) : (
+        <button type="button" className="service-primary" disabled={state === 'saving'} onClick={confirm}>
+          {state === 'saving' ? t('Confirmation…', 'Confirming…') : t('Confirmer le rendez-vous', 'Confirm booking')}
+        </button>
+      )}
+      {error && <p className="lunex-error" role="alert">{error}</p>}
     </div>
   );
 }
