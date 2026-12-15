@@ -1,0 +1,977 @@
+[
+ {
+  "id": "INT-001",
+  "title": "Integration event contract and JSON Schemas",
+  "workstream": "INT",
+  "objective": "Define envelope and 13 event payload models with minimal/standard levels, JSON Schema export and fixtures.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE-023"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/events.py",
+   "lunex/integrations/schemas/*.json",
+   "tests/test_int_contract.py"
+  ],
+  "details": "Pydantic models per event (doc 21 5.4), version field, additive-change rule, schema export script, fixture per event and level. Maps internal outbox event types to external types; derives lead.won/lost/qualified from stage changes if BE emits only lead.updated.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No PII in schemas at minimal level.",
+  "tests": [
+   "every fixture validates against its schema",
+   "minimal fixtures contain no name/phone/email"
+  ],
+  "acceptance_criteria": [
+   "13 events plus ping have schemas and fixtures",
+   "schemas exported to docs"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-002",
+  "title": "Integration tables migration",
+  "workstream": "INT",
+  "objective": "Create INT tables through BE migration framework.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "BE:migrations framework",
+   "INT-001"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/migrations/0xxx_integrations.sql"
+  ],
+  "details": "Tables listed in notes-INT (a). All carry workspace_id, indexes on (endpoint_id,status,next_attempt_at) and unique (endpoint_id,event_id,replay_of).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "webhook_endpoints, webhook_deliveries, webhook_attempts, api_keys, integration_connections, integration_credentials, external_busy_blocks, calendar_links, ics_feed_tokens",
+  "security": "Secret columns store ciphertext or digests only.",
+  "tests": [
+   "migration up/down on empty and seeded DB",
+   "FK and unique constraints enforced"
+  ],
+  "acceptance_criteria": [
+   "migration applies cleanly twice (idempotent runner)",
+   "tenant column on every table"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-003",
+  "title": "Webhook consumer and fan-out",
+  "workstream": "INT",
+  "objective": "Register the webhooks consumer and create one delivery row per subscribed endpoint.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "INT-002",
+   "BE-023"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/webhooks/consumer.py"
+  ],
+  "details": "@on_event for subscribed types; skip paused/disabled endpoints; insert delivery with unique (endpoint,event); enqueue delivery job with dedupe key; handler idempotent, reads current state.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Consumer filters by event.workspace_id; never cross-tenant.",
+  "tests": [
+   "duplicate dispatch creates one delivery",
+   "unsubscribed event creates none",
+   "disabled endpoint creates none"
+  ],
+  "acceptance_criteria": [
+   "exactly one delivery per event per endpoint under redispatch"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-004",
+  "title": "Payload hydrator with data levels",
+  "workstream": "INT",
+  "objective": "Build the outbound body at send time from current state, honouring data level and erasure.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "INT-001"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/webhooks/hydrate.py"
+  ],
+  "details": "Per-type loaders; minimal vs standard; erased contacts return contact null and erased true; deep links built from public origin; summary/transcript never included except link.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Standard level only if endpoint opted in; transcript never sent.",
+  "tests": [
+   "erased contact yields no PII",
+   "minimal body has no PII fields",
+   "standard body matches schema"
+  ],
+  "acceptance_criteria": [
+   "hydrated body validates schema for all events"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-005",
+  "title": "Delivery worker with signing, retry and circuit breaker",
+  "workstream": "INT",
+  "objective": "Deliver signed payloads with SSRF-safe client, backoff, dead letter, auto-disable.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-003",
+   "INT-004",
+   "SEC-024",
+   "SEC:SSRF-guarded HTTP client"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/webhooks/worker.py",
+   "lunex/integrations/webhooks/backoff.py"
+  ],
+  "details": "Schedule 10s,1m,5m,30m,2h,6h,12h with jitter; 2xx ok; 410 disables endpoint; 429 honours Retry-After; per-endpoint concurrency 2; 20 consecutive failures or 5 days disables; stable webhook-id; response snippet scrubbed; attempts recorded outside write tx.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "https only in B; localhost only when LUNEX_ENV=local; no secrets in logs.",
+  "tests": [
+   "fake clock walks full schedule",
+   "kill worker mid-send then restart yields no loss, same webhook-id",
+   "private IP target refused",
+   "slow endpoint cannot block others"
+  ],
+  "acceptance_criteria": [
+   "signature verifies with Standard Webhooks reference code",
+   "dead letter reached after schedule"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-006",
+  "title": "Endpoint management API, rotation and test send",
+  "workstream": "INT",
+  "objective": "CRUD for webhook endpoints, secret reveal-once and rotation, ping test.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-005"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/webhooks/api.py"
+  ],
+  "details": "Owner/admin only. Secret whsec_ shown once; rotation keeps previous secret 24h with both signatures; test send uses fictional ping and returns exact body, headers (signature masked) and response; every change audit-logged.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/integrations/webhooks",
+   "POST /api/v1/w/{ws}/integrations/webhooks",
+   "PATCH /api/v1/w/{ws}/integrations/webhooks/{id}",
+   "DELETE /api/v1/w/{ws}/integrations/webhooks/{id}",
+   "POST /api/v1/w/{ws}/integrations/webhooks/{id}/rotate-secret",
+   "POST /api/v1/w/{ws}/integrations/webhooks/{id}/test"
+  ],
+  "db_changes": "",
+  "security": "Role gate owner/admin; secret never returned after creation; URL validated by SSRF guard at save and at send.",
+  "tests": [
+   "staff gets 403",
+   "secret absent from GET",
+   "rotation accepts both signatures for 24h"
+  ],
+  "acceptance_criteria": [
+   "all endpoints enforce workspace scope",
+   "audit rows written"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-007",
+  "title": "Delivery log API, replay and retention",
+  "workstream": "INT",
+  "objective": "List deliveries with attempts, replay single or range, purge by retention.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-005"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/webhooks/log.py"
+  ],
+  "details": "Cursor pagination, filter by endpoint/event/status; replay single (same id, lunex-replay header, option new id) and range (max 500); replay re-hydrates; retention job deletes after 30 days.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/integrations/webhooks/{id}/deliveries",
+   "POST /api/v1/w/{ws}/integrations/deliveries/{did}/replay",
+   "POST /api/v1/w/{ws}/integrations/webhooks/{id}/replay"
+  ],
+  "db_changes": "",
+  "security": "Bodies stored masked; owner/admin only.",
+  "tests": [
+   "replay after erasure leaks nothing",
+   "range cap enforced",
+   "cross-tenant id returns 404"
+  ],
+  "acceptance_criteria": [
+   "replay of failed delivery succeeds once endpoint fixed"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-008",
+  "title": "Local webhook sink and dev docs",
+  "workstream": "INT",
+  "objective": "Provide a local receiver that verifies signatures and simulates failures; document local testing without n8n.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-005"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "scripts/dev/webhook_sink.py",
+   "docs/integrations/local-testing.md",
+   "docs/integrations/verify-signature.md"
+  ],
+  "details": "Prints events, verifies Standard Webhooks signature, query flags to return 500/timeout/410/429; verification snippets in Python, Node and an n8n Code node; no read of ~/.n8n.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Sink binds 127.0.0.1 only.",
+  "tests": [
+   "sink verifies a signed delivery",
+   "failure flags trigger retry path"
+  ],
+  "acceptance_criteria": [
+   "developer can see a live event within 5 minutes of reading the doc"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-009",
+  "title": "Settings -> Integrations shell and cards",
+  "workstream": "INT",
+  "objective": "Add the Integrations page with cards for webhooks, API keys and (when present) calendar and Slack.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-006",
+   "FE:settings shell"
+  ],
+  "existing_files": [
+   "web/src/components/LunexWorkspace.jsx"
+  ],
+  "new_files": [
+   "web/src/pages/settings/Integrations.jsx"
+  ],
+  "details": "Card grid per UX 6.10; unbuilt connectors are not rendered; owner/admin only; FR default and EN; empty state copy per UX.",
+  "ui_behavior": "Card grid, ConnectionBadge, EmptyState, FR/EN.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Route guard owner/admin.",
+  "tests": [
+   "staff cannot see nav entry",
+   "empty state shows approved copy"
+  ],
+  "acceptance_criteria": [
+   "page absent from nav until INT-006 ships",
+   "no fake buttons"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-010",
+  "title": "Webhook endpoint drawer UI",
+  "workstream": "INT",
+  "objective": "Build the drawer: URL, event checklist, data level, secret, test, delivery log, replay.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-009",
+   "INT-007"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/pages/settings/WebhookDrawer.jsx"
+  ],
+  "details": "Event groups, plain warning on standard level, reveal-once secret with CopyButton, Tester l'envoi shows body/response, log table with text statuses, Renvoyer and range replay, pause/delete.",
+  "ui_behavior": "Drawer (sheet on mobile), a11y table",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Secret masked after save.",
+  "tests": [
+   "E2E: create endpoint, test, see delivery, replay",
+   "keyboard and screen-reader pass on log table"
+  ],
+  "acceptance_criteria": [
+   "flows work against local sink"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-011",
+  "title": "Integration failure surfacing",
+  "workstream": "INT",
+  "objective": "Raise Home row, card banner and owner notification when an endpoint is failing or disabled.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-005",
+   "BE-027"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/webhooks/alerts.py"
+  ],
+  "details": "Internal event integration.failing on threshold and on disable; dedupe key integration.failing:endpoint:day; Home needs-action row owner/admin.",
+  "ui_behavior": "Banner danger on card; Home row 'Webhook X: n echecs'.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Notification omits URL query strings.",
+  "tests": [
+   "one notification per day per endpoint",
+   "row disappears after recovery"
+  ],
+  "acceptance_criteria": [
+   "owner is told within 1 minute of disable"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-012",
+  "title": "API keys backend",
+  "workstream": "INT",
+  "objective": "Create, list, revoke scoped API keys with digest storage and rate limits.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-002",
+   "SEC:RateLimit policy"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/apikeys.py"
+  ],
+  "details": "lnx_live_ prefix + random; SHA-256 digest; scopes; expiry; optional IP allowlist; last_used; auth dependency resolving workspace; audit entries actor api_key:prefix.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET/POST /api/v1/w/{ws}/integrations/api-keys",
+   "DELETE /api/v1/w/{ws}/integrations/api-keys/{id}"
+  ],
+  "db_changes": "",
+  "security": "Shown once; digest only; constant-time compare; revoked keys fail immediately.",
+  "tests": [
+   "revoked key 401",
+   "scope violation 403",
+   "key cannot touch other workspace"
+  ],
+  "acceptance_criteria": [
+   "no plaintext key in DB or logs"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-013",
+  "title": "Inbound actions: leads, notes, tasks",
+  "workstream": "INT",
+  "objective": "Expose idempotent external endpoints for lead upsert, stage change, notes, tasks.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-012",
+   "BE:leads/tasks services"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/ext/routes.py"
+  ],
+  "details": "Thin adapters over BE services so WF rules and events still fire; Idempotency-Key required; contact dedupe; source=api.",
+  "ui_behavior": "",
+  "endpoints": [
+   "POST /api/v1/ext/leads",
+   "PATCH /api/v1/ext/leads/{id}",
+   "POST /api/v1/ext/leads/{id}/notes",
+   "POST /api/v1/ext/tasks"
+  ],
+  "db_changes": "",
+  "security": "Workspace from key only; payload validation; rate limit per key.",
+  "tests": [
+   "replay with same Idempotency-Key returns same result",
+   "stage change triggers outbound lead.updated"
+  ],
+  "acceptance_criteria": [
+   "external lead appears in Inbox/Leads with source API"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-014",
+  "title": "Events polling and availability read",
+  "workstream": "INT",
+  "objective": "Add GET events cursor and availability endpoints for polling-style triggers and external booking pages.",
+  "priority": "P2",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-012",
+   "BE:booking engine read API"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/ext/events.py"
+  ],
+  "details": "Events after seq at minimal level; availability read-only from the same engine.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/ext/events",
+   "GET /api/v1/ext/availability"
+  ],
+  "db_changes": "",
+  "security": "Scope events:read / appointments:read.",
+  "tests": [
+   "cursor stable",
+   "no PII at minimal"
+  ],
+  "acceptance_criteria": [
+   "Zapier-style polling works against a sandbox workspace"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-015",
+  "title": "API keys UI",
+  "workstream": "INT",
+  "objective": "Settings page to create, copy once, list and revoke API keys.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-012",
+   "INT-009"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/pages/settings/ApiKeys.jsx"
+  ],
+  "details": "Scope checkboxes with plain labels, expiry, prefix and last-used, revoke confirm.",
+  "ui_behavior": "Reveal-once modal.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No key in browser storage or URL.",
+  "tests": [
+   "key not retrievable after closing",
+   "revoke reflects instantly"
+  ],
+  "acceptance_criteria": [
+   "E2E create, call API, revoke, 401"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-016",
+  "title": "ICS subscription feed",
+  "workstream": "INT",
+  "objective": "Read-only signed ICS feed per staff or workspace for any calendar app.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "BE:appointments API"
+  ],
+  "existing_files": [
+   "web/src/components/LunexCalendarDownload.jsx"
+  ],
+  "new_files": [
+   "lunex/integrations/ics_feed.py"
+  ],
+  "details": "Token digest in ics_feed_tokens, rotate/revoke, VEVENT with UID=appointment id, SEQUENCE, cancel as STATUS:CANCELLED; titles minimal (service + first name configurable).",
+  "ui_behavior": "Link with copy and rotate on staff profile and Settings.",
+  "endpoints": [
+   "GET /ics/{token}.ics"
+  ],
+  "db_changes": "ics_feed_tokens",
+  "security": "Long random token, digest stored, rate limited, no PII beyond configured title.",
+  "tests": [
+   "feed validates in an ICS parser",
+   "rotated token stops working"
+  ],
+  "acceptance_criteria": [
+   "subscribed calendar shows a booked appointment"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-017",
+  "title": "Credential vault service",
+  "workstream": "INT",
+  "objective": "Store third-party tokens encrypted with AAD binding to tenant and connection.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-002",
+   "SEC-022"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/vault.py"
+  ],
+  "details": "put/get/delete API over SEC field encryption; key_id for rotation; never returns plaintext to API layer; export allowlist excludes table.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "integration_credentials",
+  "security": "AES-256-GCM, AAD workspace|connection.",
+  "tests": [
+   "ciphertext copied to another tenant fails to decrypt",
+   "key rotation re-encrypts"
+  ],
+  "acceptance_criteria": [
+   "no plaintext tokens on disk or in logs (grep test)"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-018",
+  "title": "OAuth framework",
+  "workstream": "INT",
+  "objective": "Provider-agnostic authorization-code + PKCE flow with signed state, refresh job, revocation.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-017",
+   "BE-025"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/oauth.py"
+  ],
+  "details": "State bound to session/workspace/membership, 10 min expiry; fixed redirect; refresh before expiry via job; revoke at provider on disconnect or member disable.",
+  "ui_behavior": "",
+  "endpoints": [
+   "POST /api/v1/w/{ws}/integrations/{provider}/connect",
+   "GET /api/v1/integrations/{provider}/callback",
+   "POST /api/v1/w/{ws}/integrations/{provider}/disconnect"
+  ],
+  "db_changes": "",
+  "security": "State CSRF test, open-redirect test, role check on callback.",
+  "tests": [
+   "tampered state rejected",
+   "expired state rejected",
+   "disabling member revokes tokens"
+  ],
+  "acceptance_criteria": [
+   "connect/refresh/disconnect cycle against provider sandbox"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-019",
+  "title": "Busy-block store and engine hook",
+  "workstream": "INT",
+  "objective": "Define external_busy_blocks contract and the engine's extra_busy read.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-002",
+   "BE:booking engine v2"
+  ],
+  "existing_files": [
+   "api/lunex.py"
+  ],
+  "new_files": [
+   "lunex/integrations/calendar/busy.py"
+  ],
+  "details": "Upsert/delete blocks by provider event id and etag; engine reads blocks inside BEGIN IMMEDIATE; no titles stored.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "external_busy_blocks",
+  "security": "Local table read only inside the write transaction.",
+  "tests": [
+   "concurrent bookings plus busy import never double book",
+   "slot with busy block unavailable"
+  ],
+  "acceptance_criteria": [
+   "engine tests pass with and without blocks"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-020",
+  "title": "Google Calendar busy import",
+  "workstream": "INT",
+  "objective": "Connect Google, pick calendars, import busy via syncToken and watch channels.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-018",
+   "INT-019"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/calendar/google.py"
+  ],
+  "details": "Scopes minimal; poll every 5 min fallback; watch channel renew job at 50% lifetime; 410 syncToken reset; backoff on rate limit; echo suppression by extendedProperties.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Tokens via vault; only chosen calendars.",
+  "tests": [
+   "fake Google server tests incremental sync",
+   "channel renewal job unit test"
+  ],
+  "acceptance_criteria": [
+   "external event blocks slot within 5 min (polling) in sandbox account"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-021",
+  "title": "Calendar export and conflict tasks",
+  "workstream": "INT",
+  "objective": "Write Lunex appointments to the connected calendar and raise conflict tasks.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-020",
+   "BE-023"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/calendar/export.py"
+  ],
+  "details": "Consumer on appointment.booked/rescheduled/cancelled; create/update/delete with lunex_appointment_id; failures retried, never roll back booking; conflict detected on sync creates Task 'Conflit d'agenda', never cancels.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "calendar_links",
+  "security": "Export never includes caller PII beyond configured title.",
+  "tests": [
+   "Google down: booking still succeeds",
+   "reschedule updates same event"
+  ],
+  "acceptance_criteria": [
+   "event appears within 60 s; deletion in Google only frees block"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-022",
+  "title": "Calendar connection UI",
+  "workstream": "INT",
+  "objective": "Calendar card and drawer: connect, pick calendars, toggles, status, disconnect.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-020",
+   "INT-009"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/pages/settings/CalendarCard.jsx"
+  ],
+  "details": "States: not connected, connected, syncing, error with reason; toggles import/export; last sync time.",
+  "ui_behavior": "Card + drawer, FR/EN.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Disconnect confirm.",
+  "tests": [
+   "E2E with mocked provider"
+  ],
+  "acceptance_criteria": [
+   "error states readable and actionable"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-023",
+  "title": "Slack connector",
+  "workstream": "INT",
+  "objective": "Post selected events to a chosen Slack channel via OAuth app.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-018",
+   "INT-004"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/slack.py"
+  ],
+  "details": "Block Kit messages for lead.qualified, appointment.booked, human_handover.requested, callback.requested; channel picker; per-event toggles; uses minimal PII by default (first name + service).",
+  "ui_behavior": "Slack card/drawer.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "chat:write only; token in vault.",
+  "tests": [
+   "rate-limit 429 retried",
+   "message contains no phone at minimal"
+  ],
+  "acceptance_criteria": [
+   "test message appears in sandbox workspace"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-024",
+  "title": "Outlook / Microsoft Graph connector",
+  "workstream": "INT",
+  "objective": "Mirror the Google connector with calendarView delta and subscription renewal.",
+  "priority": "P2",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-020"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/calendar/graph.py"
+  ],
+  "details": "Subscriptions renewed before the ~3-day maximum; delta query fallback; same busy/export contracts.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Calendars.Read unless export enabled.",
+  "tests": [
+   "subscription renewal test"
+  ],
+  "acceptance_criteria": [
+   "parity with Google acceptance tests"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-025",
+  "title": "GDPR register and contact.erased",
+  "workstream": "INT",
+  "objective": "Per-workspace destinations register, level-change audit and contact.erased event.",
+  "priority": "P1",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-005",
+   "SEC:erasure flow"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/gdpr.py"
+  ],
+  "details": "Register export (destination, data level, enabled by/when); contact.erased delivered to subscribed endpoints; docs for sub-processor/ROPA inputs.",
+  "ui_behavior": "Export button in Integrations.",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/integrations/register"
+  ],
+  "db_changes": "",
+  "security": "Register includes no secrets.",
+  "tests": [
+   "erasure triggers event once per endpoint"
+  ],
+  "acceptance_criteria": [
+   "register export matches configured endpoints"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-026",
+  "title": "Integration observability and alerts",
+  "workstream": "INT",
+  "objective": "Metrics and ops visibility for deliveries and syncs.",
+  "priority": "P2",
+  "milestone": "B",
+  "phase": 6,
+  "dependencies": [
+   "INT-005",
+   "SEC:monitoring"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/metrics.py"
+  ],
+  "details": "Counters: delivered/failed/disabled, queue lag, sync errors, token refresh failures; alert if delivery lag over 2 min or sync stale over 30 min; ops view of dead letters.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Metrics carry no payloads.",
+  "tests": [
+   "lag alert fires in test"
+  ],
+  "acceptance_criteria": [
+   "dashboard shows per-workspace failed counts"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-027",
+  "title": "Integration test suite",
+  "workstream": "INT",
+  "objective": "Contract, chaos, isolation and signature tests for the whole delivery path.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "INT-005",
+   "INT-013"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "tests/test_int_delivery.py",
+   "tests/test_int_isolation.py",
+   "tests/test_int_ext_api.py"
+  ],
+  "details": "Reference-implementation signature check, kill-mid-delivery, reorder shuffling, SSRF cases, cross-tenant matrix, idempotency, erasure.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Includes negative security tests.",
+  "tests": [
+   "suite runs in CI under 60 s"
+  ],
+  "acceptance_criteria": [
+   "all acceptance criteria 2-6 and 8 of doc 21 have a test"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-028",
+  "title": "n8n, Zapier and Make templates and docs",
+  "workstream": "INT",
+  "objective": "Publish importable n8n templates and guides for Zapier/Make using webhooks and API keys.",
+  "priority": "P2",
+  "milestone": "B",
+  "phase": 7,
+  "dependencies": [
+   "INT-013",
+   "INT-008"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "docs/integrations/n8n/*.json",
+   "docs/integrations/zapier-make.md"
+  ],
+  "details": "Templates: new lead to Google Sheet, handover to Telegram/Slack, signature verification; states clearly the customer runs their own n8n; no embedding.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Templates contain no secrets.",
+  "tests": [
+   "template imports in a developer's n8n (manual)"
+  ],
+  "acceptance_criteria": [
+   "docs reviewed for licence wording"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-029",
+  "title": "REST hooks for Zapier/Make public apps",
+  "workstream": "INT",
+  "objective": "Subscribe/unsubscribe API mapped onto webhook endpoints.",
+  "priority": "P3",
+  "milestone": "B",
+  "phase": 7,
+  "dependencies": [
+   "INT-014"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/ext/hooks.py"
+  ],
+  "details": "POST/DELETE hooks create endpoints with source=rest_hook; sample payload endpoint; performs only after pilots ask and Zapier requirements are verified.",
+  "ui_behavior": "",
+  "endpoints": [
+   "POST /api/v1/ext/hooks",
+   "DELETE /api/v1/ext/hooks/{id}"
+  ],
+  "db_changes": "",
+  "security": "Scoped key, per-key hook cap.",
+  "tests": [
+   "unsubscribe removes endpoint"
+  ],
+  "acceptance_criteria": [
+   "sandbox Zap receives events"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ },
+ {
+  "id": "INT-030",
+  "title": "HubSpot one-way push",
+  "workstream": "INT",
+  "objective": "Create/update HubSpot contact and deal from lead events.",
+  "priority": "P3",
+  "milestone": "B",
+  "phase": 7,
+  "dependencies": [
+   "INT-018"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "lunex/integrations/hubspot.py"
+  ],
+  "details": "OAuth app, minimal scopes, field mapping UI later; idempotent upsert by email/phone; postponed until a pilot has HubSpot.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Tokens in vault; standard data level required and acknowledged.",
+  "tests": [
+   "upsert idempotent"
+  ],
+  "acceptance_criteria": [
+   "lead.created creates one HubSpot contact"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged with tests passing, acceptance criteria verified, no secrets or PII in logs, doc 21 section updated if the contract changed."
+ }
+]

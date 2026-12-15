@@ -1,0 +1,1450 @@
+[
+ {
+  "id": "FE-001",
+  "title": "Router, layouts, legacy redirects, 404 and Vite proxy",
+  "workstream": "FE",
+  "objective": "Replace the pathname if-chain with React Router data routes, nested layouts and a manifest-driven route table.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "AUD-006",
+   "PRD-002"
+  ],
+  "existing_files": [
+   "web/src/App.jsx",
+   "web/src/main.jsx",
+   "web/vite.config.js",
+   "web/package.json"
+  ],
+  "new_files": [
+   "web/src/app/router.tsx",
+   "web/src/app/routes.manifest.ts",
+   "web/src/app/redirects.ts",
+   "web/src/app/layouts/RootLayout.jsx",
+   "web/src/app/layouts/AuthLayout.jsx",
+   "web/src/app/layouts/PublicLayout.jsx",
+   "web/src/app/pages-state/NotFound.jsx"
+  ],
+  "details": "Install react-router. Create app/router.tsx building routes from routes.manifest.ts (path, capability, nav, surface, lazy import). Layouts: RootLayout, AuthLayout, WorkspaceLayout (placeholder shell), PublicLayout. Legacy redirects (/workspace, /join-team, /forgot-password, /reset-password, /manage-booking with fragment kept, /request/:slug, /receptionist/:slug) in redirects.ts. Unknown path renders NotFound, never LegacyDentAi. Update vite.config.js: proxy /api to the Lunex server without stripping the prefix (coordinate with AUD-006), frame-ancestors none except /c/<link>. Add dev-only /__ui route placeholder for UX-027.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Router test: each legacy path redirects to its target and keeps the URL fragment",
+   "Unknown path renders NotFound",
+   "Route chunks are lazy (no page in entry)"
+  ],
+  "acceptance_criteria": [
+   "GET /random-path renders NotFound with a link home",
+   "/manage-booking#abc redirects to /m#abc",
+   "Production build contains no import of LegacyDentAi from the router",
+   "Dev proxy forwards /api/v1/healthz to the Lunex server"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-002",
+  "title": "Typed API client with envelope, CSRF, idempotency, If-Match and pagination",
+  "workstream": "FE",
+  "objective": "One fetch wrapper for /api/v1 used by all pages, replacing lunexRequest.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "BE-004",
+   "BE-036",
+   "SEC-002"
+  ],
+  "existing_files": [
+   "web/src/components/LunexChat.jsx (lunexRequest)"
+  ],
+  "new_files": [
+   "web/src/api/client.ts",
+   "web/src/api/errors.ts",
+   "web/src/api/idempotency.ts",
+   "web/src/api/pagination.ts",
+   "web/src/api/schema.d.ts",
+   "web/scripts/gen-api-types.mjs",
+   "web/tsconfig.json"
+  ],
+  "details": "api/client.ts: wsApi(slug) prefixes /api/v1/w/{slug}; credentials include; X-CSRF-Token from the double-submit cookie on unsafe methods (single function, mechanism pending SEC); Accept-Language from i18n; Idempotency-Key option; ifMatch(version) option; AbortSignal passthrough; 15 s timeout (60 s exports); ApiError(status, code, message, details, requestId) from {error:{...}}; network and non-JSON 5xx mapped to codes network and server; postStream() for NDJSON. scripts/gen-api-types.mjs runs openapi-typescript against /api/v1/openapi.json into api/schema.d.ts; CI step fails on drift. Add tsconfig.json (allowJs, noEmit) and typescript, openapi-typescript dev deps.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/openapi.json"
+  ],
+  "db_changes": "",
+  "security": "CSRF header on every unsafe request; never read the httpOnly session cookie; request ids shown but no tokens logged; no localStorage of tokens.",
+  "tests": [
+   "Unit: error envelope parsing, network error, 204, 409 details",
+   "Unit: CSRF and Idempotency-Key headers present on POST only",
+   "Unit: abort cancels request",
+   "Contract: generated types compile"
+  ],
+  "acceptance_criteria": [
+   "A 422 with details.fields yields ApiError.details.fields",
+   "POST without CSRF cookie fails fast with a clear dev error",
+   "Same Idempotency-Key is reused on automatic retry of one user action",
+   "tsc --noEmit passes on web/src/api"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-003",
+  "title": "Query layer: client, key factory, mutation helper, optimistic and undo pattern",
+  "workstream": "FE",
+  "objective": "Server-state cache with workspace-scoped keys and one pattern for optimistic updates.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-002"
+  ],
+  "existing_files": [
+   "web/package.json"
+  ],
+  "new_files": [
+   "web/src/app/providers/QueryProvider.tsx",
+   "web/src/api/keys.ts",
+   "web/src/api/useApiMutation.ts",
+   "web/src/api/useInfiniteList.ts"
+  ],
+  "details": "Install @tanstack/react-query. QueryProvider with defaults (staleTime 30 s, retry 2 on network/5xx only, no retry on 4xx). api/keys.ts key factory starting with workspace slug. useApiMutation helper: Idempotency-Key per intent, If-Match from cached version, 409 version_conflict handling (refetch plus toast), 403 handling (invalidate /me), optimistic snapshot/rollback/invalidate on settled, Undo toast helper (5 s). useInfiniteList helper for {data,next_cursor}. Cache cleared on logout and workspace switch. Devtools only in dev.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Unit: key factory always prefixes workspace slug",
+   "Unit: optimistic rollback restores snapshot on 409",
+   "Unit: workspace switch clears cache"
+  ],
+  "acceptance_criteria": [
+   "Switching workspace never renders data from the previous workspace",
+   "Failed optimistic mutation restores the previous list state",
+   "Query defaults documented in code comment and used by all pages"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-004",
+  "title": "Session, /me, capabilities, guards and workspace loader",
+  "workstream": "FE",
+  "objective": "Authenticated app entry: who am I, which workspace, what may I do.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-001",
+   "FE-003",
+   "BE-007",
+   "BE-008"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/app/providers/SessionProvider.tsx",
+   "web/src/app/guards/RequireSession.tsx",
+   "web/src/app/guards/RequireCapability.tsx",
+   "web/src/app/guards/RequireWorkspaceStatus.tsx",
+   "web/src/app/pages-state/Forbidden.jsx",
+   "web/src/app/pages-state/SessionExpiredDialog.jsx",
+   "web/src/api/me.ts"
+  ],
+  "details": "SessionProvider with GET /me; useSession, useWorkspace, useCan(cap), useCanAny. RequireSession (redirect /login?next=), RequireCapability (Forbidden state for settings sub-pages, NotFound elsewhere), RequireWorkspaceStatus (onboarding redirect to /onboarding/<step>, suspended notice). Slug not in memberships renders NotFound (404 not 403). 401 anywhere triggers one /me recheck then a session-expired dialog that preserves form state and returns to the same URL. Role names never appear in code.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/me",
+   "GET /api/v1/w/{ws}"
+  ],
+  "db_changes": "",
+  "security": "Client guards are convenience only; server enforces. Cross-tenant slug returns NotFound, no existence leak. next= redirect restricted to same-origin paths.",
+  "tests": [
+   "Guards: signed out redirect with next",
+   "Guards: non-member slug is NotFound",
+   "useCan reflects selected membership",
+   "Open-redirect attempt in next= is ignored"
+  ],
+  "acceptance_criteria": [
+   "Staff capability set hides owner-only routes and shows Forbidden on direct URL",
+   "After login the user lands on the original URL",
+   "next=https://evil.example is ignored"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-005",
+  "title": "Workspace shell wiring: nav from manifest, banners, user menu, workspace switcher",
+  "workstream": "FE",
+  "objective": "WorkspaceLayout renders UX Sidebar/MobileTabBar from capabilities and hosts banners, SSE and drawers.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-004",
+   "UX-016",
+   "UX-015",
+   "PRD-004"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/app/layouts/WorkspaceLayout.jsx",
+   "web/src/app/nav/useNavItems.ts",
+   "web/src/app/layouts/UserMenu.jsx"
+  ],
+  "details": "useNavItems() filters the manifest by useCan and supplies {key,label,icon,href,count,visible}. Inbox count from the API (needs-action count). Receptionist status pill, DemoBanner and paused banner from workspace state. UserMenu: profile, FR/EN, theme, help, sign out (POST /auth/logout then cache clear). Workspace switcher only when memberships > 1. Mobile Plus sheet content per UX 5.2. Skip link and landmarks. Staff default Inbox view = mine.",
+  "ui_behavior": "Desktop sidebar 232 px collapsible, tablet icons, mobile tab bar (Accueil, Inbox, Prospects, Agenda, Plus). Staff never see Réceptionniste or Paramètres items.",
+  "endpoints": [
+   "POST /api/v1/auth/logout",
+   "PATCH /api/v1/me"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Nav items per capability set (owner, admin, staff)",
+   "Mobile Plus content for staff",
+   "Logout clears cache and redirects"
+  ],
+  "acceptance_criteria": [
+   "Staff nav shows Accueil, Inbox, Prospects, Agenda, Contacts only",
+   "Switcher hidden for single membership",
+   "No Tasks nav item exists anywhere"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-006",
+  "title": "i18n infrastructure FR/EN with lazy catalogs and parity check",
+  "workstream": "FE",
+  "objective": "French-first i18n provider, catalogs per feature, formatting integration, CI parity check.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-001",
+   "UX-005"
+  ],
+  "existing_files": [
+   "web/src/lib/i18n.js (legacy, do not reuse)"
+  ],
+  "new_files": [
+   "web/src/lib/i18n/index.ts",
+   "web/src/lib/i18n/Trans.jsx",
+   "web/src/locales/fr/common.json",
+   "web/src/locales/en/common.json",
+   "web/src/locales/fr/nav.json",
+   "web/src/locales/en/nav.json",
+   "web/src/locales/fr/errors.json",
+   "web/src/locales/en/errors.json",
+   "web/scripts/i18n-check.mjs"
+  ],
+  "details": "lib/i18n: I18nProvider, useT(), Trans helper with named slots, plural via Intl.PluralRules, interpolation. Locale resolution: /me.locale, localStorage lunex.locale, navigator, fr. Switching updates html lang and PATCH /me. Catalogs in locales/{fr,en}/*.json loaded lazily with route chunks. Vocab catalog hook for PRD-003 terms and template relabelling. scripts/i18n-check.mjs: key parity, unused keys, placeholder parity; pseudo-locale xx for +30 percent text expansion in dev. Wire UX-005 formatters to locale and workspace timezone.",
+  "ui_behavior": "",
+  "endpoints": [
+   "PATCH /api/v1/me"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Plural FR and EN",
+   "Missing key fails i18n:check",
+   "Locale switch updates html lang"
+  ],
+  "acceptance_criteria": [
+   "Switching language re-renders shell text without reload",
+   "npm run i18n:check fails when a key exists in one locale only",
+   "Default is fr for a new browser"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-007",
+  "title": "SSE client, invalidation map, live status and polling fallback",
+  "workstream": "FE",
+  "objective": "Keep every open page fresh from the workspace event stream by invalidation only.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-003",
+   "FE-004",
+   "BE-024",
+   "UX-028"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/api/sse.ts",
+   "web/src/app/providers/SseProvider.tsx",
+   "web/src/lib/hooks/useLiveStatus.ts"
+  ],
+  "details": "api/sse.ts and SseProvider in WorkspaceLayout: one EventSource to /w/{ws}/events with ?since=lastSeq on manual reopen; batch events 250 ms; map event types to query keys (table in plan 5.7); unknown types invalidate home; backoff 1-30 s with jitter; close when hidden >5 min and reopen with since; 3 failures switch to 30 s polling with a quiet banner; useLiveStatus(). Polite live-region announcements for new items. Stretch (P2): BroadcastChannel and Web Locks leader election to respect the 5-connection cap.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/events"
+  ],
+  "db_changes": "",
+  "security": "Same-origin cookie auth; stream carries no data; closed on logout and workspace switch.",
+  "tests": [
+   "Fake EventSource: lead.created invalidates leads and home only",
+   "Burst of 20 events yields one refetch per key",
+   "Three errors switch to polling",
+   "Reconnect passes since"
+  ],
+  "acceptance_criteria": [
+   "New interaction from another session appears in an open Inbox within 2 s without reload",
+   "Closing the tab or logging out closes the stream",
+   "Polling banner appears after repeated failures and clears on recovery"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-008",
+  "title": "Error boundaries, QueryBoundary and shared page states",
+  "workstream": "FE",
+  "objective": "Three-level error handling and one pattern for the five list states.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-003",
+   "UX-013"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/app/pages-state/RouteError.jsx",
+   "web/src/ui-glue/BlockBoundary.jsx",
+   "web/src/ui-glue/QueryBoundary.jsx"
+  ],
+  "details": "Root, route (errorElement incl. lazy-chunk retry then reload) and BlockBoundary components; QueryBoundary rendering Skeleton, ErrorState with refetch, first-use empty versus filtered empty. Offline banner. Error toasts show localised API message and request id. Sentry hook point left for SEC-039.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Block crash does not blank siblings",
+   "Chunk load failure offers retry",
+   "QueryBoundary shows each of the five states"
+  ],
+  "acceptance_criteria": [
+   "Throwing inside one Home block leaves other blocks rendered",
+   "Every error state shows a reference id when the API supplied one"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-009",
+  "title": "Form infrastructure: React Hook Form, zod, server error mapping, dirty blocker",
+  "workstream": "FE",
+  "objective": "One way to build, validate and submit forms.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-002",
+   "UX-007",
+   "UX-018"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/lib/hooks/useAppForm.ts",
+   "web/src/ui-glue/FormField.jsx",
+   "web/src/lib/hooks/useDirtyBlocker.ts"
+  ],
+  "details": "Install react-hook-form, zod, @hookform/resolvers. useAppForm(schema, opts): onBlur validation, focus first error, error summary when 2 or more, server 422 details.fields mapped to fields, other errors to form InlineAlert. FormField binds RHF to UX Field. useDirtyBlocker(isDirty) with router blocker and beforeunload for StickySaveBar and Drawer dirty. Date helpers send UTC RFC 3339 via UX-005.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Server 422 field error appears on the field",
+   "Dirty blocker prompts on navigation",
+   "Summary shown for 2+ errors"
+  ],
+  "acceptance_criteria": [
+   "Leaving a dirty form shows ConfirmDialog; confirming leaves",
+   "Validation messages are French and English from catalogs"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-010",
+  "title": "URL state hook and URL-synced drawers and panels",
+  "workstream": "FE",
+  "objective": "Drawers and filters are addressable.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-001",
+   "UX-011"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/lib/hooks/useUrlState.ts",
+   "web/src/ui-glue/RouteDrawer.jsx"
+  ],
+  "details": "useUrlState({item,lead,appt,panel,view,...}) typed get/set; drawers push one history entry, filters replace; Esc and Back close with focus returned to the origin row (UX-028 helper); cold-load of ?item= works. Per-page filter persistence in sessionStorage when no query string.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Opening a drawer pushes history and Back closes it",
+   "Cold load with ?lead= opens the drawer",
+   "Focus returns to the row"
+  ],
+  "acceptance_criteria": [
+   "Pasting a drawer URL in a new tab opens it",
+   "Filters do not add history entries"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-011",
+  "title": "Build config: chunk groups, bundle budgets, framer-motion removal",
+  "workstream": "FE",
+  "objective": "Enforce the performance budgets in plan 5.10.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-001",
+   "AUD-010"
+  ],
+  "existing_files": [
+   "web/vite.config.js",
+   "web/src/main.jsx",
+   "web/package.json"
+  ],
+  "new_files": [
+   "web/scripts/check-bundle.mjs",
+   "web/budgets.json"
+  ],
+  "details": "Vite 8 chunk grouping for vendor-react, vendor-query, vendor-ui-overlay. Remove global MotionConfig from main.jsx; drop framer-motion if unused after the Landing check. scripts/check-bundle.mjs reads dist gz sizes against budgets.json (fail above budget +5 percent). Prefetch of next likely route chunk on idle and link hover/focus. Bundle report as CI artifact. sideEffects false for ui barrels.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "check-bundle fails on an oversized fixture",
+   "Build output has no framer-motion in entry"
+  ],
+  "acceptance_criteria": [
+   "Entry chunk <= 130 kB gz and every route chunk within budget",
+   "npm run check:bundle exits 1 when a budget is exceeded",
+   "No recharts in entry"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-012",
+  "title": "Frontend test harness: Vitest, Testing Library, MSW, fixtures",
+  "workstream": "FE",
+  "objective": "Make page tasks testable without a backend.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-002",
+   "AUD-022"
+  ],
+  "existing_files": [
+   "web/package.json"
+  ],
+  "new_files": [
+   "web/src/test/setup.ts",
+   "web/src/test/renderWithApp.tsx",
+   "web/src/test/msw/handlers.ts",
+   "web/src/test/fixtures/*.ts",
+   "web/vitest.config.ts"
+  ],
+  "details": "Add vitest, jsdom, @testing-library/react and user-event, msw. test/setup.ts (providers wrapper renderWithApp with session and capabilities options), MSW handlers for the draft contract (me, home, inbox, leads, contacts, appointments, tasks) with factories matching the API objects; npm run test and test:ci. Hand QA the harness for Playwright reuse of fixtures.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Smoke: render Home route with MSW",
+   "Handlers return objects that satisfy generated types"
+  ],
+  "acceptance_criteria": [
+   "npm run test runs in under 60 s locally and in CI",
+   "renderWithApp({capabilities:[...]}) works in a sample test"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-013",
+  "title": "Account pages: login, forgot, reset, join",
+  "workstream": "FE",
+  "objective": "Port existing auth flows to the new API and design.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE-009",
+   "FE-004",
+   "BE-008",
+   "BE-010",
+   "BE-009"
+  ],
+  "existing_files": [
+   "web/src/components/LunexWorkspace.jsx",
+   "web/src/components/LunexJoinTeam.jsx",
+   "web/src/components/LunexPasswordRecovery.jsx"
+  ],
+  "new_files": [
+   "web/src/features/auth/LoginPage.jsx",
+   "web/src/features/auth/ForgotPage.jsx",
+   "web/src/features/auth/ResetPage.jsx",
+   "web/src/features/auth/JoinPage.jsx",
+   "web/src/locales/fr/auth.json",
+   "web/src/locales/en/auth.json"
+  ],
+  "details": "AuthLayout pages /login, /forgot, /reset, /join using useAppForm and UX Field. login handles 401 invalid_credentials (same copy for unknown email), 423 disabled, 429; redirects to next or default workspace; /forgot always shows the neutral confirmation; /reset reads token from query or fragment per BE; /join accepts invitations (existing account asks for password). Signup belongs to ONB-019 (link only). Paste allowed in password fields, autocomplete attributes correct.",
+  "ui_behavior": "",
+  "endpoints": [
+   "POST /api/v1/auth/login",
+   "POST /api/v1/auth/password-reset/request",
+   "POST /api/v1/auth/password-reset/complete",
+   "POST /api/v1/invitations/accept",
+   "GET /api/v1/auth/capabilities"
+  ],
+  "db_changes": "",
+  "security": "No account enumeration in copy; password never logged; token stripped from URL after read; autocomplete=current-password/new-password.",
+  "tests": [
+   "Login error mapping",
+   "Forgot shows same message for any email",
+   "Reset with expired token shows gone state",
+   "Join with invalid token"
+  ],
+  "acceptance_criteria": [
+   "Wrong password and unknown email show identical text",
+   "Recovery disabled capability hides the forgot link",
+   "Axe clean on the four pages"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-014",
+  "title": "Feature-status and honesty wiring",
+  "workstream": "FE",
+  "objective": "Every simulated or unconnected capability is labelled and no dead buttons exist.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-005",
+   "UX-013",
+   "PRD-004"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/lib/hooks/useFeature.ts"
+  ],
+  "details": "useFeature(key) from the registry in /w/{ws} (phone, sms, email, billing, calendar sync): state connected, simulated, not_connected. DemoBanner when workspace.is_demo; Simulé badge helper for interactions and outbound previews; NotConnectedPanel usage. Lint rule or test that fails when a rendered button has no handler in page tests.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "useFeature states render the right component",
+   "Demo workspace shows banner"
+  ],
+  "acceptance_criteria": [
+   "Phone controls render as NotConnectedPanel with no buttons in A",
+   "Simulated rows show the Simulé badge"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-015",
+  "title": "Home page",
+  "workstream": "FE",
+  "objective": "\"What needs me now\" in five seconds.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-005",
+   "FE-008",
+   "FE-016",
+   "BE-030",
+   "UX-019",
+   "UX-023",
+   "UX-013"
+  ],
+  "existing_files": [
+   "web/src/components/LunexAnalytics.jsx",
+   "web/src/components/LunexWorkspace.jsx"
+  ],
+  "new_files": [
+   "web/src/features/home/HomePage.jsx",
+   "web/src/features/home/blocks/*.jsx",
+   "web/src/api/home.ts",
+   "web/src/locales/fr/home.json",
+   "web/src/locales/en/home.json"
+  ],
+  "details": "features/home: one GET /home?period= call; blocks rendered independently (BlockBoundary): banner area, À traiter (NeedsActionRow with inline actions reusing inbox/task mutations, 150 ms collapse, polite count announcement), KPI tiles (links reconcile with list query params), Conversations par jour chart (lazy chunk, click filters Inbox by day), Prochains rendez-vous, reasons list (hidden below 5), Mes tâches via TasksList, ChecklistCard pre-live. Period select as ?period=. Staff scoping is server side; usage card hidden without billing capability. Channel-neutral KPI names. Simulated excluded by default.",
+  "ui_behavior": "Single column max 1080; mobile order banner, needs action, KPIs 2x2, upcoming, tasks, chart, reasons. Skeleton per block; per-block ErrorState.",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/home"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "One block erroring leaves others",
+   "Inline mark-done decrements count without reload",
+   "Pre-live shows only checklist",
+   "KPI href carries the same filters as the target list"
+  ],
+  "acceptance_criteria": [
+   "Zero-data live workspace shows the specified empty copy",
+   "SSE interaction.created updates the À traiter count within 2 s",
+   "Chart chunk loads after first paint and entry stays within budget"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-016",
+  "title": "TasksList component and Tasks panel (no Tasks page)",
+  "workstream": "FE",
+  "objective": "One tasks component mounted in four places plus the ?panel=tasks drawer, per decision L3.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-003",
+   "FE-010",
+   "BE-022",
+   "UX-019",
+   "UX-011"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/features/tasks/TasksList.jsx",
+   "web/src/features/tasks/TasksPanel.jsx",
+   "web/src/features/tasks/TaskCreateDialog.jsx",
+   "web/src/api/tasks.ts",
+   "web/src/locales/fr/tasks.json",
+   "web/src/locales/en/tasks.json"
+  ],
+  "details": "features/tasks: TasksList({scope:{assignee,leadId,contactId,interactionId},limit,density,showAssigneeFilter}), useTasks, useCompleteTask (optimistic, Undo calls reopen), useCreateTask (Dialog: titre, échéance, assigné, context-linked, Idempotency-Key), TasksPanel as 640 px Drawer at ?panel=tasks over Home with filters Moi/Tous and En retard/Aujourd'hui/À venir/Terminées, grouped by due day, bulk complete. Overdue conveyed by icon plus word. No /tasks route and no nav item; a one-line manifest entry could mount the same component later.",
+  "ui_behavior": "Row: checkbox, title, contact/lead chip, due (danger plus icon plus word when overdue), assignee avatar. Mobile panel is a full-screen Sheet.",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/tasks",
+   "POST /api/v1/w/{ws}/tasks",
+   "PATCH /api/v1/w/{ws}/tasks/{id}",
+   "POST /api/v1/w/{ws}/tasks/{id}/complete",
+   "POST /api/v1/w/{ws}/tasks/{id}/reopen"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Complete is optimistic and Undo reopens",
+   "Scope props build the right query",
+   "Panel opens from ?panel=tasks cold",
+   "No route /tasks exists"
+  ],
+  "acceptance_criteria": [
+   "Task can be completed from Home, inbox rail, lead drawer and contact page",
+   "Completing announces via live region",
+   "Staff Moi/Tous toggle absent"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-017",
+  "title": "Inbox list: views, filters, search, bulk, keyboard, realtime",
+  "workstream": "FE",
+  "objective": "The Inbox list that all triage starts from.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-007",
+   "FE-010",
+   "BE-016",
+   "UX-020",
+   "UX-017",
+   "UX-028"
+  ],
+  "existing_files": [
+   "web/src/components/LunexWorkspace.jsx"
+  ],
+  "new_files": [
+   "web/src/features/inbox/InboxPage.jsx",
+   "web/src/features/inbox/InboxList.jsx",
+   "web/src/features/inbox/InboxFilters.jsx",
+   "web/src/features/inbox/BulkBar.jsx",
+   "web/src/api/inbox.ts",
+   "web/src/locales/fr/inbox.json",
+   "web/src/locales/en/inbox.json"
+  ],
+  "details": "features/inbox: ViewTabs (todo, mine, all, spam; staff default mine), channel filter, SearchInput (300 ms, min 2 chars), useInfiniteList(GET /inbox), virtualised above ~100 rows, InboxRow roving tabindex (arrows, Enter, Esc), bulk selection bar (POST /interactions/bulk, all-or-nothing, shows failed list), \"1 nouveau\" pill when scrolled, count badge sync. Five states with specified copy. Test-console interactions never shown. Simulé badge and channel icon map.",
+  "ui_behavior": ">=1280 list 400 px plus detail; 1024-1279 list plus Drawer; <768 list then full-screen Sheet.",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/inbox",
+   "POST /api/v1/w/{ws}/interactions/bulk"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "View tabs map to the query",
+   "Keyboard navigation and Enter opens ?item=",
+   "New row pill appears when scrolled",
+   "Bulk partial failure display"
+  ],
+  "acceptance_criteria": [
+   "Staff lands on mine",
+   "Empty todo shows \"Tout est traité\"",
+   "200-row list scrolls without layout shift (virtualised)"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-018",
+  "title": "Conversation detail: summary, fields, transcript, rail, mobile sheet",
+  "workstream": "FE",
+  "objective": "Readable, actionable interaction detail.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-017",
+   "FE-016",
+   "BE-014",
+   "UX-022",
+   "UX-019",
+   "UX-011"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/features/inbox/InboxDetail.jsx",
+   "web/src/features/inbox/DetailRail.jsx",
+   "web/src/features/inbox/TranscriptPane.jsx"
+  ],
+  "details": "InboxDetail loads GET /interactions/{id}; transcript segments paged via /segments?after_seq; SummaryCard, FieldGrid with InlineEdit for extracted fields, TranscriptView with keyboard Aller à, AudioPlayer only if recording.available (simulated: \"Appel simulé — pas d'enregistrement\"), right rail (contact, lead, appointment, TasksList by interaction, notes, \"Pourquoi cette réponse ?\" placeholder gated by AI task). 404 copy. Mobile accordions and sticky action bar (tel: Rappeler, Traité).",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/interactions/{id}",
+   "GET /api/v1/w/{ws}/interactions/{id}/segments"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Long transcript pages in",
+   "Item 404 state",
+   "Simulated call shows no player",
+   "Rail shows linked lead and appointment"
+  ],
+  "acceptance_criteria": [
+   "Pasting ?item= opens detail directly",
+   "Transcript is a labelled list; audio keyboard works",
+   "Detail layout switches per breakpoint"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-019",
+  "title": "Inbox actions: done, assign, snooze, spam, delete, notes with undo",
+  "workstream": "FE",
+  "objective": "All write actions of the Inbox.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-018",
+   "BE-022",
+   "BE-016"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/features/inbox/useInboxActions.ts",
+   "web/src/features/inbox/SnoozeMenu.jsx",
+   "web/src/features/inbox/NoteComposer.jsx"
+  ],
+  "details": "useInboxActions: PATCH /interactions/{id} with If-Match (state, assignee, snooze_until, spam, summary, next_step); optimistic Marquer traité with Undo toast 5 s and auto-advance; taking an item assigned to another asks to confirm then retries with ?force=true; snooze picker; delete (capability interaction.delete) ConfirmDialog stating permanence; POST /notes composer with mentions; feedback up/down. 409 handling per plan.",
+  "ui_behavior": "",
+  "endpoints": [
+   "PATCH /api/v1/w/{ws}/interactions/{id}",
+   "DELETE /api/v1/w/{ws}/interactions/{id}",
+   "POST /api/v1/w/{ws}/notes",
+   "POST /api/v1/w/{ws}/interactions/{id}/feedback"
+  ],
+  "db_changes": "",
+  "security": "Delete control hidden without capability and still server-enforced; note body rendered as text only.",
+  "tests": [
+   "Mark done optimistic then Undo",
+   "Version conflict refetches",
+   "Delete hidden for staff",
+   "Force-assign confirmation"
+  ],
+  "acceptance_criteria": [
+   "Marking done advances focus to next row",
+   "Undo within 5 s restores state",
+   "Staff cannot see Supprimer"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-020",
+  "title": "Leads table and filters",
+  "workstream": "FE",
+  "objective": "Leads list view with filters and export.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-010",
+   "BE-018",
+   "UX-017",
+   "UX-014"
+  ],
+  "existing_files": [
+   "web/src/components/LunexWorkspace.jsx"
+  ],
+  "new_files": [
+   "web/src/features/leads/LeadsPage.jsx",
+   "web/src/features/leads/LeadsTable.jsx",
+   "web/src/features/leads/LeadFilters.jsx",
+   "web/src/api/leads.ts",
+   "web/src/locales/fr/leads.json",
+   "web/src/locales/en/leads.json"
+  ],
+  "details": "features/leads LeadsPage with SegmentedControl view=table|board in the URL, DataTable server-ordered with cursor load-more, filters stage/owner/service/q, StageBadge with template labels from workspace config, qualification badge, stale suggestion from API flag, CSV export (data.export_csv) via blob download. Empty, filtered-empty, error states. Mobile card list.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/leads",
+   "GET /api/v1/w/{ws}/leads/export.csv"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Filters round-trip through URL",
+   "Export hidden for staff",
+   "Stale suggestion renders from flag"
+  ],
+  "acceptance_criteria": [
+   "Table and board share filters",
+   "Mobile renders cards not a table",
+   "Export downloads a CSV for owner"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-021",
+  "title": "Kanban board and Won/Lost dialogs",
+  "workstream": "FE",
+  "objective": "Board view with accessible drag and rule-aware stage moves.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-020",
+   "UX-020",
+   "WF:lead stage endpoint POST /leads/{id}/stage"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/features/leads/LeadsBoard.jsx",
+   "web/src/features/leads/WonLostDialogs.jsx",
+   "web/src/features/leads/useLeadStage.ts"
+  ],
+  "details": "LeadsBoard using UX KanbanBoard: GET /leads?view=board per-stage pages (25, load more per column). onDropToColumn and \"Déplacer vers…\" menu call POST /leads/{id}/stage; Won dialog (optional value, keep appointments), Lost dialog (reason from template, note for Autre, cancel appointments checkbox default on); optimistic move, snap back on 409 with the server message in words; Won/Lost leave the board after 24 h. Keyboard drag with announcements. Mobile one column per screen.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/leads?view=board",
+   "POST /api/v1/w/{ws}/leads/{id}/stage"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Invalid transition snaps back and shows message",
+   "Lost requires reason",
+   "Keyboard move announced",
+   "Board value sums labelled estimation"
+  ],
+  "acceptance_criteria": [
+   "A rejected drop returns the card to its column",
+   "Lost with cancel-appointments calls the stage endpoint once with the flag",
+   "Board has no Won/Lost columns"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-022",
+  "title": "Lead drawer and create dialog",
+  "workstream": "FE",
+  "objective": "Lead detail and creation.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-020",
+   "FE-016",
+   "FE-009",
+   "UX-011"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/features/leads/LeadDrawer.jsx",
+   "web/src/features/leads/LeadCreateDialog.jsx",
+   "web/src/features/leads/schemas.ts"
+  ],
+  "details": "?lead= Drawer with tabs Aperçu and Activité; InlineEdit fields PATCH with If-Match; contact block, appointments, TasksList by lead_id, notes, timeline; assignee select. + Prospect dialog (contact search or new, service, note) with Idempotency-Key; 409 duplicate shows \"Ouvrir l'existant\" using details.lead_id. Delete only with lead.delete.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/leads/{id}",
+   "PATCH /api/v1/w/{ws}/leads/{id}",
+   "POST /api/v1/w/{ws}/leads",
+   "DELETE /api/v1/w/{ws}/leads/{id}"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Duplicate create offers open existing",
+   "Stale version shows conflict toast",
+   "Deep link opens drawer"
+  ],
+  "acceptance_criteria": [
+   "Double-click Create makes one lead",
+   "Staff cannot see Supprimer",
+   "Drawer closes with Esc and focus returns"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-023",
+  "title": "Contacts list and create",
+  "workstream": "FE",
+  "objective": "Search-first contacts list.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-010",
+   "BE-012",
+   "UX-017"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/features/contacts/ContactsPage.jsx",
+   "web/src/features/contacts/ContactCreateDialog.jsx",
+   "web/src/api/contacts.ts",
+   "web/src/locales/fr/contacts.json",
+   "web/src/locales/en/contacts.json"
+  ],
+  "details": "features/contacts ContactsPage: SearchInput focused by \"/\", URL ?q=&has=, cursor list, Numéro masqué flag, create dialog where 200 plus X-Dedupe matched navigates to the existing contact with a toast, 422 mapping. Empty states per UX 6.4.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/contacts",
+   "POST /api/v1/w/{ws}/contacts"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Dedupe response handled as success",
+   "Search debounce",
+   "Masked caller flag"
+  ],
+  "acceptance_criteria": [
+   "Creating a contact with an existing phone opens that contact",
+   "Search by partial phone finds the contact"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-024",
+  "title": "Contact page: timeline, edit, erase, export",
+  "workstream": "FE",
+  "objective": "Everything about one person.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-023",
+   "FE-016",
+   "BE-012",
+   "SEC-014",
+   "UX-019"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/features/contacts/ContactPage.jsx",
+   "web/src/features/contacts/ContactTimeline.jsx",
+   "web/src/features/contacts/EraseDialog.jsx"
+  ],
+  "details": "/contacts/:id: identity FieldGrid with InlineEdit (PATCH If-Match; 409 duplicate offers merge in B), À venir pinned (appointments and TasksList), Timeline (GET /timeline infinite, day headings, type chips, expandable transcript summaries, Simulé), Appeler as tel: link, no SMS button in A, notes, export (contact.export), GDPR erase ConfirmDialog (contact.erase) then pending state until contact.erased arrives. 404 copy.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/contacts/{id}",
+   "GET /api/v1/w/{ws}/contacts/{id}/timeline",
+   "PATCH /api/v1/w/{ws}/contacts/{id}",
+   "GET /api/v1/w/{ws}/contacts/{id}/export",
+   "DELETE /api/v1/w/{ws}/contacts/{id}",
+   "POST /api/v1/w/{ws}/contacts/{id}/merge"
+  ],
+  "db_changes": "",
+  "security": "Erase and export hidden without capability; erase confirmation explains what is kept; export streamed as blob never cached.",
+  "tests": [
+   "Timeline paging",
+   "Erase flow reaches pending then redirect on SSE",
+   "Staff has no erase or export controls"
+  ],
+  "acceptance_criteria": [
+   "No SMS button in A",
+   "After erase the contact URL shows the 404 state",
+   "Timeline is a list with day h3 headings"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-025",
+  "title": "Calendar views: week, day, list",
+  "workstream": "FE",
+  "objective": "Staff agenda.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-010",
+   "BE-021",
+   "UX-021"
+  ],
+  "existing_files": [
+   "web/src/components/LunexCalendarDownload.jsx",
+   "web/src/components/LunexWorkspace.jsx"
+  ],
+  "new_files": [
+   "web/src/features/calendar/CalendarPage.jsx",
+   "web/src/features/calendar/CalendarViews.jsx",
+   "web/src/api/appointments.ts",
+   "web/src/locales/fr/calendar.json",
+   "web/src/locales/en/calendar.json"
+  ],
+  "details": "features/calendar CalendarPage with ?view=week|day|list&date=&assignee=; range queries GET /appointments?from&to (prefetch adjacent weeks), workspace timezone label, member filter, closed-hours hatching from workspace hours, EventBlock status styling for requested/confirmed/cancelled/completed/no_show (labels from vocab per L2), receptionist-booked marker, mobile default list grouped by day. Empty week state and error retry.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/appointments",
+   "GET /api/v1/w/{ws}/appointments/{id}.ics"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Week range boundaries in workspace timezone across DST",
+   "Mobile defaults to list",
+   "Cancelled event struck through"
+  ],
+  "acceptance_criteria": [
+   "Appointments near midnight render on the workspace-local day",
+   "Grid has role grid and full text labels per event",
+   "Staff default assignee=me"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-026",
+  "title": "Appointment drawer and actions",
+  "workstream": "FE",
+  "objective": "Reschedule, cancel, confirm and mark outcomes.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-025",
+   "BE-019",
+   "WF:appointment status endpoint POST /appointments/{id}/status"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/features/calendar/AppointmentDrawer.jsx",
+   "web/src/features/calendar/CancelDialog.jsx",
+   "web/src/features/calendar/useAppointmentActions.ts"
+  ],
+  "details": "?appt= Drawer: details, contact, lead, manage-link status, notes. Reschedule by drag and by keyboard (Reprogrammer, arrows move 30 min with live announcements) via PATCH If-Match; 409 slot_taken snaps back with suggestions; override_rules only when the error says it is overridable, behind ConfirmDialog. Cancel Dialog (reason, notify customer shown as simulated message with exact preview) via POST /cancel. Confirm requested via POST /confirm. Mark completed or no_show via the WF endpoint. Undo toast for reschedule. Regenerate manage link (once-shown key).",
+  "ui_behavior": "",
+  "endpoints": [
+   "PATCH /api/v1/w/{ws}/appointments/{id}",
+   "POST /api/v1/w/{ws}/appointments/{id}/cancel",
+   "POST /api/v1/w/{ws}/appointments/{id}/confirm",
+   "POST /api/v1/w/{ws}/appointments/{id}/status",
+   "POST /api/v1/w/{ws}/appointments/{id}/manage-link"
+  ],
+  "db_changes": "",
+  "security": "Manage-link key displayed once, never stored in client state beyond the dialog.",
+  "tests": [
+   "Slot taken snaps back",
+   "Keyboard reschedule announces",
+   "Cancel preview text equals API preview",
+   "Requested shows Confirmer"
+  ],
+  "acceptance_criteria": [
+   "Concurrent change by another user shows conflict and refreshed time",
+   "Undo restores the previous start",
+   "Completed and no_show actions only offered on past appointments"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-027",
+  "title": "New appointment dialog with availability picker",
+  "workstream": "FE",
+  "objective": "Create appointments by hand.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-026",
+   "BE-020",
+   "UX-009"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/features/calendar/AppointmentDialog.jsx",
+   "web/src/api/availability.ts"
+  ],
+  "details": "+ Rendez-vous Dialog: contact (search or inline new), service/type_key, assignee, date, slot buttons from GET /availability (workspace tz), location, notes; submit with Idempotency-Key; 409 slot_taken refreshes slots; status confirmed or requested; link to Disponibilités (Réceptionniste → Rendez-vous, hidden without capability).",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/availability",
+   "POST /api/v1/w/{ws}/appointments"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Slots shown in workspace tz",
+   "Double submit creates once",
+   "Slot taken refreshes list"
+  ],
+  "acceptance_criteria": [
+   "No slots shows the specified message and a callback task shortcut",
+   "Created appointment appears in the open calendar without reload"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-028",
+  "title": "Global search and keyboard shortcuts",
+  "workstream": "FE",
+  "objective": "Quick navigation.",
+  "priority": "P2",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-005",
+   "BE-030"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/features/search/GlobalSearch.jsx",
+   "web/src/lib/hooks/useShortcuts.ts",
+   "web/src/api/search.ts"
+  ],
+  "details": "Header search (GET /search?q= min 2 chars, contacts and leads groups, keyboard navigable listbox) and shortcuts: / focus search, g then i/l/c/a navigate, ? shows help; shortcuts disabled inside inputs. Palette (cmdk) left for later.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/search"
+  ],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "Shortcuts ignored in text fields",
+   "Results route to drawers"
+  ],
+  "acceptance_criteria": [
+   "Typing 2+ chars shows grouped results",
+   "Esc closes and restores focus"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-029",
+  "title": "Settings layout and Mon profil",
+  "workstream": "FE",
+  "objective": "Settings shell plus the sub-page every user needs.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-005",
+   "FE-009",
+   "BE-008",
+   "SEC-008",
+   "UX-015"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/app/layouts/SettingsLayout.jsx",
+   "web/src/features/settings/SettingsNav.jsx",
+   "web/src/features/settings/ProfilePage.jsx",
+   "web/src/locales/fr/settings.json",
+   "web/src/locales/en/settings.json"
+  ],
+  "details": "SettingsLayout with SectionNav (capability-filtered) at /w/:ws/settings/*, Select on mobile, forbidden sub-page copy, leave-unsaved confirm. Mon profil page: name, language, theme (localStorage lunex.theme and PATCH /me), password change, sessions list with revoke. Staff reach Profil and Notifications from the user menu. Other sub-pages mount into this shell (owners per notes).",
+  "ui_behavior": "",
+  "endpoints": [
+   "PATCH /api/v1/me",
+   "POST /api/v1/me/password",
+   "GET /api/v1/me/sessions",
+   "DELETE /api/v1/me/sessions/{id}"
+  ],
+  "db_changes": "",
+  "security": "Password change requires current password; session revoke excludes current; no secrets in state after submit.",
+  "tests": [
+   "Forbidden sub-page copy",
+   "Theme persists",
+   "Revoke session removes row"
+  ],
+  "acceptance_criteria": [
+   "Staff never see owner-only sub-pages in nav or by URL",
+   "Language change persists across reload"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-030",
+  "title": "Settings: Entreprise and Équipe",
+  "workstream": "FE",
+  "objective": "Business profile and team management on the new API.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-029",
+   "BE-009",
+   "BE-030",
+   "UX-018"
+  ],
+  "existing_files": [
+   "web/src/components/LunexTeam.jsx"
+  ],
+  "new_files": [
+   "web/src/features/settings/BusinessPage.jsx",
+   "web/src/features/settings/TeamPage.jsx",
+   "web/src/features/settings/HoursEditor.jsx"
+  ],
+  "details": "Entreprise: name, address, timezone, hours, closures, industry (PATCH settings/business If-Match, StickySaveBar). Équipe: list, invite dialog (email, role Équipe/Responsable; copyable link when email not connected), role change (owner only), disable/remove/restore; admin sees staff only. Ports behaviour from LunexTeam. Hours editor validates overlaps client side and shows server 422.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/w/{ws}/settings/business",
+   "PATCH /api/v1/w/{ws}/settings/business",
+   "GET /api/v1/w/{ws}/team",
+   "POST /api/v1/w/{ws}/team/invitations"
+  ],
+  "db_changes": "",
+  "security": "Invite link shown once; admin cannot promote or remove admins (controls hidden and server enforced).",
+  "tests": [
+   "Admin cannot see role controls",
+   "Invite link copy flow",
+   "Overlapping hours rejected"
+  ],
+  "acceptance_criteria": [
+   "Timezone change warns about existing appointments display",
+   "Invite shows copyable link in A"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-031",
+  "title": "Manage-booking page /m",
+  "workstream": "FE",
+  "objective": "Caller self-service page on the public API.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-006",
+   "BE-020",
+   "SEC-011",
+   "UX-025"
+  ],
+  "existing_files": [
+   "web/src/components/LunexBooking.jsx",
+   "web/src/components/LunexCalendarDownload.jsx"
+  ],
+  "new_files": [
+   "web/src/features/public/ManageBookingPage.jsx",
+   "web/src/api/public.ts",
+   "web/src/locales/fr/public.json",
+   "web/src/locales/en/public.json"
+  ],
+  "details": "features/public/ManageBookingPage: key read from URL fragment (never sent to analytics, removed from history after load), summary in business timezone with label, reschedule (days then slot chips then confirm), cancel dialog, ics download (reuse LunexCalendarDownload), invalid/expired/cancelled/too-late/no-slots states with specified copy, callback request fallback. noindex and generic title; lang from link, FR/EN switch. Own small bundle without the workspace shell.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/public/bookings (by key)",
+   "POST /api/v1/public/bookings/reschedule",
+   "POST /api/v1/public/bookings/cancel"
+  ],
+  "db_changes": "",
+  "security": "Key only in fragment and Authorization-style header; referrer none; no analytics; same message for invalid and expired links.",
+  "tests": [
+   "Invalid key shows the generic message",
+   "Too-late state shows phone",
+   "Key not present in any request URL"
+  ],
+  "acceptance_criteria": [
+   "Works at 375 px with 44 px targets",
+   "Page chunk within the public budget",
+   "Invalid and revoked links are indistinguishable"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-032",
+  "title": "Request page /b/:link and chat widget /c/:link",
+  "workstream": "FE",
+  "objective": "Caller entry points: request form, self-booking and embeddable chat.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-006",
+   "FE-031",
+   "AI-019",
+   "UX-025",
+   "SEC-010"
+  ],
+  "existing_files": [
+   "web/src/components/LunexIntake.jsx",
+   "web/src/components/LunexReceptionist.jsx",
+   "web/src/components/LunexChat.jsx"
+  ],
+  "new_files": [
+   "web/src/features/public/RequestPage.jsx",
+   "web/src/features/public/ChatWidgetPage.jsx",
+   "web/src/lib/stream.ts",
+   "web/src/features/public/BookingCard.jsx"
+  ],
+  "details": "RequestPage at /b/:link: options Discuter, Prendre rendez-vous (service, date, slot, contact, consent, confirm, success with manage link and simulated confirmation preview), Laisser un message. ChatWidgetPage at /c/:link (iframe): NDJSON reader from lib/stream.ts (moved from LunexChat), AI disclosure always visible, role=log aria-live polite, composer above keyboard (visualViewport), retry keeps text, rate-limit and closed/paused states, callback form handoff. Launcher snippet remains Settings → Canaux (not FE). Booking card from AI-019 tool payload.",
+  "ui_behavior": "",
+  "endpoints": [
+   "GET /api/v1/public/links/{link}",
+   "POST /api/v1/public/links/{link}/requests",
+   "POST /api/v1/public/chat",
+   "GET /api/v1/public/availability",
+   "POST /api/v1/public/bookings"
+  ],
+  "db_changes": "",
+  "security": "Frame policy allows embedding only for /c/*; no cookies required; consent text stored with request; rate-limit messages localised; no HTML rendering of assistant text.",
+  "tests": [
+   "Stream abort and retry",
+   "Disclosure present in widget",
+   "Paused workspace shows leave-a-message",
+   "Booking success shows manage link"
+  ],
+  "acceptance_criteria": [
+   "Widget works inside an iframe on another origin while /b and workspace pages refuse framing",
+   "Failed send keeps the typed text",
+   "Widget chunk within budget"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-033",
+  "title": "Retire legacy workspace and legacy API calls after parity",
+  "workstream": "FE",
+  "objective": "Delete the old UI once every capability exists in a routed page.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "FE-015",
+   "FE-017",
+   "FE-020",
+   "FE-025",
+   "FE-030",
+   "PRD-011",
+   "BE-035"
+  ],
+  "existing_files": [
+   "web/src/components/LunexWorkspace.jsx",
+   "web/src/components/LunexAnalytics.jsx",
+   "web/src/components/LunexRetention.jsx",
+   "web/src/components/LunexChat.jsx",
+   "web/src/app/redirects.ts"
+  ],
+  "new_files": [],
+  "details": "Parity checklist (derived from LunexWorkspace tabs: setup, playground, leads, appointments, conversations, analytics, team, retention, privacy export) signed off; delete LunexWorkspace, LunexAnalytics, lunexRequest, redirects of dead paths when PRD-011 says; remove /api/lunex usage so BE-035 can drop the adapters; remove landing.css imports from app routes. Retention and privacy export move to the owner Settings pages (requested from lead if unowned).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "grep finds no /api/lunex in web/src",
+   "Parity checklist test list passes"
+  ],
+  "acceptance_criteria": [
+   "No import of the deleted files",
+   "No request to /api/lunex in a full manual run",
+   "Build size decreases"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ },
+ {
+  "id": "FE-034",
+  "title": "Frontend performance and accessibility gate",
+  "workstream": "FE",
+  "objective": "Final verification before Milestone A sign-off.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 7,
+  "dependencies": [
+   "FE-011",
+   "FE-033",
+   "QA:Playwright and axe harness"
+  ],
+  "existing_files": [],
+  "new_files": [],
+  "details": "Run budgets, axe on shell and each FE page in light and dark, keyboard-only pass of Inbox/Leads/Calendar, 320 px reflow, reduced motion, +30 percent text (xx locale), Lighthouse mobile on Home. Fix findings or record waivers.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "No new secrets; no tenant data in logs or localStorage.",
+  "tests": [
+   "axe zero serious on pages",
+   "Budget script passes",
+   "Keyboard-only walkthrough scripted"
+  ],
+  "acceptance_criteria": [
+   "No serious or critical axe violations",
+   "Home first load JS within budget",
+   "All FE pages operable by keyboard only"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Code merged, tests listed pass in CI, lint clean, FR and EN strings present, no console errors, behaviour matches 04-FRONTEND-PLAN.md and the UX page spec."
+ }
+]

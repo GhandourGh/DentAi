@@ -1,0 +1,1099 @@
+[
+ {
+  "id": "UX-001",
+  "title": "Colour tokens: primitives, semantic, light and dark",
+  "workstream": "UX",
+  "objective": "Implement 15 section 2 as Tailwind v4 @theme tokens with a [data-theme=dark] override layer.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [],
+  "existing_files": [
+   "web/src/index.css",
+   "web/vite.config.js"
+  ],
+  "new_files": [
+   "web/src/styles/tokens.css",
+   "web/src/styles/index.css"
+  ],
+  "details": "Create tokens.css with primitives (ember, warm, char, cream), semantic tokens (canvas, surface 1-3, line, line-strong, line-input, ink 1-3, brand, brand-hover, on-brand, brand-ink, brand-tint, success/warning/danger/info + tints, scrim, chart-1..3). Spike first: confirm Tailwind 4.3 utilities (bg-canvas, text-ink-2, border-line) re-theme at runtime when --color-* is overridden under [data-theme=dark]. Import from index.css; legacy DentAi tokens removed from the app layer; landing.css untouched. Re-tint shadows to warm ink.",
+  "ui_behavior": "App background, text and borders switch between warm porcelain (light) and warm charcoal (dark).",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: parse tokens.css and assert every token in 15 section 2.2 exists in both themes",
+   "Build passes"
+  ],
+  "acceptance_criteria": [
+   "All tokens of 15 section 2.2 defined in light and dark with the exact hex values",
+   "Utilities bg-canvas, text-ink, border-line resolve in both themes",
+   "No legacy navy or teal values remain in the app token layer",
+   "landing.css renders unchanged"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Tokens merged, build green, spike result recorded in the PR description."
+ },
+ {
+  "id": "UX-002",
+  "title": "Type, spacing, radius, elevation, motion tokens and base styles",
+  "workstream": "UX",
+  "objective": "Implement 15 sections 3-5 and the global base layer.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-001"
+  ],
+  "existing_files": [
+   "web/src/index.css"
+  ],
+  "new_files": [
+   "web/src/styles/base.css"
+  ],
+  "details": "Type scale utilities (display, h1, h2, h3, body, body-strong, small, caption, stat, public-body) with tracking; num utility (tabular-nums, drop mono indirection); radius tokens (6/10/12/full) and a max-12 guard; shadow-pop/drawer/dialog per theme; z-index scale; motion tokens (durations, easings) and the global prefers-reduced-motion kill switch; focus-visible ring (2px brand, 2px offset); coarse-pointer 44px rule; scroll-padding for sticky bars; skeleton breathe keyframes.",
+  "ui_behavior": "Consistent focus ring and sizes everywhere.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Visual check in gallery",
+   "Unit: reduced-motion media rule present"
+  ],
+  "acceptance_criteria": [
+   "Every typography token exists with the sizes of 15 section 3",
+   "Focus ring visible on every focusable element",
+   "With reduced motion on, no transition or animation runs",
+   "No radius above 12 px is defined"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Base layer shipped and used by all later components."
+ },
+ {
+  "id": "UX-003",
+  "title": "Theme mechanism",
+  "workstream": "UX",
+  "objective": "Light/dark/system theme with no flash and a persisted user setting.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-001"
+  ],
+  "existing_files": [
+   "web/index.html",
+   "web/src/main.jsx"
+  ],
+  "new_files": [
+   "web/src/ui/theme/ThemeProvider.jsx",
+   "web/src/ui/theme/useTheme.js",
+   "web/public/theme-init.js"
+  ],
+  "details": "Inline or external blocking script sets html[data-theme] before first paint from localStorage['lunex.theme'] (light|dark|system), default system with light fallback; ThemeProvider exposes theme and setTheme and listens to prefers-color-scheme changes; meta color-scheme updated. Exposes control for UserMenu (Light/Dark/System). Marketing landing is unaffected (own variables).",
+  "ui_behavior": "Switching theme repaints instantly, persists across reloads.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: resolution matrix (stored x system)",
+   "E2E hint for QA: no flash on reload"
+  ],
+  "acceptance_criteria": [
+   "No wrong-theme flash on first paint",
+   "system follows OS changes live",
+   "Setting persists and survives reload"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Hook and provider exported from ui index; documented in gallery."
+ },
+ {
+  "id": "UX-004",
+  "title": "Icon map module and lucide verification",
+  "workstream": "UX",
+  "objective": "Single source of truth for icon-per-concept (15 section 6.10).",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [],
+  "existing_files": [
+   "web/package.json"
+  ],
+  "new_files": [
+   "web/src/ui/icons.js"
+  ],
+  "details": "Export a named map (home, inbox, leads, calendar, contacts, receptionist, knowledge, settings, integrations, ops, snooze, spam, test, phone-in, transfer-failed, missed, chat, form, sms, email, unanswered, booked, ai, note, assignee, done...). Verify every lucide-react 1.84 name exists (kanban-square vs square-kanban, phone-callback vs phone-outgoing, chart-no-axes-column); fall back with a comment where renamed. Defaults size 16, strokeWidth 1.75, aria-hidden. Unit test imports every mapped icon.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: every map entry resolves to a component"
+  ],
+  "acceptance_criteria": [
+   "No undefined icon in the map",
+   "Test fails if lucide upgrade removes a name",
+   "Defaults match 15 section 6.10"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Map merged; list of renamed icons recorded in the PR."
+ },
+ {
+  "id": "UX-005",
+  "title": "Locale-aware format helpers",
+  "workstream": "UX",
+  "objective": "One module for phone, money, date, time, relative time, duration, counts, percent, timezone labels (15 section 7.2).",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "FE:i18n infrastructure and locale/workspace timezone provider"
+  ],
+  "existing_files": [
+   "web/src/lib/i18n.js"
+  ],
+  "new_files": [
+   "web/src/ui/format.js",
+   "web/src/ui/format.test.js"
+  ],
+  "details": "Wrap Intl (NumberFormat, DateTimeFormat, RelativeTimeFormat, PluralRules). FR rules: narrow no-break space before : ; ? ! and inside guillemets, euro after amount with NBSP, phone grouping 06 12 34 42 18, masked 06 •• •• 42 18, relative up to 6 h then absolute, duration '3 min 12'. Inputs: E.164 phone, UTC ISO timestamps, workspace IANA tz. Label '(heure de Lyon)' when workspace tz differs from browser tz. No moment/dayjs dependency.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: table-driven FR and EN cases from 15 section 7.2",
+   "DST edge cases"
+  ],
+  "acceptance_criteria": [
+   "Every row of the 15 section 7.2 table is covered by a passing test",
+   "Timestamps render in workspace tz not browser tz",
+   "Plurals use ICU rules"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Module and tests merged; FE can import without further changes."
+ },
+ {
+  "id": "UX-006",
+  "title": "Button family, DropdownMenu, CopyButton",
+  "workstream": "UX",
+  "objective": "Implement 15 section 6.1.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-002",
+   "UX-004"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/primitives/Button.jsx",
+   "web/src/ui/primitives/IconButton.jsx",
+   "web/src/ui/primitives/DropdownMenu.jsx",
+   "web/src/ui/primitives/CopyButton.jsx"
+  ],
+  "details": "Variants primary, secondary, ghost, danger, link; sizes 28/36/44; loading state keeps width and sets aria-busy; IconButton requires label and Tooltip; SplitButton; DropdownMenu on Radix (or Base UI per D-UX-3) with typeahead, destructive item last; CopyButton toasts 'Copie'. Disabled style per 15 (surface-3 fill, no opacity) with optional reason tooltip. Coarse pointer forces 44.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: variants render, loading disables click",
+   "axe in gallery"
+  ],
+  "acceptance_criteria": [
+   "On-brand text contrast 5.58:1 verified",
+   "One primary variant documented; loading keeps width",
+   "Menu is fully keyboard operable"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-007",
+  "title": "Field, Input, Textarea, Select, Combobox",
+  "workstream": "UX",
+  "objective": "Implement 15 section 6.2 core text and choice inputs.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-002"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/primitives/Field.jsx",
+   "web/src/ui/primitives/Input.jsx",
+   "web/src/ui/primitives/Textarea.jsx",
+   "web/src/ui/primitives/Select.jsx",
+   "web/src/ui/primitives/Combobox.jsx"
+  ],
+  "details": "Field wires label, helper, error (icon + text) with aria-describedby and aria-invalid; '(facultatif)' suffix; Input/Textarea 36px (44 coarse) with line-input border and brand focus; Textarea autogrow to 8 rows with counter at 80%; Select typeahead; Combobox searchable with async option source and empty text. autocomplete attributes supported.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: aria wiring",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Label always visible, never placeholder-only",
+   "Error linked via aria-describedby",
+   "Border contrast >= 3:1 in both themes"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-008",
+  "title": "Checkbox, Radio, Switch, SegmentedControl, SearchInput",
+  "workstream": "UX",
+  "objective": "Implement choice controls and search (15 section 6.2).",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-007"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/primitives/Checkbox.jsx",
+   "web/src/ui/primitives/RadioGroup.jsx",
+   "web/src/ui/primitives/Switch.jsx",
+   "web/src/ui/primitives/SegmentedControl.jsx",
+   "web/src/ui/primitives/SearchInput.jsx"
+  ],
+  "details": "Checked state brand fill with on-brand mark; unchecked border line-input; Switch label left; SegmentedControl max 4 options with aria-pressed group; SearchInput with leading icon, clear, 250 ms debounce, '/' shortcut focus (Kbd hint), Esc clears. RadioGroup supports card variant (for industry tiles and voice cards).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: debounce, keyboard",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Controls reach 3:1 boundary contrast",
+   "'/' focuses search only when no input is focused",
+   "Radio card variant supports arrow keys"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-009",
+  "title": "PhoneInput, Money/Number inputs, Date and Time inputs, DateRangePicker",
+  "workstream": "UX",
+  "objective": "Implement 15 section 6.2 specialised inputs.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "UX-007",
+   "UX-005"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/primitives/PhoneInput.jsx",
+   "web/src/ui/primitives/NumberInput.jsx",
+   "web/src/ui/primitives/DateInput.jsx",
+   "web/src/ui/primitives/TimeInput.jsx",
+   "web/src/ui/primitives/DateRangePicker.jsx"
+  ],
+  "details": "PhoneInput normalises to E.164 on blur (libphonenumber-js, licence check by AUD) and displays French grouping; invalid -> 'Numero invalide'. Money/Number right-aligned tabular with unit suffix. Date/Time in locale format and workspace tz, calendar popover, typing allowed. DateRangePicker with presets (Today, 7, 30 days).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: E.164 normalisation FR cases",
+   "Keyboard date entry"
+  ],
+  "acceptance_criteria": [
+   "06 12 34 42 18 stores +33612344218",
+   "Keyboard-only date selection works",
+   "Workspace timezone used for 'today'"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-010",
+  "title": "Dialog, ConfirmDialog, Popover, Tooltip",
+  "workstream": "UX",
+  "objective": "Implement 15 section 6.4 overlays (non-drawer).",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-006"
+  ],
+  "existing_files": [
+   "web/src/components/Dialogs.jsx"
+  ],
+  "new_files": [
+   "web/src/ui/primitives/Dialog.jsx",
+   "web/src/ui/primitives/ConfirmDialog.jsx",
+   "web/src/ui/primitives/Popover.jsx",
+   "web/src/ui/primitives/Tooltip.jsx"
+  ],
+  "details": "Radix Dialog with focus trap and return, Esc, scrim; sizes 480 / 560 (DiffDialog); ConfirmDialog title as question, consequence sentence, danger fill confirm right, optional type-to-confirm; Popover <= 320; Tooltip 400 ms delay, shown on keyboard focus, never essential content. Replace legacy Dialogs.jsx usage later (FE).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: focus return",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Focus returns to the opener on close",
+   "Destructive confirm button is never the default focus",
+   "Tooltip appears on keyboard focus"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-011",
+  "title": "Drawer and Sheet",
+  "workstream": "UX",
+  "objective": "Implement 15 section 6.4 Drawer (640) and mobile Sheet.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-010"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/primitives/Drawer.jsx",
+   "web/src/ui/primitives/Sheet.jsx"
+  ],
+  "details": "Right drawer min(640, 100vw-48), slide 180 ms, focus trap, Esc, scrim click closes unless dirty (then ConfirmDialog); header with title/actions/close and optional sticky footer; role=dialog aria-labelledby; below 768 renders as full-screen Sheet with back arrow; bottom sheet variant with visible close button and handle. Exposes onRequestClose and dirty prop; URL sync is FE's.",
+  "ui_behavior": "Drawer opens over lists keeping scroll position.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: dirty-close flow, focus return",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Esc closes and returns focus to opener row",
+   "Dirty drawer asks before closing",
+   "<768 px renders as full-screen sheet"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-012",
+  "title": "Toast, Banner, InlineAlert, Spinner",
+  "workstream": "UX",
+  "objective": "Implement 15 section 6.5 feedback and 6.4 toast.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-006"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/primitives/Toaster.jsx",
+   "web/src/ui/primitives/Banner.jsx",
+   "web/src/ui/primitives/InlineAlert.jsx",
+   "web/src/ui/primitives/Spinner.jsx"
+  ],
+  "details": "Toast via sonner: bottom-right (top mobile), 5 s, Undo action, errors persistent, polite/assertive live regions, max 3. Banner variants info/warning/danger/demo with icon + sentence + one action, dismissible only when not ongoing. InlineAlert for cards. Spinner 16px.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: Undo callback",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Undo toast lasts 5 s and restores state via callback",
+   "Errors persist until dismissed",
+   "Status never colour-only"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-013",
+  "title": "EmptyState, Skeleton, ErrorState, UsageMeter and the honesty kit",
+  "workstream": "UX",
+  "objective": "Implement states (15 section 6.5) and the Milestone A honesty pattern (15 section 9).",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-006",
+   "UX-014"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/composites/EmptyState.jsx",
+   "web/src/ui/composites/Skeleton.jsx",
+   "web/src/ui/composites/ErrorState.jsx",
+   "web/src/ui/composites/UsageMeter.jsx",
+   "web/src/ui/composites/ConnectionBadge.jsx",
+   "web/src/ui/composites/DemoBanner.jsx",
+   "web/src/ui/composites/NotConnectedPanel.jsx"
+  ],
+  "details": "EmptyState variants first-use, filtered, done (the only emoji); Skeleton with breathe (static under reduced motion) and presets for rows, tiles, chart; ErrorState per block with retry; ProgressBar/UsageMeter thresholds neutral <80, warning 80-99, danger >=100 with numbers; ConnectionBadge (Connecte, Non connecte, Simule, Erreur, En attente); DemoBanner non-dismissible with 'Ce qui est simule' link; NotConnectedPanel with no buttons. Dependency on UX-014 for Badge.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: usage thresholds",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Every state has icon + text",
+   "UsageMeter always shows numbers",
+   "NotConnectedPanel renders no interactive control"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-014",
+  "title": "Badge, OutcomeChip, StageBadge, Avatar, Kbd",
+  "workstream": "UX",
+  "objective": "Implement 15 section 6.6 identity and status atoms.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-004",
+   "UX-002"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/primitives/Badge.jsx",
+   "web/src/ui/composites/OutcomeChip.jsx",
+   "web/src/ui/composites/StageBadge.jsx",
+   "web/src/ui/primitives/Avatar.jsx",
+   "web/src/ui/primitives/Kbd.jsx"
+  ],
+  "details": "Badge 20px tint; OutcomeChip fixed map (prospect, booked, to-call, transfer-failed, unanswered, info-given, spam, test, simulated) with icon + word; StageBadge neutral ramp (Won success, Lost neutral); Avatar initials with 6 warm-neutral hashed tints and AI avatar (audio-lines, 'Receptionniste'); AvatarStack. Stage and outcome labels come from props (template-driven labels from WF).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: outcome map completeness",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "No colour-only status",
+   "Lost renders neutral not danger",
+   "AI avatar has accessible name"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-015",
+  "title": "Navigation parts: Tabs, Breadcrumbs, Pagination, Stepper, SectionNav, PageHeader",
+  "workstream": "UX",
+  "objective": "Implement 15 section 6.3 non-shell navigation.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-006"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/composites/Tabs.jsx",
+   "web/src/ui/composites/Breadcrumbs.jsx",
+   "web/src/ui/composites/Pagination.jsx",
+   "web/src/ui/composites/Stepper.jsx",
+   "web/src/ui/composites/SectionNav.jsx",
+   "web/src/ui/composites/PageHeader.jsx"
+  ],
+  "details": "Tabs with underline ember indicator and counts; Stepper (completed check, current ring, backward-click only, collapses to 'Etape 3 sur 6' on mobile); SectionNav items with status dot plus hidden text; PageHeader with single primary action slot, sticky option; Pagination cursor 'Charger plus' + count text. Components are router-agnostic (accept href/onClick).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: aria-current, aria-selected",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Stepper marks aria-current=step",
+   "SectionNav dots have text equivalents",
+   "PageHeader renders exactly one h1"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-016",
+  "title": "Sidebar, NavItem, MobileTabBar and shell pieces",
+  "workstream": "UX",
+  "objective": "Implement 15 sections 6.3 and 6.8 shell components, presentational only.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-015",
+   "UX-014",
+   "UX-003"
+  ],
+  "existing_files": [
+   "web/src/components/Sidebar.jsx"
+  ],
+  "new_files": [
+   "web/src/ui/composites/Sidebar.jsx",
+   "web/src/ui/composites/NavItem.jsx",
+   "web/src/ui/composites/MobileTabBar.jsx",
+   "web/src/ui/composites/ReceptionistStatusPill.jsx",
+   "web/src/ui/composites/UserMenu.jsx",
+   "web/src/ui/composites/WorkspaceSwitcher.jsx",
+   "web/src/ui/composites/LiveCallPill.jsx"
+  ],
+  "details": "Sidebar 232/56 collapsible (state in localStorage), sections and slots; NavItem 32/40px with count and needs-action pill, active tint + 2px ember bar, aria-current; MobileTabBar 5 items with safe-area inset; StatusPill 4 states (Active, En pause, Pas en ligne, Probleme) with popover (pause/resume, test hint) and read-only mode for staff; UserMenu (profile, language, theme, help, sign out); WorkspaceSwitcher hidden for one workspace; LiveCallPill with orbiting conic border (registered @property, static under reduced motion). Items come from props so FE drives role-based visibility from capabilities.",
+  "ui_behavior": "Per role navigation of 03-UX-UI-PLAN 5.2.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: collapse persistence, aria-current",
+   "Visual: both themes"
+  ],
+  "acceptance_criteria": [
+   "Nav items are data-driven, no role names inside the component",
+   "Orbit border only on LiveCallPill and static with reduced motion",
+   "Collapsed sidebar shows tooltips with labels"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-017",
+  "title": "DataTable",
+  "workstream": "UX",
+  "objective": "Implement 15 section 7.1 on TanStack Table.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "UX-008",
+   "UX-013"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/composites/DataTable.jsx"
+  ],
+  "details": "Sticky header with aria-sort, 44px rows, no zebra, hover/selected, row click opens drawer while first cell is the real link, hover/focus checkboxes and bulk bar, right-aligned tabular numeric columns, truncation with tooltip, em-dash for empty, sticky first column, inner horizontal scroll, card-list rendering below 768 (primary + 2 secondary fields via column meta), virtualisation above 200 rows (tanstack-virtual), built-in empty/loading/error slots. Add @tanstack/react-table dependency (D-UX-3).",
+  "ui_behavior": "Tables become card lists on phones.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: selection, sorting, aria",
+   "axe",
+   "Perf: 1000 rows scroll"
+  ],
+  "acceptance_criteria": [
+   "Row opens via keyboard Enter on first cell",
+   "Card list at <768 shows same data",
+   "1000 rows scroll without jank"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-018",
+  "title": "Form composites: FormSection, StickySaveBar, InlineEdit/FieldGrid, SortableList, RuleRow",
+  "workstream": "UX",
+  "objective": "Implement 15 section 6.2 composite form patterns.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "UX-007",
+   "UX-011"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/composites/FormSection.jsx",
+   "web/src/ui/composites/StickySaveBar.jsx",
+   "web/src/ui/composites/InlineEdit.jsx",
+   "web/src/ui/composites/FieldGrid.jsx",
+   "web/src/ui/composites/SortableList.jsx",
+   "web/src/ui/composites/RuleRow.jsx"
+  ],
+  "details": "StickySaveBar shows only when dirty and exposes a blocker contract for FE router; InlineEdit Enter saves, Esc cancels, saving spinner then check, 'non demande' placeholder, 'modifie par' meta; SortableList with dnd-kit pointer + keyboard sensors and live-region announcements; RuleRow fixed sentence template with selects only. Add @dnd-kit dependency (D-UX-3).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: keyboard reorder announcements",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Reorder works with keyboard and screen-reader announcements",
+   "Save bar absent when not dirty",
+   "InlineEdit rolls back on error"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-019",
+  "title": "Data-display composites",
+  "workstream": "UX",
+  "objective": "Implement StatTile, KeyValue, Timeline, SummaryCard, NeedsActionRow, ChecklistCard, DiffList and task row (15 section 6.6).",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "UX-014",
+   "UX-005"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/composites/StatTile.jsx",
+   "web/src/ui/composites/KeyValue.jsx",
+   "web/src/ui/composites/Timeline.jsx",
+   "web/src/ui/composites/SummaryCard.jsx",
+   "web/src/ui/composites/NeedsActionRow.jsx",
+   "web/src/ui/composites/ChecklistCard.jsx",
+   "web/src/ui/composites/DiffList.jsx",
+   "web/src/ui/composites/TaskRow.jsx"
+  ],
+  "details": "StatTile: label with tooltip definition, stat value, delta arrow + text, whole tile a link, no sparkline. Timeline grouped by day headings. SummaryCard with next-step line, 'Genere par IA' and report link. NeedsActionRow type icon, context, relative time, inline action, done button. ChecklistCard n/m progress. DiffList before/after. TaskRow: checkbox, title, linked chip, due text with icon (overdue = danger icon + 'en retard').",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: delta rendering, overdue text",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Delta always has arrow and words",
+   "Overdue never conveyed by colour only",
+   "Tile is one focusable link"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-020",
+  "title": "InboxRow, LeadCard, KanbanBoard",
+  "workstream": "UX",
+  "objective": "Implement list rows and Kanban (15 sections 6.6, 7.4).",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "UX-014",
+   "UX-028"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/composites/InboxRow.jsx",
+   "web/src/ui/composites/LeadCard.jsx",
+   "web/src/ui/composites/KanbanBoard.jsx"
+  ],
+  "details": "InboxRow 72px with unread weight + aria-label, needs-action dot with text, outcome chips, assignee avatar, selected state; LeadCard with next-step state; KanbanBoard 280px columns, header count + estimated sum, dnd-kit pointer and keyboard drag with announcements, 'Deplacer vers...' menu on each card, drop-rejected snap-back callback, mobile single-column snap with column selector, onDropToColumn returns a promise so FE can open reason dialogs and cancel.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: keyboard drag path",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Card can be moved with keyboard only and via menu",
+   "Cancelled drop returns card to origin",
+   "Mobile shows one column per screen"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-021",
+  "title": "Calendar components",
+  "workstream": "UX",
+  "objective": "Implement 15 section 7.5: WeekGrid, DayView, ListView, EventBlock.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "UX-014",
+   "UX-005"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/composites/calendar/WeekGrid.jsx",
+   "web/src/ui/composites/calendar/DayView.jsx",
+   "web/src/ui/composites/calendar/AgendaList.jsx",
+   "web/src/ui/composites/EventBlock.jsx"
+  ],
+  "details": "CSS-grid week with workspace hours padded to whole hours, 24px per 30 min, hatched closed hours, now-line, overlap splitting with +n overflow, role=grid with full-text event labels, AI marker with tooltip, cancelled style, keyboard move by 30 min with live announcement, onMove callback returning a promise (snap back on conflict), team-member columns in day view, list view grouped by day. Pure presentational; data and tz supplied by props.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: overlap layout algorithm",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Overlapping events never hide each other",
+   "Event keyboard reschedule announced",
+   "Closed hours hatched with legend"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-022",
+  "title": "TranscriptView and AudioPlayer",
+  "workstream": "UX",
+  "objective": "Implement 15 section 6.6 transcript and audio.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "UX-014"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/composites/TranscriptView.jsx",
+   "web/src/ui/composites/AudioPlayer.jsx"
+  ],
+  "details": "Turns labelled Receptionniste/caller, tool events as system rows, in-transcript search with count, per-turn 'Aller a 0:47' button, click to seek (+-1 s). AudioPlayer play/pause, 1x/1.5x/2x, scrubber with outcome markers, Space and arrows, 'Enregistrement desactive' and 'Appel simule - pas d'enregistrement' states. Audio source is a prop (signed URL from VOX).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: seek mapping",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Seek lands within 1 s of turn start",
+   "Player keyboard-operable",
+   "Absent audio shows explanatory text, not a dead player"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-023",
+  "title": "Charts: ChartFrame, StackedBarChart, HBarList",
+  "workstream": "UX",
+  "objective": "Implement 15 sections 6.7 and 8.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "UX-001"
+  ],
+  "existing_files": [
+   "web/src/components/LunexAnalytics.jsx"
+  ],
+  "new_files": [
+   "web/src/ui/charts/ChartFrame.jsx",
+   "web/src/ui/charts/StackedBarChart.jsx",
+   "web/src/ui/charts/HBarList.jsx"
+  ],
+  "details": "ChartFrame (title, definition tooltip, footnote, visually-hidden data table, empty/loading/error). StackedBarChart on Recharts: max 3 series, ember / warm neutral / ink palette from tokens, 1px surface gap, zero baseline, integer ticks, text legend that toggles series, keyboard-focusable bars with full-sentence tooltip, onBarClick. HBarList in HTML/CSS (accessible, clickable). No pies, gauges or sparklines.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: hidden table equals data",
+   "axe",
+   "Contrast of series pairs"
+  ],
+  "acceptance_criteria": [
+   "Hidden table matches visible data",
+   "Bars focusable and clickable by keyboard",
+   "Colours come from chart tokens, not hex"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-024",
+  "title": "VoiceLevel",
+  "workstream": "UX",
+  "objective": "Implement the identity component (15 section 6.9).",
+  "priority": "P2",
+  "milestone": "A",
+  "phase": 5,
+  "dependencies": [
+   "UX-001"
+  ],
+  "existing_files": [
+   "web/src/components/HeroEqualizer.jsx"
+  ],
+  "new_files": [
+   "web/src/ui/composites/VoiceLevel.jsx"
+  ],
+  "details": "Canvas or CSS blocks (4px, gap 2px, 5-9 columns, ember ramp 46%-100%) driven by an AnalyserNode RMS value prop; static at rest height when silent or reduced motion; polite live text 'Leo parle... / Vous parlez...'; never animates without a level input. Not used until real audio exists (browser voice test, B or local preview).",
+  "ui_behavior": "Meter mirrors real audio only.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: static when level=0 or reduced motion"
+  ],
+  "acceptance_criteria": [
+   "Never animates without audio input",
+   "Reduced motion renders static blocks",
+   "Text status announced politely"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-025",
+  "title": "PublicShell and accent validator",
+  "workstream": "UX",
+  "objective": "Implement 15 section 11 customer-facing shell.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "UX-002"
+  ],
+  "existing_files": [
+   "web/src/components/LunexIntake.jsx",
+   "web/src/components/LunexBooking.jsx",
+   "web/src/components/LunexChat.jsx"
+  ],
+  "new_files": [
+   "web/src/ui/composites/PublicShell.jsx",
+   "web/src/ui/composites/ChatThread.jsx",
+   "web/src/ui/lib/accent.js"
+  ],
+  "details": "PublicShell: business name header, optional FR/EN switch, single column <=480, public-body 16px, 44px controls, footer 'Propulse par Lunex - Confidentialite', light default following prefers-color-scheme, noindex helper. ChatThread (role=log, polite, assistant bubbles surface-2, customer brand-tint, static typing text, inline retry, AI disclosure header, tool-result KeyValue card). accent.js validates a business accent (on-accent 4.5:1, accent 3:1 on white) else falls back to ember (P1 usage). Used by FE for /b, /m, /c.",
+  "ui_behavior": "Widget and booking pages look like the business, not like the app.",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: accent validator",
+   "axe",
+   "320px reflow"
+  ],
+  "acceptance_criteria": [
+   "Shell renders at 320 px without horizontal scroll",
+   "ChatThread announces new assistant messages once",
+   "Accent validator rejects low-contrast colours"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-026",
+  "title": "Ops chrome",
+  "workstream": "UX",
+  "objective": "Implement 15 section 12 operator surface chrome.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 6,
+  "dependencies": [
+   "UX-016"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/src/ui/composites/OpsTopBar.jsx",
+   "web/src/ui/composites/EnvTag.jsx",
+   "web/src/ui/composites/SupportAccessBanner.jsx"
+  ],
+  "details": "Permanent top bar in char-950 in both themes, shield icon + 'Lunex Ops', environment tag (local/staging/prod, prod in danger tint with text), operator menu slot; SupportAccessBanner warning with tenant, scope, expiry countdown and 'Terminer' action; 'Contenu masque' placeholder component for tenant content without a grant.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Presentational only; access decisions are server-side (SEC/BE).",
+  "tests": [
+   "Unit: env tag variants",
+   "axe"
+  ],
+  "acceptance_criteria": [
+   "Operator chrome cannot be confused with a tenant workspace",
+   "Banner shows expiry time and end action",
+   "Prod tag has text not colour only"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-027",
+  "title": "Component gallery /__ui",
+  "workstream": "UX",
+  "objective": "Dev-only route showing every component in every state.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 2,
+  "dependencies": [
+   "UX-006",
+   "UX-007",
+   "UX-010",
+   "UX-011",
+   "UX-012",
+   "UX-013",
+   "UX-014",
+   "UX-015",
+   "UX-016",
+   "UX-017",
+   "UX-018",
+   "UX-019",
+   "UX-020",
+   "UX-021",
+   "UX-022",
+   "UX-023",
+   "UX-025"
+  ],
+  "existing_files": [
+   "web/src/App.jsx",
+   "web/vite.config.js"
+  ],
+  "new_files": [
+   "web/src/ui/gallery/Gallery.jsx",
+   "web/src/ui/gallery/fixtures.js"
+  ],
+  "details": "Route /__ui excluded from production builds (import.meta.env.DEV or Vite define), controls for theme, locale (FR/EN), width (375/768/1280), reduced motion, text growth +30%; fixture data from the fictional Demenagements Martin set; every component rendered default/hover/focus/disabled/loading/error where applicable; stable ids so QA can run axe and visual snapshots. No new toolchain (not Storybook).",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Dev-only; must not ship in production build.",
+  "tests": [
+   "Playwright axe scan hook (QA)",
+   "Build test: route absent in production bundle"
+  ],
+  "acceptance_criteria": [
+   "Production bundle does not include the gallery",
+   "Every component of 15 section 6 appears",
+   "FR and EN and +30% text toggles work"
+  ],
+  "complexity": "L",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-028",
+  "title": "Accessibility utilities",
+  "workstream": "UX",
+  "objective": "Shared a11y building blocks used by the shell and lists.",
+  "priority": "P0",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-002"
+  ],
+  "existing_files": [
+   "web/src/index.css"
+  ],
+  "new_files": [
+   "web/src/ui/a11y/SkipLink.jsx",
+   "web/src/ui/a11y/LiveRegion.jsx",
+   "web/src/ui/a11y/useRovingTabindex.js",
+   "web/src/ui/a11y/useReducedMotion.js",
+   "web/src/ui/a11y/useFocusReturn.js"
+  ],
+  "details": "SkipLink 'Aller au contenu'; LiveRegion polite/assertive with announce(); useRovingTabindex for lists and tables (arrows, Home/End, Enter); useReducedMotion hook (for framer-motion and canvas); useFocusReturn restoring focus to the opener; documented usage rules from 15 section 10.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Unit: roving index behaviour",
+   "Hook tests"
+  ],
+  "acceptance_criteria": [
+   "Roving tabindex gives one tab stop per list",
+   "announce() produces a single live message",
+   "Focus returns to opener after overlay closes"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-029",
+  "title": "Brand assets: wordmark, favicon, remove DentAi mark",
+  "workstream": "UX",
+  "objective": "Remove DentAi tooth mark from Lunex and align brand assets (15 section 0.3).",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 1,
+  "dependencies": [
+   "UX-001"
+  ],
+  "existing_files": [
+   "web/src/components/Brand.jsx",
+   "web/public/favicon.svg",
+   "web/index.html",
+   "web/public/lunex-script.ttf",
+   "web/public/lunex-vibes.ttf"
+  ],
+  "new_files": [
+   "web/public/favicon-dark.svg"
+  ],
+  "details": "Brand.jsx: Wordmark renders 'lunex.ai' in DM Sans 500, -0.035em, ember in app and marketing; remove tooth Mark from every Lunex surface (Sidebar legacy stays only under LegacyDentAi). New favicon (ember mark on charcoal and a light variant via prefers-color-scheme media in SVG). Unreferenced script fonts are removed from public/ with their licence files unless AUD/PRD keep them; page titles use 'Lunex'.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Grep test: no tooth Mark import in Lunex routes"
+  ],
+  "acceptance_criteria": [
+   "No DentAi mark visible in any Lunex route",
+   "Favicon works in light and dark browser UI",
+   "No unreferenced font assets remain"
+  ],
+  "complexity": "S",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ },
+ {
+  "id": "UX-030",
+  "title": "Contrast test and token lint rule",
+  "workstream": "UX",
+  "objective": "Automate the 15 section 10 and 14 gates.",
+  "priority": "P1",
+  "milestone": "A",
+  "phase": 7,
+  "dependencies": [
+   "UX-001"
+  ],
+  "existing_files": [],
+  "new_files": [
+   "web/scripts/contrast-check.mjs",
+   "web/scripts/lint-tokens.mjs",
+   "web/src/ui/__tests__/contrast.test.js"
+  ],
+  "details": "Script computes WCAG 2.x contrast for every declared pair (text 4.5:1, non-text 3:1) in both themes, including the forbidden ink-3-on-surface-3 case, and fails CI on regression; lint script (ESLint rule or simple stylelint/regex) rejects raw hex, arbitrary Tailwind colour values and radius above 12 in web/src outside tokens.css and landing.css; add eslint-plugin-jsx-a11y config. Wire to npm scripts (test:contrast, lint:tokens) for QA's CI.",
+  "ui_behavior": "",
+  "endpoints": [],
+  "db_changes": "",
+  "security": "Client-side only; no secrets, no dangerouslySetInnerHTML, no third-party network calls at runtime.",
+  "tests": [
+   "Self-test with a failing fixture"
+  ],
+  "acceptance_criteria": [
+   "CI fails on a pair below threshold",
+   "Lint rejects #fff in a component",
+   "Existing code passes or has a tracked allowlist"
+  ],
+  "complexity": "M",
+  "definition_of_done": "Component matches 15-DESIGN-SYSTEM.md section noted, uses only semantic tokens, appears in the gallery (UX-027) in all states, passes axe with no serious violation, keyboard-operable, FR and EN strings externalised."
+ }
+]

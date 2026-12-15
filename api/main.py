@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
 from api.knowledge import router as knowledge_router
+from api.lunex import router as lunex_router
 from dentai import config
 from dentai.llm.providers import ollama_available, prime_ollama
 from dentai.orchestrator import GREETING, Receptionist
@@ -27,8 +28,9 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="DentAi API", description="AI receptionist for a dental clinic", lifespan=lifespan)
+app = FastAPI(title="Lunex.ai API", description="AI receptionist for service businesses", lifespan=lifespan)
 app.include_router(knowledge_router)
+app.include_router(lunex_router)
 # In development the Vite server proxies /api, so CORS only matters when the web app is served from another origin.
 _DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
 app.add_middleware(CORSMiddleware, allow_methods=["*"], allow_headers=["*"],

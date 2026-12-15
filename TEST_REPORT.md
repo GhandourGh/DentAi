@@ -1,0 +1,13 @@
+# Verification report
+
+- Latest regression run: **449 tests passed**. Backup tests use isolated SQLite files. Readiness tests exercise missing files, uninitialized SQLite, and missing or unreachable Ollama. On the running local preview, all three readiness checks passed. The last production frontend build passed before these backend-only changes.
+
+- `.venv/bin/python -m pytest -q`: 442 passed. Lunex tests cover password sessions and recovery, tenant isolation, duplicate leads, approved lead drafts, concurrent booking overlap, booking and cancellation, demo isolation, failed-provider recovery, customer intake revocation and ownership, public chat, transcript linking, team permissions and session revocation, the staging entry point, and non-destructive schema migration. Model behavior and SMTP delivery are stubbed in those tests.
+- `npm --prefix web run build`: passed.
+- Live integration smoke test through Vite → FastAPI → local Qwen 2.5 3B: French auto-repair pricing question streamed “Le contrôle des freins coûte 39 €.” and returned a terminal completion event.
+- Live structured-output smoke test: Qwen returned the fictional visitor name, email, and requested service, and the response passed the lead-draft schema. The automated suite also checks authenticated CSV exports stay scoped to the requesting business.
+- Live public chat smoke test on a temporary SQLite database: Qwen streamed the configured €27 French bike repair answer, and the owner could read the completed transcript. Vite returns `frame-ancestors 'none'` for the workspace and allows framing on the receptionist route. The third-party iframe flow was not verified in a browser.
+- Started the built Lunex-only server on an ephemeral loopback port with a temporary database. Verified registration, workspace frame protection, allowed receptionist framing, confirmed online booking, owner calendar visibility, customer cancellation, and absence of the legacy chat API.
+- Live Qwen smoke test on temporary data: a French appointment request emitted a booking suggestion and streamed a reply without making a calendar write. Submitting the booking separately created the appointment and linked its inbox entry to the chat.
+- The running local deployment reports recovery disabled as expected. Test doubles verify TLS configuration, generic responses for known and unknown accounts, one-use and expired tokens, reset notifications, and session revocation. No actual email was sent.
+- Browser verification was attempted, but the browser access host was unavailable. Visual/mobile and end-to-end account flows through the browser are unverified. No public deployment or external provider was tested.
