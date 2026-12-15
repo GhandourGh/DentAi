@@ -27,7 +27,7 @@ export default function LunexCalendarDownload({ appointment }) {
   const events = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Lunex.ai//Appointments//EN',
+    'PRODID:-//NEXU//Appointments//EN',
     'BEGIN:VEVENT',
     `UID:${appointment.reference}@lunex.ai`,
     `DTSTAMP:${calendarTime(Date.now() / 1000)}`,

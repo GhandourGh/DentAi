@@ -8,7 +8,7 @@ export function HeroEqualizer() {
     const canvas = ref.current;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const accent = getComputedStyle(canvas).getPropertyValue('--ember').trim();
+    const accent = getComputedStyle(canvas).getPropertyValue('--accent').trim() || '#25D366';
     const palette = Array.from({ length: ROWS }, (_, row) => {
       const strength = Math.min(1, 0.46 + row * 0.09);
       return Array.from({ length: 3 }, (_, channel) => {

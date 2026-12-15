@@ -26,7 +26,7 @@ export default function LunexJoinTeam() {
     <div className="service-landing lunex-workspace">
       <main className="service-wrap service-section">
         <section className="service-panel lunex-auth">
-          <h1>Join a Lunex.ai workspace</h1>
+          <h1>Join a NEXU workspace</h1>
           {error && <p role="alert" className="lunex-error">{error}</p>}
           {valid ? (
             <form onSubmit={join}>

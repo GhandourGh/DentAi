@@ -237,7 +237,7 @@ export function LunexChat({ example, publicLink, welcome, onComplete, onConversa
           <BookingProposal key={proposal.id} proposal={proposal} publicLink={publicLink} conversation={session.current} english={!proposal.french} />
         ) : (
           <div key={index} className={`service-message${role === 'user' ? ' service-message-caller' : ''}`}>
-            <strong>{role === 'user' ? t('Vous', 'You') : 'Lunex.ai'}</strong>
+            <strong>{role === 'user' ? t('Vous', 'You') : 'NEXU'}</strong>
             <p>{text || t('Réponse en cours…', 'Working on a reply…')}</p>
           </div>
         ))}

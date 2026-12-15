@@ -156,7 +156,7 @@ export default function LunexWorkspace() {
   return (
     <div className="service-landing lunex-workspace">
       <header className="service-wrap service-nav">
-        <a className="service-brand" href="/">lunex.ai</a>
+        <a className="service-brand" href="/">NEXU</a>
         {data && <button className="service-outline" disabled={busy} onClick={() => action('/logout', 'POST', () => { setData(null); setTab('Overview'); setEditing(null); })}>Log out</button>}
       </header>
       <main className="service-wrap service-section">
@@ -164,7 +164,7 @@ export default function LunexWorkspace() {
         {notice && <p className="lunex-notice" role="status">{notice}</p>}
         {loading ? <p role="status">Loading workspace…</p> : !data ? (
           <section className="service-panel lunex-auth">
-            <h1>{register ? 'Create your workspace' : 'Sign in to Lunex.ai'}</h1>
+            <h1>{register ? 'Create your workspace' : 'Sign in to NEXU'}</h1>
             <form key={String(register)} onSubmit={(event) => submit(event, register ? '/register' : '/login', 'POST', null, () => { setTab(register ? 'Business setup' : 'Overview'); })}>
               {register && <label>Business name<input name="business" required minLength={2} maxLength={100} /></label>}
               <label>Email<input name="email" type="email" autoComplete="email" required maxLength={254} /></label>

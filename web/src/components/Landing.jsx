@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, AudioLines, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Languages, Mic, Phone, Users, X } from 'lucide-react';
+import { ArrowUpRight, AudioLines, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Languages, MessageCircle, Mic, Phone, Users, X } from 'lucide-react';
 import { HeroEqualizer } from './HeroEqualizer.jsx';
 import { LunexChat } from './LunexChat.jsx';
 import './landing.css';
 
-const brand = import.meta.env.VITE_DENTAI_BRAND || 'lunex.ai';
+const brand = import.meta.env.VITE_DENTAI_BRAND || 'NEXU';
+const WHATSAPP_DEMO_URL = 'https://api.whatsapp.com/message/UXO4H74EK3VXP1?autoload=1&app_absent=0';
 const sectors = [
   ['Déménagement', 'Moving companies'],
   ['Garages', 'Auto repair'],
@@ -65,7 +66,7 @@ function Capabilities({ t }) {
 
 function CallWorkflow({ t }) {
   const cards = [
-    [AudioLines, t('Accueil vocal naturel', 'Natural voice answering'), t('Lunex.ai répond avec les informations de votre entreprise et demande ce dont le client a besoin.', 'Lunex.ai answers using your business information and asks what the caller needs.')],
+    [AudioLines, t('Accueil vocal naturel', 'Natural voice answering'), t('NEXU répond avec les informations de votre entreprise et demande ce dont le client a besoin.', 'NEXU answers using your business information and asks what the caller needs.')],
     [Phone, t('Répondez même quand vous êtes occupé', 'Answer while you’re busy'), t('Prenez les appels pendant vos interventions, après la fermeture ou quand votre équipe est déjà en ligne.', 'Cover calls while you’re on a job, after hours, or when your team is already on the phone.')],
     [Users, t('Recueillez les bons détails', 'Capture qualified leads'), t('Recueillez les coordonnées, le service recherché et les détails utiles pour préparer un devis ou un rappel.', 'Collect contact details, the service requested, and the context your team needs to quote or call back.')],
     [CalendarDays, t('Facilitez la prise de rendez-vous', 'Collect appointment requests'), t('Notez les disponibilités du client pour que votre équipe puisse confirmer un créneau.', 'Capture the caller’s preferred times so your team can confirm an appointment.')],
@@ -95,7 +96,7 @@ function Industries({ t, onPick }) {
   const [expanded, setExpanded] = useState(false);
   const photos = ['industry-moving.jpg', 'industry-garage.jpg', 'industry-home.jpg', 'industry-realty.jpg', 'industry-wedding.jpg', 'service-team.jpg'];
   const card = (i) => (
-    <a className="service-industry-card" href="#demo" onClick={() => onPick(i)}>
+    <a className="service-industry-card" href={WHATSAPP_DEMO_URL} onClick={() => onPick(i)}>
       <img src={`/${photos[i]}`} alt="" loading="lazy" />
       <span>{t(sectors[i][0], sectors[i][1])}</span>
     </a>
@@ -114,7 +115,7 @@ function Industries({ t, onPick }) {
           <div className="service-industry-copy">
             <h3>{t('Captez les demandes de devis en déplacement.', 'Capture quote requests while you’re on the move.')}</h3>
             <p>{t('Recueillez la date, les adresses et les coordonnées pendant que votre équipe est en intervention.', 'Collect move dates, addresses, and contact details while your crew is on a job.')}</p>
-            <a className="service-outline" href="#demo" onClick={() => onPick(0)}>{t('Essayer la démo', 'Try the demo')} <ArrowUpRight size={16} aria-hidden="true" /></a>
+            <a className="service-outline" href={WHATSAPP_DEMO_URL} onClick={() => onPick(0)}>{t('Essayer la démo', 'Try the demo')} <ArrowUpRight size={16} aria-hidden="true" /></a>
           </div>
           {card(1)}
         </div>
@@ -155,7 +156,7 @@ function Integrations({ t }) {
         </p>
         <h2 id="integrations-title">{t('Reliez vos appels aux outils de votre équipe.', 'Bring call follow-up into the tools you use.')}</h2>
         <p>{t('Nous prévoyons de transmettre les demandes à HubSpot, d’alerter votre équipe dans Slack, de faciliter le suivi via WhatsApp et d’automatiser les étapes suivantes avec Zapier.', 'We’re planning to send leads to HubSpot, notify your team in Slack, follow up via WhatsApp, and automate next steps with Zapier.')}</p>
-        <a className="service-primary" href="#demo">{t('Voir le parcours en démo', 'See the demo workflow')} <ArrowUpRight size={16} aria-hidden="true" /></a>
+        <a className="service-primary" href={WHATSAPP_DEMO_URL}>{t('Voir le parcours en démo', 'See the demo workflow')} <ArrowUpRight size={16} aria-hidden="true" /></a>
       </div>
     </section>
   );
@@ -165,6 +166,16 @@ export function Landing() {
   const [english, setEnglish] = useState(true);
   const [sector, setSector] = useState(0);
   const [demoOpen, setDemoOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const dismissOutside = event => {
+      if (!menuButton.current?.closest('header')?.contains(event.target)) setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
+  }, [menuOpen]);
   const demoDialog = useRef(null);
   const industryPicker = useRef(null);
   const t = (fr, en) => english ? en : fr;
@@ -180,23 +191,33 @@ export function Landing() {
     }}>
       <div className="service-ambient-glow" aria-hidden="true" />
       <div className="service-hero-backdrop">
-      <header className="service-wrap service-nav">
+      <header className="service-wrap service-nav" data-open={menuOpen}
+        onClick={event => { if (event.target.closest('a')) setMenuOpen(false); }}
+        onKeyDown={event => { if (menuOpen && event.key === 'Escape') { setMenuOpen(false); menuButton.current.focus(); } }}>
         <a className="service-brand service-nav-brand" href="#top"><AudioLines size={22} aria-hidden="true" /><span>{brand}</span></a>
-        <nav aria-label={t('Navigation principale', 'Main navigation')}>
+        <button className="service-menu-toggle" type="button" ref={menuButton} aria-label={t('Menu principal', 'Main menu')}
+          aria-expanded={menuOpen} aria-controls="header-menu" onClick={() => setMenuOpen(!menuOpen)}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d={menuOpen ? 'M5 5l14 14M19 5L5 19' : 'M3 5h18M3 12h18M3 19h18'} />
+          </svg>
+        </button>
+        <div className="service-menu-panel" id="header-menu">
+        <nav id="header-links" aria-label={t('Navigation principale', 'Main navigation')}>
           <a className="service-nav-home" href="#top">{t('Accueil', 'Home')}</a>
           <a href="#features">{t('Fonctionnalités', 'Features')}</a><a href="#industries">{t('Secteurs', 'Industries')}</a><a href="#integrations">{t('Intégrations', 'Integrations')}</a>
         </nav>
-        <div className="service-nav-actions">
-          <a className="lunex-login-link" href="/workspace">{t('Connexion', 'Log in')}</a>
-          <a className="service-primary" href={import.meta.env.VITE_LUNEX_BOOKING_URL || '#demo'}>{import.meta.env.VITE_LUNEX_BOOKING_URL ? t('Réserver un appel', 'Book a Call') : t('Essayer la démo', 'Try the demo')}</a>
+        <div className="service-nav-actions" id="header-actions">
+          <a className="lunex-login-link" href="mailto:hello@nexu.studio">{t('Contact', 'Contact')}</a>
+          <a className="service-primary" href={WHATSAPP_DEMO_URL}>{t('Essayer la démo WhatsApp', 'Try the WhatsApp demo')}</a>
+        </div>
         </div>
       </header>
         <section className="service-hero">
           <div className="service-wrap">
-            <p className="service-kicker"><span className="service-kicker-icon" aria-hidden="true"><Mic size={13} /><AudioLines size={10} /></span>AI Voice Command</p>
-            <h1>{t('Votre prochain client appelle. Décrochez.', 'Your next customer is calling. Don’t miss them.')}</h1>
-            <p>{t('Essayez la réception IA sur le web pour recevoir des demandes et gérer les rendez-vous. La prise d’appels téléphoniques est prévue.', 'Try the web receptionist for customer requests and online booking. Live phone answering is planned.')}</p>
-            <div className="service-actions"><a className="service-primary" href="#demo">{t('Essayer la démo', 'Try the demo')} <ArrowUpRight size={17} /></a><a className="service-outline" href="#features">{t('Voir le fonctionnement', 'See how it works')}</a></div>
+            <p className="service-kicker"><span className="service-kicker-icon service-whatsapp-icon" aria-hidden="true"><img src="/integration-whatsapp.svg" alt="" /></span>{t('Réceptionniste IA sur WhatsApp', 'WhatsApp AI receptionist')}</p>
+            <h1>{t('Chaque message peut devenir un rendez-vous.', 'Turn every WhatsApp message into a booked appointment.')}</h1>
+            <p>{t('NEXU répond à vos clients sur WhatsApp, qualifie leur demande et réserve les créneaux disponibles, même quand votre équipe est occupée.', 'NEXU answers customers on WhatsApp, qualifies the request, and books available appointments while your team is busy.')}</p>
+            <div className="service-actions"><a className="service-primary" href="https://api.whatsapp.com/message/UXO4H74EK3VXP1?autoload=1&app_absent=0">{t('Voir la démo WhatsApp', 'Try the WhatsApp demo')} <ArrowUpRight size={17} /></a><a className="service-outline" href="#contact">{t('Nous contacter', 'Contact us')}</a></div>
           </div>
           <HeroEqualizer />
         </section>
@@ -212,7 +233,7 @@ export function Landing() {
             </p>
             <h2 id="handoff-title">{t('L’IA accueille vos clients. Votre équipe prend le relais.', 'The AI greets your customers. Your team takes it from there.')}</h2>
             <p>{t('Les visiteurs peuvent poser des questions ou demander un rappel. Votre équipe retrouve la demande et la conversation dans son espace de travail.', 'Visitors can ask questions or request a callback. Your team can review the request and conversation together in the workspace.')}</p>
-            <a className="service-primary" href="#demo">{t('Voir la démo', 'See it in action')} <ArrowUpRight size={16} aria-hidden="true" /></a>
+            <a className="service-primary" href={WHATSAPP_DEMO_URL}>{t('Voir la démo', 'See it in action')} <ArrowUpRight size={16} aria-hidden="true" /></a>
           </div>
           <img className="service-handoff-photo" src="/lunex-handoff.jpg" alt={t('Une conseillère portant un casque à son bureau', 'A customer service representative wearing a headset at her desk')} width={1600} height={1068} loading="lazy" decoding="async" />
         </section>
@@ -223,12 +244,31 @@ export function Landing() {
             <h2 id="final-cta-title">{t('Transformez les appels manqués en prospects.', 'Turn unanswered calls into leads.')}<br />{t(`Essayez ${brand} dès aujourd’hui.`, `Try ${brand} today.`)}</h2>
             <p>{t('Testez la réception IA sur le web, les demandes de rappel et la prise de rendez-vous en ligne.', 'Try the web receptionist, callback requests, and online booking.')}</p>
             <div className="service-actions">
-              <a className="service-primary" href="#demo">{t('Essayer la démo', 'Try the demo')}</a>
+              <a className="service-primary" href={WHATSAPP_DEMO_URL}>{t('Essayer la démo', 'Try the demo')}</a>
               <a className="service-outline" href="#features">{t('En savoir plus', 'Learn more')}</a>
             </div>
           </div>
         </section>
       </main>
+      <section className="service-wrap service-section service-contact" id="contact" aria-labelledby="contact-title">
+        <div>
+          <p className="service-kicker">{t('Parlons de votre activité', 'Let’s talk about your business')}</p>
+          <h2 id="contact-title">{t('Voyez comment NEXU peut capter plus de demandes.', 'See how NEXU can capture more enquiries.')}</h2>
+          <p>{t('Écrivez-nous directement depuis cette page.', 'Write to us directly from this page.')}</p>
+        </div>
+        <form className="service-contact-form" onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const subject = encodeURIComponent(`NEXU enquiry from ${data.get('name') || 'website visitor'}`);
+          const body = encodeURIComponent(`Name: ${data.get('name')}\nEmail: ${data.get('email')}\n\n${data.get('message')}`);
+          window.location.href = `mailto:hello@nexu.studio?subject=${subject}&body=${body}`;
+        }}>
+          <input name="name" required placeholder={t('Votre nom', 'Your name')} aria-label={t('Votre nom', 'Your name')} />
+          <input name="email" type="email" required placeholder={t('Votre email', 'Your email')} aria-label={t('Votre email', 'Your email')} />
+          <textarea name="message" required rows="4" placeholder={t('Comment pouvons-nous vous aider ?', 'How can we help?')} aria-label={t('Comment pouvons-nous vous aider ?', 'How can we help?')} />
+          <button className="service-primary" type="submit">{t('Envoyer le message', 'Send message')} <ArrowUpRight size={16} aria-hidden="true" /></button>
+        </form>
+      </section>
       <footer className="service-wrap service-footer">
         <div className="service-footer-brand">
           <a className="service-brand" href="#top">{brand}</a>
@@ -238,7 +278,7 @@ export function Landing() {
           <a href="#features">{t('Fonctionnalités', 'Features')}</a>
           <a href="#industries">{t('Secteurs', 'Industries')}</a>
           <a href="#integrations">{t('Intégrations', 'Integrations')}</a>
-          <a href="#demo">{t('Démo', 'Demo')}</a>
+          <a href={WHATSAPP_DEMO_URL}>{t('Démo', 'Demo')}</a>
         </nav>
         <button type="button" className="service-outline" onClick={() => setEnglish(!english)}>{english ? 'Français' : 'English'}</button>
       </footer>
